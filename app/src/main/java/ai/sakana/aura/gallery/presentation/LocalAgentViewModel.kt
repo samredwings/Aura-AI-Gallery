@@ -149,7 +149,7 @@ class LocalAgentViewModel @Inject constructor(
                     current.copy(
                         messages = if (parsed.message.isNotBlank()) current.messages + AgentChatEntry(false, parsed.message) else current.messages,
                         pendingActions = actions,
-                        isThinking = false,
+                        isThinking = actions.isNotEmpty(),
                     )
                 }
             } catch (error: Exception) {
@@ -166,7 +166,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
-        if (results.isEmpty() || _state.value.isThinking) return
+        if (results.isEmpty() || (_state.value.isThinking && _state.value.pendingActions.isEmpty())) return
         _state.update { it.copy(isThinking = true, pendingActions = emptyList()) }
         modelScope.launch {
             try {
@@ -187,7 +187,7 @@ class LocalAgentViewModel @Inject constructor(
                     current.copy(
                         messages = if (parsed.message.isBlank()) current.messages else current.messages + AgentChatEntry(false, parsed.message),
                         pendingActions = actions,
-                        isThinking = false,
+                        isThinking = actions.isNotEmpty(),
                     )
                 }
             } catch (error: Exception) {
