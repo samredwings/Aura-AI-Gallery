@@ -21,6 +21,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -91,26 +92,26 @@ class AiEraseViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The caller transfers ownership of [mask] to this function. The mask is recycled after the
+     * background operation, including early rejection and cancellation. The source bitmap is
+     * read-only and remains owned by the screen; avoiding a full source copy reduces peak memory.
+     */
     fun applyErase(sourceUri: String, original: Bitmap, mask: Bitmap, prompt: String) {
-        if (_state.value.isProcessing) return
+        if (_state.value.isProcessing) {
+            mask.recycle()
+            return
+        }
         _state.value = AiEraseUiState(isProcessing = true)
         viewModelScope.launch(Dispatchers.IO) {
-            var sourceCopy: Bitmap? = null
-            var maskCopy: Bitmap? = null
             var output: Bitmap? = null
             try {
-                val sourceSnapshot = original.copy(Bitmap.Config.ARGB_8888, false)
-                    ?: error("Aura couldn't allocate a safe source-image copy.")
-                sourceCopy = sourceSnapshot
-                val maskSnapshot = mask.copy(Bitmap.Config.ARGB_8888, false)
-                    ?: error("Aura couldn't allocate a safe erase-mask copy.")
-                maskCopy = maskSnapshot
                 val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
                     ?: error("Download the LaMa inpainting model from Aura Agent first.")
-                val editedBitmap = AiEraseProcessor.erase(sourceSnapshot, maskSnapshot, model)
+                val editedBitmap = AiEraseProcessor.erase(original, mask, model)
                 output = editedBitmap
                 val savedUri = saveNewCopy(editedBitmap)
-                runCatching {
+                try {
                     mediaVersionDao.insertVersion(
                         MediaVersionEntity(
                             sourceContentUri = sourceUri,
@@ -121,16 +122,21 @@ class AiEraseViewModel @Inject constructor(
                             createdAtEpochMillis = System.currentTimeMillis(),
                         ),
                     )
-                }.onFailure { error -> Timber.e(error, "AI erase copy saved but version metadata failed") }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.e(error, "AI erase copy saved but version metadata failed")
+                }
                 withContext(Dispatchers.Main) { _state.value = AiEraseUiState(savedVersionUri = savedUri.toString()) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Local AI erase failed")
                 withContext(Dispatchers.Main) {
                     _state.value = AiEraseUiState(error = error.message ?: "Aura couldn't remove the selected area.")
                 }
             } finally {
-                sourceCopy?.recycle()
-                maskCopy?.recycle()
+                if (!mask.isRecycled) mask.recycle()
                 output?.recycle()
             }
         }
