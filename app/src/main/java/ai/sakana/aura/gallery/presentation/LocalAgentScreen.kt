@@ -54,6 +54,8 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
+import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import java.io.Reader
 
 @Composable
 internal fun LocalAgentScreen(
@@ -72,19 +74,25 @@ internal fun LocalAgentScreen(
     val scrollState = rememberScrollState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var skillImportError by remember { mutableStateOf<String?>(null) }
     val skillPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 val imported = withContext(Dispatchers.IO) {
                     runCatching {
-                        val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            ?: error("Aura couldn't read that skill file.")
+                        val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            readSkillContentBounded(reader, AgentSkillParser.MAX_SKILL_LENGTH)
+                        } ?: error("Aura couldn't read that skill file.")
                         val fileName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "imported-skill.md"
                         Triple(fileName, content, uri.toString())
                     }
                 }
-                imported.onSuccess { (name, content, source) -> onImportSkill(name, content, source) }
-                    .onFailure { onImportSkill("", "", it.message) }
+                imported.onSuccess { (name, text, source) ->
+                    skillImportError = null
+                    onImportSkill(name, text, source)
+                }.onFailure { error ->
+                    skillImportError = error.message ?: "Aura couldn't import that skill file."
+                }
             }
         }
     }
@@ -161,6 +169,11 @@ internal fun LocalAgentScreen(
                 AgentQuickCommand("Continue shots") { submit("Find continuation shots in my library") }
                 AgentQuickCommand("Favorites") { submit("Open my favorites") }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 4.dp)) {
+                AgentQuickCommand("Analyze library") { submit("Analyze my library and suggest People and AI Sets") }
+                AgentQuickCommand("Scan duplicates") { submit("Scan my library for exact duplicates") }
+                AgentQuickCommand("Settings") { submit("Open settings") }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(
                     value = draft,
@@ -184,9 +197,12 @@ internal fun LocalAgentScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void, disabledContainerColor = AuraTokens.Surface3, disabledContentColor = AuraTokens.PaperFaint),
                 ) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send to local model") }
             }
+            skillImportError?.let { error ->
+                Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("${state.installedSkills} learned skill(s)", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                androidx.compose.material3.TextButton(onClick = { skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*")) }) {
+                androidx.compose.material3.TextButton(onClick = { skillImportError = null; skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*")) }) {
                     Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
                     Text("LEARN SKILL", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 }
@@ -233,4 +249,23 @@ private fun ModelStatusRow(
 @Composable
 private fun AgentQuickCommand(label: String, onClick: () -> Unit) {
     AssistChip(onClick = onClick, label = { Text(label, fontFamily = Manrope, fontSize = 9.sp) })
+}
+
+
+/** Reads at most maxChars + 1 characters so oversized imports are rejected without loading them fully. */
+internal fun readSkillContentBounded(reader: Reader, maxChars: Int): String {
+    require(maxChars >= 0) { "The skill size limit cannot be negative." }
+    val content = StringBuilder(minOf(maxChars, 4_096))
+    val buffer = CharArray(4_096)
+    while (content.length <= maxChars) {
+        val remaining = maxChars + 1 - content.length
+        val count = reader.read(buffer, 0, minOf(buffer.size, remaining))
+        if (count < 0) break
+        if (count == 0) continue
+        content.append(buffer, 0, count)
+        require(content.length <= maxChars) {
+            "Skill files must contain ${maxChars.toString()} characters or fewer. Nothing was imported."
+        }
+    }
+    return content.toString()
 }
