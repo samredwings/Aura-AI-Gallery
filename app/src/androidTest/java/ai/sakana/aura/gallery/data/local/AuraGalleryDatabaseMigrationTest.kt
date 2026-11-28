@@ -120,6 +120,32 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
+    fun migration7To8_preservesMediaAndValidatesHistoricalSchema() {
+        helper.createDatabase(TEST_DATABASE, 7).apply {
+            insertMedia("content://aura/migration-v7-v8")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            8,
+            true,
+            AuraGalleryDatabase.MIGRATION_7_8,
+        )
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v7-v8")
+            assertColumnExists(migrated, "media_items", "sha256Hash")
+            assertColumnExists(migrated, "media_items", "perceptualHash")
+            assertColumnExists(migrated, "detected_faces", "personClusterId")
+            assertColumnExists(migrated, "scene_embeddings", "isVideoFrame")
+            assertColumnExists(migrated, "scene_embeddings", "videoUri")
+            assertTableExists(migrated, "person_clusters")
+            assertTableExists(migrated, "edit_history")
+        } finally {
+            migrated.close()
+        }
+    }
+    @Test
     fun migration8To10_preservesMediaAndCreatesNewTables() {
         helper.createDatabase(TEST_DATABASE, 8).apply {
             insertMedia("content://aura/migration-v8")
@@ -192,6 +218,16 @@ class AuraGalleryDatabaseMigrationTest {
         }
     }
 
+    private fun assertColumnExists(database: SupportSQLiteDatabase, tableName: String, columnName: String) {
+        database.query("PRAGMA table_info(`$tableName`)").use { cursor ->
+            val nameColumn = cursor.getColumnIndexOrThrow("name")
+            var found = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameColumn) == columnName) found = true
+            }
+            assertTrue("Expected column $columnName in $tableName after migration", found)
+        }
+    }
     private fun assertTableExists(database: SupportSQLiteDatabase, tableName: String) {
         database.query(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
