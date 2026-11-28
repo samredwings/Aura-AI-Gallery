@@ -107,8 +107,9 @@ class AiEraseViewModel @Inject constructor(
                 maskCopy = maskSnapshot
                 val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
                     ?: error("Download the LaMa inpainting model from Aura Agent first.")
-                output = AiEraseProcessor.erase(sourceSnapshot, maskSnapshot, model)
-                val savedUri = saveNewCopy(output)
+                val editedBitmap = AiEraseProcessor.erase(sourceSnapshot, maskSnapshot, model)
+                output = editedBitmap
+                val savedUri = saveNewCopy(editedBitmap)
                 runCatching {
                     mediaVersionDao.insertVersion(
                         MediaVersionEntity(
