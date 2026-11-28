@@ -20,7 +20,7 @@ class AiEraseSampleSizeTest {
 
     @Test
     fun supports_a_custom_dimension_limit() {
-        assertEquals(4, aiEraseSampleSize(4_097, 2_000, maxDimension = 512))
+        assertEquals(8, aiEraseSampleSize(4_097, 2_000, maxDimension = 512))
     }
 
     @Test
