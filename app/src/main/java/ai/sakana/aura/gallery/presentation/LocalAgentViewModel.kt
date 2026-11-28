@@ -15,6 +15,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentSkillContext
 import ai.sakana.aura.gallery.domain.agent.AgentResponseParser
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
+import ai.sakana.aura.gallery.domain.agent.AgentInferenceRetryPolicy
 import com.google.gson.JsonPrimitive
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
@@ -140,8 +141,8 @@ class LocalAgentViewModel @Inject constructor(
                     userRequest = trimmed,
                     skills = enabledSkills.map { it.name to it.instructions },
                 )
-                val response = activeConversation.sendMessage(userMessage)
-                val parsed = AgentResponseParser.parse(response.contents.contents.filterIsInstance<com.google.ai.edge.litertlm.Content.Text>().joinToString("") { it.text })
+                val responseText = sendModelMessage(userMessage)
+                val parsed = AgentResponseParser.parse(responseText)
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(nextActionId++, action.tool, action.arguments, trimmed)
                 }
@@ -179,8 +180,8 @@ class LocalAgentViewModel @Inject constructor(
                     appendLine("Original user request (quoted as JSON): " + JsonPrimitive(originalPrompt))
                     appendLine("Continue from these real results. Do not claim unperformed actions. Reply in the required JSON format and request more tools only when needed.")
                 }
-                val response = activeConversation.sendMessage(continuationPrompt)
-                val parsed = AgentResponseParser.parse(response.contents.contents.filterIsInstance<com.google.ai.edge.litertlm.Content.Text>().joinToString("") { it.text })
+                val responseText = sendModelMessage(continuationPrompt)
+                val parsed = AgentResponseParser.parse(responseText)
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(nextActionId++, action.tool, action.arguments, originalPrompt)
                 }
@@ -195,6 +196,35 @@ class LocalAgentViewModel @Inject constructor(
                 Timber.e(error, "Local Aura tool-result continuation failed")
                 _state.update { current -> current.copy(isThinking = false, messages = current.messages + AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result.")) }
             }
+        }
+    }
+
+
+    /**
+     * Retries once after rebuilding a failed LiteRT conversation. User/tool messages are kept
+     * local and the original prompt is reused; non-model failures are never retried.
+     */
+    private suspend fun sendModelMessage(prompt: String): String {
+        val activeConversation = conversation ?: error("The local conversation is not ready.")
+        return try {
+            val response = activeConversation.sendMessage(prompt)
+            response.contents.contents
+                .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
+                .joinToString("") { it.text }
+        } catch (error: Exception) {
+            if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
+            Timber.w(error, "Local model inference failed; rebuilding the on-device conversation once")
+            runCatching { conversation?.close() }
+            conversation = null
+            runCatching { engine?.close() }
+            engine = null
+            _state.update { it.copy(isModelReady = false, isLoadingModel = false) }
+            loadModel()
+            val retryConversation = conversation ?: throw error
+            val retryResponse = retryConversation.sendMessage(prompt)
+            retryResponse.contents.contents
+                .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
+                .joinToString("") { it.text }
         }
     }
 
