@@ -95,13 +95,19 @@ class AiEraseViewModel @Inject constructor(
         if (_state.value.isProcessing) return
         _state.value = AiEraseUiState(isProcessing = true)
         viewModelScope.launch(Dispatchers.IO) {
-            val sourceCopy = original.copy(Bitmap.Config.ARGB_8888, false)
-            val maskCopy = mask.copy(Bitmap.Config.ARGB_8888, false)
+            var sourceCopy: Bitmap? = null
+            var maskCopy: Bitmap? = null
             var output: Bitmap? = null
             try {
+                val sourceSnapshot = original.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: error("Aura couldn't allocate a safe source-image copy.")
+                sourceCopy = sourceSnapshot
+                val maskSnapshot = mask.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: error("Aura couldn't allocate a safe erase-mask copy.")
+                maskCopy = maskSnapshot
                 val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
                     ?: error("Download the LaMa inpainting model from Aura Agent first.")
-                output = AiEraseProcessor.erase(sourceCopy, maskCopy, model)
+                output = AiEraseProcessor.erase(sourceSnapshot, maskSnapshot, model)
                 val savedUri = saveNewCopy(output)
                 runCatching {
                     mediaVersionDao.insertVersion(
@@ -122,8 +128,8 @@ class AiEraseViewModel @Inject constructor(
                     _state.value = AiEraseUiState(error = error.message ?: "Aura couldn't remove the selected area.")
                 }
             } finally {
-                sourceCopy.recycle()
-                maskCopy.recycle()
+                sourceCopy?.recycle()
+                maskCopy?.recycle()
                 output?.recycle()
             }
         }
