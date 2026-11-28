@@ -134,8 +134,7 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             try {
                 if (conversation == null) loadModel()
-                val activeConversation = conversation
-                    ?: error("Download the local text model before starting a conversation.")
+                if (conversation == null) error("Download the local text model before starting a conversation.")
                 val enabledSkills = skillDao.getEnabledSkills()
                 val userMessage = AgentSkillContext.composeUserMessage(
                     userRequest = trimmed,
@@ -171,7 +170,6 @@ class LocalAgentViewModel @Inject constructor(
         _state.update { it.copy(isThinking = true, pendingActions = emptyList()) }
         modelScope.launch {
             try {
-                val activeConversation = conversation ?: error("The local conversation is not ready.")
                 val toolResultJson = AgentToolResultSanitizer.serialize(results)
                 val continuationPrompt = buildString {
                     appendLine("The Aura app returned the following validated JSON tool results:")
