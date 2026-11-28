@@ -1,0 +1,38 @@
+# M1 physical-device performance validation
+
+This check is still required. CI verifies compilation, tests, Room migrations and APK publication; the GitHub-hosted API 35 emulator does not establish real-device scroll performance.
+
+## Acceptance target
+
+The M1 roadmap target is **at least 95% of sampled Library-grid frames completed within 16 ms** while scrolling a library of 1,000 or more real device photos/videos. Also record cold start, MediaStore refresh time and peak heap. A result from an emulator using SwiftShader must be labelled emulator-only.
+
+## Prerequisites
+
+- A representative Android phone with USB debugging enabled and the screen unlocked.
+- Android Platform Tools (adb) installed and available on PATH.
+- Aura's debug APK downloaded from the successful [Android verification run #171](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46171977322) artifact named "aura-gallery-debug-apk".
+- At least 1,000 indexed media items on the test device. Grant full photo/video access when prompted; limited Photo Picker selection is not a full-library scale test.
+
+## Run
+
+From the repository root, connect one device and run:
+
+    bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk
+
+The script installs the APK without clearing app data, opens Aura, pauses for permission/library setup, performs 100 downward and 100 upward grid swipes, saves the complete log to the system temporary directory and aggregates PERF metric=scroll_jank samples. It exits non-zero when no frame samples are found or fewer than 95% of frames are within 16 ms.
+
+For multiple connected devices, select one explicitly:
+
+    ANDROID_SERIAL=DEVICE_SERIAL bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk
+
+Optional environment settings:
+
+- AURA_BENCHMARK_SWIPES=100 sets swipes per direction.
+- AURA_BENCHMARK_SWIPE_DURATION_MS=450 sets gesture duration.
+- AURA_BENCHMARK_WAIT_SECONDS=12 sets the initial launch wait.
+- AURA_BENCHMARK_LOG=/path/to/result.log sets the log destination.
+- AURA_SKIP_INSTALL=1 benchmarks the already-installed build.
+
+## Evidence to retain
+
+For every device/API combination, keep the full log and record manufacturer/model, Android release/API level, library item count, build variant, cold-start time, MediaStore refresh duration, frame count, within-16-ms percentage and peak heap. Run at least three passes after the first warm-up pass. Do not average debug and release results together. The M1 gate stays open until the required target is met on representative hardware and the permission matrix (API 33, 34 and 36) is verified.
