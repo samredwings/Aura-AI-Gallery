@@ -152,6 +152,11 @@
 - [ ] Enable and validate R8/minification and release configuration.
 - [x] Add the on-device Aura Agent using LiteRT-LM/Qwen3 0.6B with structured JSON responses, an explicit action allowlist and bounded arguments.
 - [x] Add local skill import from Markdown/text; imported instructions are guidance only and downloaded code is never executed.
+- [x] Bound skill-file reads at the UI boundary to 20,000 characters; reject oversized imports before they reach the Room-backed skill parser.
+- [x] Validate tool-result JSON against per-tool schemas, enforce field and payload limits, reject unknown tool names, and present media names/folder labels to the model as untrusted data.
+- [x] Rebuild the local LiteRT conversation and retry one time for recoverable model/conversation-state failures; ignore overlapping chat requests.
+- [x] Add local-agent quick actions for library analysis, duplicate scanning and Settings.
+- [x] Add focused regression tests for tool-result validation, payload limits, skill import bounds and the one-retry policy.
 - [x] Add continuation-shot suggestions using capture time, aspect ratio and perceptual hash; keep suggestions distinct from verified groups and require an explicit save action.
 - [x] Add recoverable trash and restore agent actions; permanent deletion is not exposed by the agent and trash requires explicit user intent.
 - [x] Add AI Erase with manual brush masks, ML Kit text detection and local LaMa ONNX inpainting; save a separate derivative and persist version metadata in Room v10.
@@ -201,6 +206,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 | Date | Change |
 |---|---|
 | 2026-11-29 | Added an ADB runner for repeatable 1,000+ item scroll checks, documented physical-device setup and wired `bash -n` validation into CI. The benchmark runner does not claim a performance pass until the 95% frame target is measured on representative hardware. |
+| 2026-11-29 | Hardened the local agent tool-result handoff with allowlisted JSON schemas, bounded fields and untrusted-data framing; added a bounded 20,000-character skill import reader, model-state recovery/retry, overlap guards, three quick actions and focused regression tests. |
 | 2026-11-28 | Android verification run #171 passed all configured steps, including `:app:check`, unit tests, lint, debug APK assembly, Room v10/v7 schema checks and API 35 Room migration tests; published `aura-gallery-debug-apk` (expires 12 December 2026). |
 | 2026-11-28 | M1 scroll work added bounded video-thumbnail caching, Coil memory/disk cache configuration, reusable LazyGrid content types, one-pass date grouping and Android FrameMetrics instrumentation. The optimized release measured 54.4% janky frames / 46 ms median versus about 55% / 46 ms on the unmodified baseline, both on SwiftShader; the 95% within-16-ms hardware gate remains open. |
 | 2026-11-19 | M2 runtime verification: fixed MediaPipe Tasks JNI abort by disabling R8 for debug and preserving Protobuf Lite GeneratedMessageLite classes in minified builds. Android 15 emulator passed 5-item local scene analysis (0 failures), save/name, rename, remove member (3→2), merge (2 sets→1 set, 3 unique members), and app-restart persistence. Scene precision/recall evaluation and person identity embeddings remain open. |
