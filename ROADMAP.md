@@ -159,6 +159,7 @@
 - [x] Bound skill-file reads at the UI boundary to 20,000 characters; reject oversized imports before they reach the Room-backed skill parser.
 - [x] Validate tool-result JSON against per-tool schemas, enforce field and payload limits, reject unknown tool names, and present media names/folder labels to the model as untrusted data.
 - [x] Keep model-facing continuation-shot results within the shared six-group/six-sample limits while retaining complete local groups for user-confirmed save actions.
+- [x] Propagate coroutine cancellation from gallery tool execution instead of converting cancellation into a recoverable tool-result error.
 - [x] Rebuild the local LiteRT conversation and retry one time for recoverable model/conversation-state failures; ignore overlapping chat requests.
 - [x] Add local-agent quick actions for library analysis, duplicate scanning and Settings.
 - [x] Add focused regression tests for tool-result validation, payload limits, skill import bounds and the one-retry policy.
@@ -218,6 +219,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 | 2026-11-29 | Confirmed the repository's real Room v7 export was restored in commit `c24a961` (the separately uploaded `7.json` still contains a placeholder identity hash and is not used); added an explicit v7→v8 migration preservation/schema test. |
 | 2026-11-29 | Fixed AI Erase source decoding to use the smallest power-of-two sample that keeps the decoded edge within 4,096 pixels, added dimension-boundary tests, and made source/mask bitmap allocation failures clean up safely. |
 | 2026-11-29 | Aligned continuation-shot tool output with its strict payload contract: the local agent receives at most six groups and six media samples per group, while the app retains full groups for save actions. |
+| 2026-11-29 | Updated the gallery action dispatcher to rethrow coroutine cancellation, preventing canceled UI tool chains from being converted into normal model results. |
 | 2026-11-28 | Android verification run #171 passed all configured steps, including `:app:check`, unit tests, lint, debug APK assembly, Room v10/v7 schema checks and API 35 Room migration tests; published `aura-gallery-debug-apk` (expires 12 December 2026). |
 | 2026-11-28 | M1 scroll work added bounded video-thumbnail caching, Coil memory/disk cache configuration, reusable LazyGrid content types, one-pass date grouping and Android FrameMetrics instrumentation. The optimized release measured 54.4% janky frames / 46 ms median versus about 55% / 46 ms on the unmodified baseline, both on SwiftShader; the 95% within-16-ms hardware gate remains open. |
 | 2026-11-19 | M2 runtime verification: fixed MediaPipe Tasks JNI abort by disabling R8 for debug and preserving Protobuf Lite GeneratedMessageLite classes in minified builds. Android 15 emulator passed 5-item local scene analysis (0 failures), save/name, rename, remove member (3→2), merge (2 sets→1 set, 3 unique members), and app-restart persistence. Scene precision/recall evaluation and person identity embeddings remain open. |
