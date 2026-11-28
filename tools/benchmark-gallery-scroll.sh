@@ -35,7 +35,7 @@ ADB=(adb -s "$ANDROID_SERIAL")
 DEVICE_STATE="$("${ADB[@]}" get-state 2>/dev/null | tr -d '\r')"
 [[ "$DEVICE_STATE" == "device" ]] || fail "Device '$ANDROID_SERIAL' is not ready (state: $DEVICE_STATE). Unlock it and approve USB debugging."
 
-if [[ -z "${AURA_SKIP_INSTALL:-}" ]]; then
+if [[ "${AURA_SKIP_INSTALL:-0}" != "1" ]]; then
     printf 'Installing %s on %s...\n' "$APK_PATH" "$ANDROID_SERIAL"
     "${ADB[@]}" install -r "$APK_PATH"
 fi
