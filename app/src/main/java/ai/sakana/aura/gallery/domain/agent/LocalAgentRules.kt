@@ -248,3 +248,14 @@ object AgentSkillParser {
     const val MAX_DESCRIPTION_LENGTH = 240
     const val MAX_ID_LENGTH = 60
 }
+
+
+/** Retry only failures that indicate an invalid local model/conversation state. */
+object AgentInferenceRetryPolicy {
+    fun shouldRetry(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }
+            .any { cause ->
+                cause is IllegalStateException ||
+                    cause.javaClass.name.startsWith("com.google.ai.edge.litertlm.")
+            }
+}
