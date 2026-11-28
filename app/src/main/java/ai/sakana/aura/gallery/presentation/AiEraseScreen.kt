@@ -271,7 +271,9 @@ internal fun aiEraseSampleSize(width: Int, height: Int, maxDimension: Int = 4_09
     require(width > 0 && height > 0) { "The source image dimensions are invalid." }
     require(maxDimension > 0) { "The maximum decoded image dimension must be positive." }
     var sampleSize = 1
-    while (max(width / sampleSize, height / sampleSize) > maxDimension) {
+    fun sampledDimension(value: Int): Int =
+        ((value.toLong() + sampleSize - 1L) / sampleSize).toInt()
+    while (max(sampledDimension(width), sampledDimension(height)) > maxDimension) {
         sampleSize *= 2
     }
     return sampleSize
