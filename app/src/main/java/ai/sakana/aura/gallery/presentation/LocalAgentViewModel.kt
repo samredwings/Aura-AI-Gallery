@@ -27,6 +27,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -152,6 +153,8 @@ class LocalAgentViewModel @Inject constructor(
                         isThinking = actions.isNotEmpty(),
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Local Aura agent request failed")
                 _state.update { current ->
@@ -190,6 +193,8 @@ class LocalAgentViewModel @Inject constructor(
                         isThinking = actions.isNotEmpty(),
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Local Aura tool-result continuation failed")
                 _state.update { current -> current.copy(isThinking = false, messages = current.messages + AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result.")) }
@@ -209,6 +214,8 @@ class LocalAgentViewModel @Inject constructor(
             response.contents.contents
                 .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
                 .joinToString("") { it.text }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
             Timber.w(error, "Local model inference failed; rebuilding the on-device conversation once")
