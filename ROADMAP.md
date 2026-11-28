@@ -44,7 +44,7 @@
 
 ## M0 — Android build foundation
 
-**Status: In progress — GitHub Actions JDK 17 compile, lint, unit-test, wrapper and Room v10 schema gates passed; debug APK artifact upload was verified in Android verification run #148; the newly added emulator migration tests await their first result and device installation remains pending.**
+**Status: In progress — GitHub Actions run #171 passed compile, lint, unit tests, debug APK build, Room schema v10/v7 checks and API 35 migration tests. The `aura-gallery-debug-apk` artifact was published (152,095,589 bytes; expires 12 December 2026). A local emulator install/launch was exercised; representative physical-device installation remains pending.**
 
 - [x] Create the clean Android implementation branch `android/rebuild-m1`; keep the legacy web source on its reference branch.
 - [x] Set root project name to `AuraGallery` and application ID/namespace to `ai.sakana.aura.gallery`.
@@ -55,15 +55,16 @@
 - [x] Add all referenced manifest resources: theme, backup rules, data-extraction rules, adaptive launcher icons and ProGuard rules.
 - [x] Configure Timber and baseline unit/instrumentation test dependencies.
 - [x] Add GitHub Actions workflow for wrapper validation, `:app:check`, `:app:testDebugUnitTest`, `:app:assembleDebug`, `:app:lint` and Room v10 schema verification.
-- [x] Add a required debug APK existence check and GitHub Actions artifact upload with 14-day retention; verified artifact `aura-gallery-debug-apk-148` in workflow run #148.
+- [x] Add a required debug APK existence check and GitHub Actions artifact upload with 14-day retention; verified `aura-gallery-debug-apk` in workflow run [#171](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46171977322), expiring 12 December 2026.
 - [x] Build the Android checkout with the committed Gradle wrapper; GitHub Actions JDK 17 checks passed on the reviewed main commit.
-- [ ] Verify the new GitHub Actions run publishes an installable debug APK artifact and install it on a representative Android device.
+- [x] Verify GitHub Actions run #171 publishes the debug APK artifact and passes the configured verification workflow.
+- [ ] Install the #171 APK artifact on a representative physical Android device and verify first launch and install/update behavior.
 
 **M0 exit criteria:** GitHub Actions completes successfully from a fresh checkout and publishes an installable debug APK artifact. No missing resource, manifest, wrapper or dependency-injection errors.
 
 ## M1 — Real gallery on the phone
 
-**Status: In progress — first real-gallery vertical slice implemented; device and scale acceptance tests remain pending.**
+**Status: In progress — the real-gallery vertical slice and a 1,001-item API 35 emulator exercise are implemented. The latest emulator used SwiftShader software rendering, so its scroll result is diagnostic only; representative hardware and API 33/34/36 acceptance remain pending.**
 
 - [x] Implement MediaStore discovery for real device images; do not use drawable/sample media as gallery content.
 - [x] Store real `content://` URIs and stable MediaStore IDs.
@@ -84,7 +85,8 @@
 - [ ] Add focused tests for media mapping, repository refresh behavior and favourite persistence. Six permission-policy unit tests currently pass.
 - [x] Exercise Android 15 / API 35 on a Pixel 9 emulator: limited photo selection, full photo/video grants, denial, repeated denial to app settings, full revocation and re-grant.
 - [ ] Verify on API 33, 34 and 36, including API 34 multi-select/revoke and API 36 background revocation.
-- [x] Run a 1,001-item scrolling/memory benchmark on the API 35 emulator; measured results are recorded below, and scroll/cold-start targets did not pass.
+- [x] Run a 1,001-item scrolling/memory benchmark on the API 35 emulator; the latest release result is recorded below and is labelled emulator-only.
+- [ ] Run the repeatable swipe benchmark on representative physical hardware and meet the 95% within-16-ms target.
 
 **M1 exit criteria:**
 - Real device photos display; no placeholder/drawable-backed gallery records.
@@ -185,11 +187,11 @@ The app logs local Timber events prefixed with `PERF metric=`. These are measure
 | Cold start to first visible gallery content | under 2 seconds | Process start to first non-empty Library composition | 2,025 ms — **missed** by 25 ms |
 | MediaStore load for 1,001 images | under 5 seconds | `incremental_media_store_refresh`, item-count delta 0→1,001 | 1,063 ms — **within target**; first query was 703 ms but returned 0 rows |
 | Incremental refresh (10 new items) | under 500 ms | `incremental_media_store_refresh` duration and item-count delta | Not isolated; 1,001-item load measured instead |
-| Scroll frame timing | at least 95% of sampled frames within 16 ms | Choreographer intervals during eight Library grid swipe batches | 0.0% within 16 ms across 92 sampled frame callbacks — **failed** |
+| Scroll frame timing | at least 95% of sampled frames within 16 ms | Android `FrameMetrics.TOTAL_DURATION`; release build cross-checked with `dumpsys gfxinfo` during a 1,001-item scroll | Optimized: 54.4% janky frames, 46 ms median; baseline: about 55% janky, 46 ms median. Both used SwiftShader software rendering — **not a hardware pass** |
 | Heap at rest | under 128 MB | Runtime heap after first gallery content and scan | 14.1 MB used heap — **within target** |
 | Peak heap during scroll | under 256 MB | Runtime heap samples while Library grid scrolls | 9.56 MB peak used heap — **within target** |
 
-Collect measurements with `adb logcat | grep "PERF metric="`. API 33/34/36 runtime permission acceptance and the 1,000+ item benchmark still require physical devices or representative emulators; no measurements are inferred from CI.
+Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connected device; see [M1 device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md). The script aggregates `PERF metric=scroll_jank` samples and checks the 95% within-16-ms target. Keep full logs and repeat at least three times after warm-up. API 33/34/36 runtime permission acceptance and the 1,000+ item benchmark still require physical devices or representative emulators; no measurements are inferred from CI.
 
 - 2026-11-20: Account 1 hardening follow-up — repository Room operations now report SQLiteException to a shared safe UI error state; media observation errors no longer crash the collector; repeated permission denial routes to Android app settings; fatal crashes persist a minimal marker and show a generic recovery dialog on next launch.
 - 2026-11-20: Android 15/API35 Pixel 9 emulator smoke test found and fixed duplicate virtual-album LazyGrid keys and stale cached media rendered after all permissions were revoked. Partial access, full access, denial/settings routing, revocation and re-grant passed. Added regression tests. 1,001-photo benchmark: 2,025 ms cold start, 1,063 ms refresh to load 1,001 rows, 14.1 MB used heap after scan, 9.56 MB peak used heap during scroll; scroll frame metric 0.0% within 16 ms and cold start missed target. API 33/34/36 remain pending.
@@ -198,6 +200,9 @@ Collect measurements with `adb logcat | grep "PERF metric="`. API 33/34/36 runti
 
 | Date | Change |
 |---|---|
+| 2026-11-28 | Android verification run #171 passed all configured steps, including `:app:check`, unit tests, lint, debug APK assembly, Room v10/v7 schema checks and API 35 Room migration tests; published `aura-gallery-debug-apk` (expires 12 December 2026). |
+| 2026-11-28 | M1 scroll work added bounded video-thumbnail caching, Coil memory/disk cache configuration, reusable LazyGrid content types, one-pass date grouping and Android FrameMetrics instrumentation. The optimized release measured 54.4% janky frames / 46 ms median versus about 55% / 46 ms on the unmodified baseline, both on SwiftShader; the 95% within-16-ms hardware gate remains open. |
+| 2026-11-27 | Added required debug APK artifact publication and Android API 35 emulator-backed Room migration tests for authentic schema v8→v10 and v9→v10 paths. The v7 schema remains unavailable and v7→v8 acceptance stays open until the original snapshot is recovered. |
 | 2026-11-19 | M2 runtime verification: fixed MediaPipe Tasks JNI abort by disabling R8 for debug and preserving Protobuf Lite GeneratedMessageLite classes in minified builds. Android 15 emulator passed 5-item local scene analysis (0 failures), save/name, rename, remove member (3→2), merge (2 sets→1 set, 3 unique members), and app-restart persistence. Scene precision/recall evaluation and person identity embeddings remain open. |
 | 2026-11-19 | M2 recognition foundation: checksum-pinned local MobileNet V3 Image Embedder, sampled video-frame scene vectors, separate ML Kit face-location detections, Room v4 persistence/migrations, similarity suggestions in People/AI Sets screens, and deterministic LSH clustering tests. Scene suggestions and face detection are not the same as validated scene sets or person identity. |
 | 2026-11-19 | M2 user-managed AI Sets: Room v5 saved sets and membership records; save reviewed suggestions, rename, merge, delete, and remove individual media members. Domain regression tests cover name validation, duplicate membership, merge ordering and split behavior. Scene-precision evaluation and face identity embeddings remain open. |
