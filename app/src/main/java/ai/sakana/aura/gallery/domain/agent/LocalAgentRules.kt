@@ -252,10 +252,12 @@ object AgentSkillParser {
 
 /** Retry only failures that indicate an invalid local model/conversation state. */
 object AgentInferenceRetryPolicy {
-    fun shouldRetry(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }
-            .any { cause ->
-                cause is IllegalStateException ||
-                    cause.javaClass.name.startsWith("com.google.ai.edge.litertlm.")
-            }
+    fun shouldRetry(error: Throwable): Boolean {
+        val causes = generateSequence(error) { it.cause }.toList()
+        if (causes.any { it is java.util.concurrent.CancellationException }) return false
+        return causes.any { cause ->
+            cause is IllegalStateException ||
+                cause.javaClass.name.startsWith("com.google.ai.edge.litertlm.")
+        }
+    }
 }
