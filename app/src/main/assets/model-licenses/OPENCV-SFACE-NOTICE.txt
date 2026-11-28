@@ -1,0 +1,19 @@
+OpenCV Zoo SFace model attribution
+
+Aura AI Gallery bundles an INT8 ONNX conversion of the OpenCV Zoo SFace model.
+
+Aura asset name: sface_2021dec_int8.onnx
+Upstream model name: face_recognition_sface_2021dec_int8.onnx
+Upstream project: https://github.com/opencv/opencv_zoo
+Upstream model directory: models/face_recognition_sface/
+Upstream model license: Apache License 2.0
+Upstream model documentation: https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
+
+The OpenCV Zoo SFace model directory README states that all files in that directory are licensed under Apache 2.0. The model directory contains the corresponding LICENSE file, bundled alongside this notice in Aura.
+
+Upstream source attribution:
+Copyright (C) 2021, Shenzhen Institute of Artificial Intelligence and Robotics for Society.
+
+The Aura asset filename differs from the upstream filename; the filename change is packaging only. This notice does not make any separate representation about the model's training-data provenance or rights in underlying training datasets. Those remain subject to separate legal and provenance review.
+
+Full license text: OPENCV-SFACE-APACHE-2.0.txt
