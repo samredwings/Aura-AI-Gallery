@@ -112,5 +112,6 @@ class LocalAgentRulesTest {
         assertTrue(AgentInferenceRetryPolicy.shouldRetry(RuntimeException("wrapped", IllegalStateException("invalid state"))))
         assertFalse(AgentInferenceRetryPolicy.shouldRetry(IllegalArgumentException("bad user input")))
         assertFalse(AgentInferenceRetryPolicy.shouldRetry(RuntimeException("unrelated failure")))
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(java.util.concurrent.CancellationException("screen cleared")))
     }
 }
