@@ -56,6 +56,7 @@ import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import java.io.Reader
+import java.util.Locale
 
 @Composable
 internal fun LocalAgentScreen(
@@ -264,7 +265,7 @@ internal fun readSkillContentBounded(reader: Reader, maxChars: Int): String {
         if (count == 0) continue
         content.append(buffer, 0, count)
         require(content.length <= maxChars) {
-            "Skill files must contain ${maxChars.toString()} characters or fewer. Nothing was imported."
+            "Skill files must contain ${String.format(Locale.US, "%,d", maxChars)} characters or fewer. Nothing was imported."
         }
     }
     return content.toString()
