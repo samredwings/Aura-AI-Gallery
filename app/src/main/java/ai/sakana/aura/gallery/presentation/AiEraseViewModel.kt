@@ -99,11 +99,11 @@ class AiEraseViewModel @Inject constructor(
      */
     fun applyErase(sourceUri: String, original: Bitmap, mask: Bitmap, prompt: String) {
         if (_state.value.isProcessing) {
-            mask.recycle()
+            if (!mask.isRecycled) mask.recycle()
             return
         }
         _state.value = AiEraseUiState(isProcessing = true)
-        viewModelScope.launch(Dispatchers.IO) {
+        val processingJob = viewModelScope.launch(Dispatchers.IO) {
             var output: Bitmap? = null
             try {
                 val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
@@ -139,6 +139,9 @@ class AiEraseViewModel @Inject constructor(
                 if (!mask.isRecycled) mask.recycle()
                 output?.recycle()
             }
+        }
+        processingJob.invokeOnCompletion {
+            if (!mask.isRecycled) mask.recycle()
         }
     }
 
