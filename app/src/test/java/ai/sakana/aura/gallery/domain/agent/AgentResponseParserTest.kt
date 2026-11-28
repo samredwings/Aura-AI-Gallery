@@ -106,6 +106,58 @@ class AgentResponseParserTest {
         }
     }
     @Test
+    fun continuation_tool_results_accept_six_groups_with_six_media_samples_each() {
+        val suggestions = com.google.gson.JsonArray().apply {
+            repeat(AgentToolResultSanitizer.MAX_SUGGESTION_GROUPS) { groupIndex ->
+                add(continuationSuggestion(groupIndex, AgentToolResultSanitizer.MAX_GROUP_MEDIA_ITEMS))
+            }
+        }
+        val raw = JsonObject().apply {
+            addProperty("ok", true)
+            add("suggestions", suggestions)
+        }.toString()
+        val payload = AgentToolResultSanitizer.serialize(listOf("find_continuation_shots" to raw))
+        val result = JsonParser.parseString(payload).asJsonArray.single().asJsonObject
+            .getAsJsonObject("result")
+
+        assertTrue(result.get("ok").asBoolean)
+        assertEquals(6, result.getAsJsonArray("suggestions").size())
+        assertEquals(6, result.getAsJsonArray("suggestions").first().asJsonObject.getAsJsonArray("media").size())
+    }
+
+    @Test
+    fun continuation_tool_results_reject_more_groups_than_the_shared_limit() {
+        val suggestions = com.google.gson.JsonArray().apply {
+            repeat(AgentToolResultSanitizer.MAX_SUGGESTION_GROUPS + 1) { groupIndex ->
+                add(continuationSuggestion(groupIndex, 1))
+            }
+        }
+        val raw = JsonObject().apply {
+            addProperty("ok", true)
+            add("suggestions", suggestions)
+        }.toString()
+        val result = JsonParser.parseString(
+            AgentToolResultSanitizer.serialize(listOf("find_continuation_shots" to raw)),
+        ).asJsonArray.single().asJsonObject.getAsJsonObject("result")
+
+        assertFalse(result.get("ok").asBoolean)
+    }
+
+    private fun continuationSuggestion(groupIndex: Int, mediaCount: Int) = JsonObject().apply {
+        addProperty("group_index", groupIndex)
+        addProperty("count", mediaCount)
+        addProperty("start_time", 1_730_000_000_000L)
+        addProperty("end_time", 1_730_000_000_000L)
+        add("media", com.google.gson.JsonArray().apply {
+            repeat(mediaCount) { mediaIndex ->
+                add(JsonObject().apply {
+                    addProperty("uri", "content://media/$groupIndex/$mediaIndex")
+                    addProperty("name", "shot-$mediaIndex.jpg")
+                })
+            }
+        })
+    }
+    @Test
     fun oversized_tool_results_are_replaced_with_a_bounded_error_payload() {
         val largeSearchResult = JsonObject().apply {
             addProperty("ok", true)
