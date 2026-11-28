@@ -16,9 +16,9 @@ object AgentToolResultSanitizer {
     const val MAX_SERIALIZED_CHARS = 16_000
     private const val MAX_RESULT_TEXT_CHARS = 1_200
     private const val MAX_ERROR_TEXT_CHARS = 500
-    private const val MAX_MEDIA_ITEMS = 16
-    private const val MAX_SUGGESTION_GROUPS = 6
-    private const val MAX_GROUP_MEDIA_ITEMS = 6
+    const val MAX_MEDIA_ITEMS = 16
+    const val MAX_SUGGESTION_GROUPS = 6
+    const val MAX_GROUP_MEDIA_ITEMS = 6
     private const val MAX_URI_CHARS = 512
     private const val MAX_NAME_CHARS = 240
     private const val MAX_FOLDER_CHARS = 160
