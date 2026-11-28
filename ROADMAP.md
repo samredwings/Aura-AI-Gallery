@@ -35,8 +35,10 @@
 - [x] Support manual AI Set rename, merge, delete and removal of individual members (split/correction).
 - [ ] Evaluate scene-similarity precision/recall against a labelled on-device set of recurring rooms, outfits, backgrounds and compositions; tune the threshold before treating suggestions as final AI Sets.
 - [ ] Add user-confirmed AI Sets with persistent names and manual merge, split, rename and membership editing.
-- [ ] Select and license a face-identity embedding model; ML Kit detection alone must never be represented as person recognition.
-- [ ] Implement per-face embeddings, normalization, similarity clustering and manually editable person identities only after model licensing and validation.
+- [x] Bundle the OpenCV Zoo SFace 2021 Dec INT8 model-directory Apache-2.0 license and attribution notice in `app/src/main/assets/model-licenses/`; expose the full license in Settings.
+- [x] Implement per-face embeddings, normalization, similarity clustering and manually editable person identities with the bundled SFace model; keep the model revision explicit in persisted metadata.
+- [ ] Complete independent review of SFace training-data provenance and any model-weight restrictions beyond the upstream model-directory Apache-2.0 license.
+- [ ] Evaluate face-identity precision/recall and manual correction behaviour against a labelled, consented on-device dataset before claiming production-grade recognition.
 - [ ] Add couple/person-combination grouping while keeping identities independent from scene groups.
 - [ ] Validate recognition on a real 2,000+ item photo/video library, including cross-date and cross-video matches, memory use and scan interruption/retry.
 
@@ -207,6 +209,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 |---|---|
 | 2026-11-29 | Added an ADB runner for repeatable 1,000+ item scroll checks, documented physical-device setup and wired `bash -n` validation into CI. The benchmark runner does not claim a performance pass until the 95% frame target is measured on representative hardware. |
 | 2026-11-29 | Hardened the local agent tool-result handoff with allowlisted JSON schemas, bounded fields and untrusted-data framing; added a bounded 20,000-character skill import reader, model-state recovery/retry, overlap guards, three quick actions and focused regression tests. |
+| 2026-11-29 | Verified the OpenCV Zoo SFace model-directory Apache-2.0 license, bundled the upstream license and attribution notice, and added a full-license viewer to Settings. Training-data provenance remains a separate review gate. |
 | 2026-11-28 | Android verification run #171 passed all configured steps, including `:app:check`, unit tests, lint, debug APK assembly, Room v10/v7 schema checks and API 35 Room migration tests; published `aura-gallery-debug-apk` (expires 12 December 2026). |
 | 2026-11-28 | M1 scroll work added bounded video-thumbnail caching, Coil memory/disk cache configuration, reusable LazyGrid content types, one-pass date grouping and Android FrameMetrics instrumentation. The optimized release measured 54.4% janky frames / 46 ms median versus about 55% / 46 ms on the unmodified baseline, both on SwiftShader; the 95% within-16-ms hardware gate remains open. |
 | 2026-11-19 | M2 runtime verification: fixed MediaPipe Tasks JNI abort by disabling R8 for debug and preserving Protobuf Lite GeneratedMessageLite classes in minified builds. Android 15 emulator passed 5-item local scene analysis (0 failures), save/name, rename, remove member (3→2), merge (2 sets→1 set, 3 unique members), and app-restart persistence. Scene precision/recall evaluation and person identity embeddings remain open. |
