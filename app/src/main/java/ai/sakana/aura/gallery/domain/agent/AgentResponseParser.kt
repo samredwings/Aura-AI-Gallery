@@ -13,6 +13,8 @@ object AgentResponseParser {
         "move_media_to_trash", "restore_from_trash", "open_settings", "search_web",
     )
 
+    fun isAllowedTool(tool: String): Boolean = tool in allowedTools
+
     fun parse(raw: String): AgentResponse {
         val cleaned = raw.trim()
             .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
