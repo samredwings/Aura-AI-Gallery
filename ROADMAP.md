@@ -74,7 +74,9 @@
 - [x] Export Room schema version 1 through KAPT and keep destructive migration fallback disabled; add explicit migrations with each schema change.
 - [x] Add instrumented MigrationTestHelper coverage for the checked-in v8→v10 and v9→v10 upgrade paths, including media-row preservation and v10 schema validation.
 - [x] Execute the API 35 emulator-backed v8→v10 and v9→v10 migration tests in CI; both passed in Android verification run #171.
-- [ ] Recover the authentic v7 schema snapshot and validate the historical v7→v8 migration; do not synthesize a snapshot.
+- [x] Restore the repository's authentic Room v7 schema export (`app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json`) in commit `c24a961`; it has a generated 32-character identity hash and is guarded against placeholder identity values in CI.
+- [x] Add a focused `MigrationTestHelper` test for v7→v8 that validates the exported v8 schema, preserves a media row and checks the new hash/face/video columns and person/edit tables.
+- [ ] Execute the focused v7→v8 migration test in the current API 35 CI run.
 - [x] Use persisted epoch-millisecond `Long` timestamps.
 - [x] Add repository interface/implementation and `ObserveMediaUseCase`; feature/UI code depends on domain models/contracts.
 - [x] Build a Compose gallery grid with Coil 3 and a configured `SingletonImageLoader`.
@@ -210,6 +212,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 | 2026-11-29 | Added an ADB runner for repeatable 1,000+ item scroll checks, documented physical-device setup and wired `bash -n` validation into CI. The benchmark runner does not claim a performance pass until the 95% frame target is measured on representative hardware. |
 | 2026-11-29 | Hardened the local agent tool-result handoff with allowlisted JSON schemas, bounded fields and untrusted-data framing; added a bounded 20,000-character skill import reader, model-state recovery/retry, overlap guards, three quick actions and focused regression tests. |
 | 2026-11-29 | Verified the OpenCV Zoo SFace model-directory Apache-2.0 license, bundled the upstream license and attribution notice, and added a full-license viewer to Settings. Training-data provenance remains a separate review gate. |
+| 2026-11-29 | Confirmed the repository's real Room v7 export was restored in commit `c24a961` (the separately uploaded `7.json` still contains a placeholder identity hash and is not used); added an explicit v7→v8 migration preservation/schema test. |
 | 2026-11-28 | Android verification run #171 passed all configured steps, including `:app:check`, unit tests, lint, debug APK assembly, Room v10/v7 schema checks and API 35 Room migration tests; published `aura-gallery-debug-apk` (expires 12 December 2026). |
 | 2026-11-28 | M1 scroll work added bounded video-thumbnail caching, Coil memory/disk cache configuration, reusable LazyGrid content types, one-pass date grouping and Android FrameMetrics instrumentation. The optimized release measured 54.4% janky frames / 46 ms median versus about 55% / 46 ms on the unmodified baseline, both on SwiftShader; the 95% within-16-ms hardware gate remains open. |
 | 2026-11-19 | M2 runtime verification: fixed MediaPipe Tasks JNI abort by disabling R8 for debug and preserving Protobuf Lite GeneratedMessageLite classes in minified builds. Android 15 emulator passed 5-item local scene analysis (0 failures), save/name, rename, remove member (3→2), merge (2 sets→1 set, 3 unique members), and app-restart persistence. Scene precision/recall evaluation and person identity embeddings remain open. |
