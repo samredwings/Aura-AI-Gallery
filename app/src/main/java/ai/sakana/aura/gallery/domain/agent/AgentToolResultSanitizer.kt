@@ -169,9 +169,12 @@ object AgentToolResultSanitizer {
         require(value != null && value.isJsonPrimitive && value.asJsonPrimitive.isNumber) {
             "Expected a numeric field."
         }
-        val number = value.asLong
-        require(number >= 0L) { "Numeric tool-result fields must be non-negative." }
-        return number
+        val encoded = value.asJsonPrimitive.toString()
+        require(encoded.matches(Regex("(?:0|[1-9][0-9]*)"))) {
+            "Numeric tool-result fields must be whole, non-negative integers."
+        }
+        return encoded.toLongOrNull()
+            ?: error("Numeric tool-result field is outside the supported range.")
     }
 
     private fun invalidResult(
