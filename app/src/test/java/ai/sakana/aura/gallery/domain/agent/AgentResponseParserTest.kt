@@ -165,7 +165,7 @@ class AgentResponseParserTest {
             add("items", com.google.gson.JsonArray().apply {
                 repeat(16) { index ->
                     add(JsonObject().apply {
-                        addProperty("uri", "content://" + "u".repeat(501) + index.toString())
+                        addProperty("uri", "content://" + "u".repeat(500) + index.toString())
                         addProperty("name", "n".repeat(240))
                         addProperty("type", "photo")
                         addProperty("folder", "f".repeat(160))
