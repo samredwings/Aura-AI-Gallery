@@ -94,7 +94,7 @@ internal fun AiEraseScreen(
                 val bounds = context.contentResolver.openInputStream(uri)?.use { input ->
                     BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeStream(input, null, it) }
                 } ?: error("The original photo couldn't be opened.")
-                val sample = max(1, max(bounds.outWidth, bounds.outHeight) / 4096)
+                val sample = aiEraseSampleSize(bounds.outWidth, bounds.outHeight)
                 var decoded = context.contentResolver.openInputStream(uri)?.use { input ->
                     BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply { inSampleSize = sample })
                 } ?: error("This photo format isn't supported for local AI erase.")
@@ -259,4 +259,20 @@ private fun createMask(
         canvas.drawRect(RectF(rect.left * source.width, rect.top * source.height, rect.right * source.width, rect.bottom * source.height), paint)
     }
     return mask
+}
+
+
+/**
+ * Returns the smallest power-of-two decode sample that keeps the longest edge within the limit.
+ * BitmapFactory expects power-of-two values; integer division by 4096 can otherwise leave very
+ * large source images almost or completely un-downsampled.
+ */
+internal fun aiEraseSampleSize(width: Int, height: Int, maxDimension: Int = 4_096): Int {
+    require(width > 0 && height > 0) { "The source image dimensions are invalid." }
+    require(maxDimension > 0) { "The maximum decoded image dimension must be positive." }
+    var sampleSize = 1
+    while (max(width / sampleSize, height / sampleSize) > maxDimension) {
+        sampleSize *= 2
+    }
+    return sampleSize
 }
