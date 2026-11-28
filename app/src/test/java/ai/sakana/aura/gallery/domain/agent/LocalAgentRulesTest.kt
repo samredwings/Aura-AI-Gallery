@@ -106,4 +106,11 @@ class LocalAgentRulesTest {
         )
     }
 
+    @Test
+    fun inference_retry_is_limited_to_invalid_model_or_conversation_state() {
+        assertTrue(AgentInferenceRetryPolicy.shouldRetry(IllegalStateException("conversation closed")))
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(IllegalArgumentException("bad user input")))
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(IllegalStateException("inner").let { RuntimeException("wrapped", it) }.cause?.let { RuntimeException("wrapped", it) } ?: RuntimeException("generic")))
+    }
+
 }
