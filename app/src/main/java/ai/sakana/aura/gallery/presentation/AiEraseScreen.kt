@@ -213,7 +213,6 @@ internal fun AiEraseScreen(
                 val source = bitmap ?: return@Button
                 val mask = createMask(source, strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() }), textRegions)
                 viewModel.applyErase(item.contentUri, source, mask, "Remove the highlighted object, text or watermark from the selected photo.")
-                mask.recycle()
             },
             enabled = modelReady && bitmap != null && hasMask && !eraseState.isProcessing,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp).height(48.dp),
