@@ -89,6 +89,7 @@ import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import ai.sakana.aura.gallery.ui.dedup.DuplicateReviewScreen
@@ -249,8 +250,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         val originalPrompt = actions.first().originalUserPrompt
         actions.forEach { action ->
             val args = action.arguments
-            val result = runCatching {
-                when (action.tool) {
+            val result = try {
+                val value = when (action.tool) {
                     "navigate" -> {
                         when (args["screen"].orEmpty().lowercase(Locale.ROOT).replace(' ', '_')) {
                             "photos", "library", "gallery", "favorites", "favourites", "videos" -> {
@@ -390,10 +391,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                     else -> error("Aura rejected an unsupported action: ${action.tool}.")
                 }
-            }.fold(
-                onSuccess = { value -> org.json.JSONObject().put("ok", true).put("result", value).toString() },
-                onFailure = { error -> org.json.JSONObject().put("ok", false).put("error", error.message ?: "The action failed.").toString() },
-            )
+                org.json.JSONObject().put("ok", true).put("result", value).toString()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                org.json.JSONObject().put("ok", false).put("error", error.message ?: "The action failed.").toString()
+            }
             results += action.tool to result
         }
         agentViewModel.provideToolResults(results, originalPrompt)
