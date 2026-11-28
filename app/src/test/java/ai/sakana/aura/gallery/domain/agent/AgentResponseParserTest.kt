@@ -107,12 +107,30 @@ class AgentResponseParserTest {
     }
     @Test
     fun oversized_tool_results_are_replaced_with_a_bounded_error_payload() {
-        val huge = """{"ok":true,"result":"${"x".repeat(AgentToolResultSanitizer.MAX_SERIALIZED_CHARS + 1)}"}"""
-        val payload = AgentToolResultSanitizer.serialize(listOf("navigate" to huge))
+        val largeSearchResult = JsonObject().apply {
+            addProperty("ok", true)
+            addProperty("count", 16)
+            add("items", com.google.gson.JsonArray().apply {
+                repeat(16) { index ->
+                    add(JsonObject().apply {
+                        addProperty("uri", "content://" + "u".repeat(502) + index.toString())
+                        addProperty("name", "n".repeat(240))
+                        addProperty("type", "photo")
+                        addProperty("folder", "f".repeat(160))
+                        addProperty("captured_at", 1_730_000_000_000L)
+                    })
+                }
+            })
+        }.toString()
+        val payload = AgentToolResultSanitizer.serialize(
+            (1..AgentResponseParser.MAX_ACTIONS).map { "search_media" to largeSearchResult },
+        )
 
         assertTrue(payload.length < AgentToolResultSanitizer.MAX_SERIALIZED_CHARS)
-        assertTrue(JsonParser.parseString(payload).asJsonArray.single().asJsonObject
-            .getAsJsonObject("result").get("error").asString.contains("safe context limit"))
+        val result = JsonParser.parseString(payload).asJsonArray.single().asJsonObject
+            .getAsJsonObject("result")
+        assertFalse(result.get("ok").asBoolean)
+        assertTrue(result.get("error").asString.contains("safe context limit"))
     }
 
 }
