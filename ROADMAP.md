@@ -167,7 +167,7 @@
 - [x] Add recoverable trash and restore agent actions; permanent deletion is not exposed by the agent and trash requires explicit user intent.
 - [x] Add AI Erase with manual brush masks, ML Kit text detection and local LaMa ONNX inpainting; save a separate derivative and persist version metadata in Room v10.
 - [x] Bound AI Erase bitmap decoding to a maximum 4,096-pixel edge using a tested power-of-two sample size; reject invalid source dimensions before full decode.
-- [x] Handle failed source/mask bitmap allocations as recoverable errors and release any successfully allocated copies in `finally`.
+- [x] Avoid unnecessary full-size source/mask copies by transferring temporary-mask ownership to the ViewModel; recycle the mask on completion, failure, cancellation or pre-start job cancellation.
 - [ ] Complete image-level acceptance for object, text and watermark removal across varied real photos and device hardware.
 - [ ] Implement full prompt-driven conversational generative editing; the current agent can open the existing editor and AI Erase workflow but is not a general image-generation editor.
 - [ ] Add localization/internationalization and accessibility review.
@@ -217,7 +217,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 | 2026-11-29 | Hardened the local agent tool-result handoff with allowlisted JSON schemas, bounded fields and untrusted-data framing; added a bounded 20,000-character skill import reader, model-state recovery/retry, overlap guards, three quick actions and focused regression tests. |
 | 2026-11-29 | Verified the OpenCV Zoo SFace model-directory Apache-2.0 license, bundled the upstream license and attribution notice, and added a full-license viewer to Settings. Training-data provenance remains a separate review gate. |
 | 2026-11-29 | Confirmed the repository's real Room v7 export was restored in commit `c24a961` (the separately uploaded `7.json` still contains a placeholder identity hash and is not used); added an explicit v7→v8 migration preservation/schema test. |
-| 2026-11-29 | Fixed AI Erase source decoding to use the smallest power-of-two sample that keeps the decoded edge within 4,096 pixels, added dimension-boundary tests, and made source/mask bitmap allocation failures clean up safely. |
+| 2026-11-29 | Fixed AI Erase source decoding to use the smallest power-of-two sample that keeps the decoded edge within 4,096 pixels, added dimension-boundary tests, and removed two redundant full-size bitmap copies by transferring mask ownership to the ViewModel with cancellation-safe cleanup. |
 | 2026-11-29 | Aligned continuation-shot tool output with its strict payload contract: the local agent receives at most six groups and six media samples per group, while the app retains full groups for save actions. |
 | 2026-11-29 | Updated the gallery action dispatcher to rethrow coroutine cancellation, preventing canceled UI tool chains from being converted into normal model results. |
 | 2026-11-28 | Android verification run #171 passed all configured steps, including `:app:check`, unit tests, lint, debug APK assembly, Room v10/v7 schema checks and API 35 Room migration tests; published `aura-gallery-debug-apk` (expires 12 December 2026). |
