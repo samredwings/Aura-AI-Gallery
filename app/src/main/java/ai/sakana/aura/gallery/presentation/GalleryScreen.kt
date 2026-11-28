@@ -84,6 +84,7 @@ import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
@@ -339,8 +340,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     "find_continuation_shots" -> {
                         continuationShotSuggestions = viewModel.findContinuationShotSuggestions()
                         val groups = org.json.JSONArray()
-                        continuationShotSuggestions.forEachIndexed { index, sequence ->
-                            val members = visibleItems.filter { it.contentUri in sequence.contentUris }
+                        continuationShotSuggestions
+                            .take(AgentToolResultSanitizer.MAX_SUGGESTION_GROUPS)
+                            .forEachIndexed { index, sequence ->
+                            val members = visibleItems
+                                .filter { it.contentUri in sequence.contentUris }
+                                .take(AgentToolResultSanitizer.MAX_GROUP_MEDIA_ITEMS)
                             groups.put(org.json.JSONObject()
                                 .put("group_index", index)
                                 .put("count", sequence.contentUris.size)
