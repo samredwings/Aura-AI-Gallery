@@ -103,6 +103,15 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
     val databaseBytes = remember(database.lastModified()) {
         database.length() + java.io.File(database.path + "-wal").length()
     }
+    var showSFaceLicense by remember { mutableStateOf(false) }
+    val sFaceLicenseText = remember(context) {
+        runCatching {
+            context.assets.open("model-licenses/OPENCV-SFACE-APACHE-2.0.txt")
+                .bufferedReader().use { it.readText() }
+        }.getOrElse {
+            "Aura bundles the OpenCV Zoo SFace model under Apache License 2.0. The bundled license text could not be loaded."
+        }
+    }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(
@@ -152,6 +161,19 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
             SettingsRow("Face grouping", "On-device People suggestions and saved identities are available under Explore. Review suggestions before saving.", "AVAILABLE")
             SettingsRow("Duplicate scan", "Exact SHA-256 and similar-photo scans are available under Optimize. Review each group before moving copies to Trash.", "AVAILABLE")
 
+            SettingsGroup("MODEL LICENSES")
+            SettingsRow(
+                "OpenCV Zoo SFace · INT8",
+                "Face embedding model. Apache License 2.0. Copyright (C) 2021, Shenzhen Institute of Artificial Intelligence and Robotics for Society.",
+                "APACHE-2.0",
+            )
+            TextButton(
+                onClick = { showSFaceLicense = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("READ FULL SFACE LICENSE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
+            }
+
             if (BuildConfig.DEBUG) {
                 SettingsGroup("DIAGNOSTICS")
                 InfoRule(
@@ -169,6 +191,25 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
             SettingsRow("Export folder", "New edited JPEG copies are saved here.", exportSettings.relativePath)
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showSFaceLicense) {
+        AlertDialog(
+            onDismissRequest = { showSFaceLicense = false },
+            title = { Text("OpenCV Zoo SFace · Apache 2.0") },
+            text = {
+                Text(
+                    text = sFaceLicenseText,
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    fontFamily = JetBrainsMono,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSFaceLicense = false }) { Text("DONE") }
+            },
+        )
     }
 }
 
