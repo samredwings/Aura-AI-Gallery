@@ -122,7 +122,7 @@ class LocalAgentViewModel @Inject constructor(
 
     fun sendMessage(prompt: String) {
         val trimmed = prompt.trim().take(1_000)
-        if (trimmed.isBlank()) return
+        if (trimmed.isBlank() || _state.value.isThinking) return
         _state.update { current ->
             current.copy(
                 messages = current.messages + AgentChatEntry(true, trimmed),
@@ -166,7 +166,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
-        if (results.isEmpty()) return
+        if (results.isEmpty() || _state.value.isThinking) return
         _state.update { it.copy(isThinking = true, pendingActions = emptyList()) }
         modelScope.launch {
             try {
