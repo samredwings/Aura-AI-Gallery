@@ -86,5 +86,6 @@ The fonts are bundled under `app/src/main/res/font`; their OFL license texts are
 - [Local Agent and AI Erase guide](docs/LOCAL_AGENT.md)
 - [Project plan](docs/PROJECT_PLAN.md)
 - [Roadmap](ROADMAP.md)
+- [M1 physical-device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md)
 
 See the roadmap for milestone scope, acceptance gates, measured performance and outstanding validation.
