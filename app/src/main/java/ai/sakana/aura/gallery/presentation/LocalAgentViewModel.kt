@@ -9,6 +9,8 @@ import androidx.work.WorkManager
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.AgentModelDownloadWorker
+import ai.sakana.aura.gallery.data.agent.AgentConversationGateway
+import ai.sakana.aura.gallery.data.agent.AgentConversationRuntime
 import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentSkillEntity
 import ai.sakana.aura.gallery.data.local.AgentMessageDao
@@ -19,13 +21,6 @@ import ai.sakana.aura.gallery.domain.agent.AgentResponseParser
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.AgentInferenceRetryPolicy
 import com.google.gson.JsonPrimitive
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +73,9 @@ class LocalAgentViewModel @Inject constructor(
     private val modelManager: AgentModelManager,
     private val skillDao: AgentSkillDao,
     private val messageDao: AgentMessageDao,
+    conversationRuntime: AgentConversationRuntime,
 ) : ViewModel() {
+    private val conversationGateway = AgentConversationGateway(conversationRuntime)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "aura-local-llm").apply { priority = Thread.NORM_PRIORITY - 1 }
     }
@@ -86,8 +83,6 @@ class LocalAgentViewModel @Inject constructor(
     private val modelScope = CoroutineScope(SupervisorJob() + modelDispatcher)
     private val workManager = WorkManager.getInstance(context)
 
-    private var engine: Engine? = null
-    private var conversation: Conversation? = null
     private var nextActionId = 1
     private val _state = MutableStateFlow(LocalAgentUiState())
     val state: StateFlow<LocalAgentUiState> = _state.asStateFlow()
@@ -216,12 +211,9 @@ class LocalAgentViewModel @Inject constructor(
      * local and the original prompt is reused; non-model failures are never retried.
      */
     private suspend fun sendModelMessage(prompt: String): String {
-        val activeConversation = conversation ?: error("The local conversation is not ready.")
+        if (!conversationGateway.isReady) error("The local conversation is not ready.")
         return try {
-            val response = activeConversation.sendMessage(prompt)
-            response.contents.contents
-                .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
-                .joinToString("") { it.text }
+            conversationGateway.sendMessage(prompt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -229,16 +221,10 @@ class LocalAgentViewModel @Inject constructor(
             Timber.w(error, "Local model inference failed; rebuilding the on-device conversation once")
             _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
             try {
-                runCatching { conversation?.close() }
-                conversation = null
-                runCatching { engine?.close() }
-                engine = null
+                conversationGateway.close()
                 loadModel()
-                val retryConversation = conversation ?: throw error
-                val retryResponse = retryConversation.sendMessage(prompt)
-                retryResponse.contents.contents
-                    .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
-                    .joinToString("") { it.text }
+                if (!conversationGateway.isReady) throw error
+                conversationGateway.sendMessage(prompt)
             } finally {
                 _state.update { it.copy(isRetrying = false) }
             }
@@ -350,36 +336,21 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     private suspend fun loadModel() {
-        if (conversation != null || _state.value.isLoadingModel) return
+        if (conversationGateway.isReady || _state.value.isLoadingModel) return
         val modelFile = modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id)
             ?: run {
                 _state.update { it.copy(isModelReady = false, modelError = "Download Qwen3 0.6B to enable offline chat.") }
                 return
             }
         _state.update { it.copy(isLoadingModel = true, modelError = null) }
-        var createdEngine: Engine? = null
         try {
-            val candidate = Engine(
-                EngineConfig(
-                    modelPath = modelFile.absolutePath,
-                    backend = Backend.CPU(),
-                    cacheDir = context.cacheDir.absolutePath,
-                ),
+            conversationGateway.initialize(
+                modelPath = modelFile.absolutePath,
+                cacheDir = context.cacheDir.absolutePath,
+                systemPrompt = buildSystemPrompt(),
             )
-            candidate.initialize()
-            createdEngine = candidate
-            val newConversation = candidate.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(buildSystemPrompt()),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.4),
-                    automaticToolCalling = false,
-                ),
-            )
-            engine = candidate
-            conversation = newConversation
             _state.update { current -> current.copy(isModelReady = true, isLoadingModel = false, modelError = null, llmDownload = AgentDownloadState("Ready", 100)) }
         } catch (error: Exception) {
-            runCatching { createdEngine?.close() }
             Timber.e(error, "Unable to initialize the local language model")
             _state.update { current -> current.copy(isModelReady = false, isLoadingModel = false, modelError = error.message ?: "The local model couldn't be initialized.") }
         }
@@ -417,10 +388,7 @@ class LocalAgentViewModel @Inject constructor(
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
             .removeObserver(inpaintDownloadObserver)
         modelScope.launch {
-            runCatching { conversation?.close() }
-            conversation = null
-            runCatching { engine?.close() }
-            engine = null
+            conversationGateway.close()
             modelScope.cancel()
             modelDispatcher.close()
             executor.shutdown()
