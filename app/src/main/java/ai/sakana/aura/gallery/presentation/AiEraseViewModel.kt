@@ -16,6 +16,7 @@ import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.AiEraseProcessor
 import ai.sakana.aura.gallery.data.local.MediaVersionDao
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
+import ai.sakana.aura.gallery.domain.editing.AiEraseRequestRules
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -116,7 +117,7 @@ class AiEraseViewModel @Inject constructor(
                         MediaVersionEntity(
                             sourceContentUri = sourceUri,
                             versionContentUri = savedUri.toString(),
-                            operation = if (prompt.contains("text", true) || prompt.contains("watermark", true)) "TEXT_ERASE" else "AI_ERASE",
+                            operation = if (AiEraseRequestRules.shouldAutoDetectText(prompt)) "TEXT_ERASE" else "AI_ERASE",
                             prompt = prompt.take(2_000),
                             modelId = AgentModelCatalog.INPAINTING.id,
                             createdAtEpochMillis = System.currentTimeMillis(),

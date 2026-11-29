@@ -64,6 +64,7 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.editing.AiEraseRequestRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -73,10 +74,14 @@ internal fun AiEraseScreen(
     item: MediaItem,
     modelReady: Boolean,
     viewModel: AiEraseViewModel,
+    requestPrompt: String,
     onBack: () -> Unit,
     onDownloadModel: () -> Unit,
 ) {
     val context = LocalContext.current
+    val autoDetectText = remember(item.contentUri, requestPrompt) {
+        AiEraseRequestRules.shouldAutoDetectText(requestPrompt)
+    }
     val eraseState by viewModel.state.collectAsState()
     var bitmap by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
     var loadError by remember(item.contentUri) { mutableStateOf<String?>(null) }
@@ -84,6 +89,7 @@ internal fun AiEraseScreen(
     var strokes by remember { mutableStateOf<List<List<androidx.compose.ui.geometry.Offset>>>(emptyList()) }
     var activeStroke by remember { mutableStateOf<List<androidx.compose.ui.geometry.Offset>>(emptyList()) }
     var textRegions by remember { mutableStateOf<List<NormalizedTextRect>>(emptyList()) }
+    var automaticTextDetectionStarted by remember(item.contentUri) { mutableStateOf(false) }
 
     LaunchedEffect(item.contentUri) {
         bitmap = null
@@ -117,6 +123,18 @@ internal fun AiEraseScreen(
         loaded.onSuccess { bitmap = it }.onFailure { loadError = it.message ?: "Unable to load the photo." }
     }
 
+    LaunchedEffect(bitmap, autoDetectText) {
+        val source = bitmap
+        if (autoDetectText && source != null && !automaticTextDetectionStarted) {
+            automaticTextDetectionStarted = true
+            isDetectingText = true
+            viewModel.detectText(source) { found ->
+                textRegions = found
+                isDetectingText = false
+            }
+        }
+    }
+
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -134,7 +152,23 @@ internal fun AiEraseScreen(
                 loadError != null -> Text(loadError.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(18.dp))
                 bitmap != null -> {
                     val source = bitmap!!
-                    Text("Paint over an object, text or watermark. Aura fills only the highlighted region.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("Request: ${requestPrompt.take(180)}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, lineHeight = 12.sp, modifier = Modifier.padding(vertical = 5.dp))
+                    Text("Paint over an object, text or watermark. Aura fills only the highlighted region.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 5.dp))
+                    if (autoDetectText) {
+                        Text(
+                            when {
+                                isDetectingText -> "Scanning for text on this device…"
+                                textRegions.isNotEmpty() -> "Found ${textRegions.size} text region(s). Review the highlighted areas before erasing."
+                                automaticTextDetectionStarted -> "No text was detected automatically. Paint over the area to remove it."
+                                else -> "Text detection will run locally after the photo loads."
+                            },
+                            color = AuraTokens.Safelight,
+                            fontFamily = Manrope,
+                            fontSize = 9.sp,
+                            lineHeight = 13.sp,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(source.width.toFloat() / source.height).clip(RoundedCornerShape(6.dp)).background(Color.Black),
                     ) {
@@ -212,7 +246,7 @@ internal fun AiEraseScreen(
             onClick = {
                 val source = bitmap ?: return@Button
                 val mask = createMask(source, strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() }), textRegions)
-                viewModel.applyErase(item.contentUri, source, mask, "Remove the highlighted object, text or watermark from the selected photo.")
+                viewModel.applyErase(item.contentUri, source, mask, requestPrompt)
             },
             enabled = modelReady && bitmap != null && hasMask && !eraseState.isProcessing,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp).height(48.dp),

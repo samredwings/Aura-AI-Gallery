@@ -70,11 +70,11 @@ The agent may move matching media to Aura's recoverable trash only when the user
 
 ### User workflow
 
-1. Open a photo in Aura and enter **AI Erase** (or ask the agent to open AI Erase for the selected photo).
-2. Paint over the object, text or watermark with the brush, or run **Detect text** to select OCR text regions.
-3. Review the mask. Clear or undo strokes as needed.
+1. Open a photo in Aura and enter **AI Erase**, or ask Aura Agent to remove an object, text or watermark from a matching photo.
+2. For prompts mentioning text, writing, captions, subtitles or a watermark, Aura automatically runs ML Kit OCR on-device and highlights candidate text regions. Object-removal requests continue to use the manual brush.
+3. Review the highlighted regions and brush mask. Clear selections or undo strokes as needed; OCR selection is a suggestion, not an automatic destructive action.
 4. Download the inpainting model if it is not installed.
-5. Choose **Erase & Save New Version**.
+5. Choose **Erase & Save New Version** to run local LaMa inpainting. The original is unchanged and the conversational instruction is recorded in version metadata.
 
 ### Inpainting model
 
@@ -90,7 +90,7 @@ The app pins the model SHA-256 in `AgentModelCatalog`. The download requires net
 
 ### Processing behavior
 
-- Text regions are detected on-device with ML Kit Text Recognition.
+- Text regions are detected on-device with ML Kit Text Recognition. Agent requests that mention text, writing, captions, subtitles or a watermark trigger this OCR selection automatically; all candidate regions remain visible for review.
 - The user can add or refine a mask with the manual brush.
 - The processor crops the region around the mask, resizes the model input to 512 × 512, and runs LaMa with image and mask tensors.
 - The generated fill is composited only into the masked pixels of a copy of the source bitmap.
@@ -117,7 +117,8 @@ The version table indexes source URI plus creation time and uniquely indexes the
 | Continuation-shot grouping and policy | `domain/agent/LocalAgentRules.kt` |
 | Model IDs, URLs and checksums | `data/agent/AgentModelCatalog.kt` |
 | Model download and storage | `data/agent/AgentModelManager.kt`, `AgentModelDownloadWorker.kt` |
-| AI Erase UI and masks | `presentation/AiEraseScreen.kt` |
+| AI Erase UI, prompt handoff and masks | `presentation/AiEraseScreen.kt`, `presentation/GalleryScreen.kt` |
+| Prompt-to-OCR selection rules | `domain/editing/AiEraseRequestRules.kt` |
 | Inpainting inference | `data/agent/AiEraseProcessor.kt` |
 | Version and skill persistence | `data/local/MediaVersionEntity.kt`, `AgentSkillEntity.kt`, `AgentDataDao.kt` |
 | Room schema and migration | `data/local/AuraGalleryDatabase.kt` |
@@ -126,7 +127,7 @@ The version table indexes source URI plus creation time and uniquely indexes the
 
 - Downloading model files and initializing the LLM have not been verified on every supported Android device or memory class.
 - The LaMa processor has not yet passed a comprehensive real-photo quality benchmark for object, text and watermark removal.
-- The current agent opens the existing tone editor or AI Erase workflow; full free-form conversational generative image editing is not implemented.
+- Conversational text/watermark requests now trigger reviewed, on-device OCR preselection and preserve the prompt in version metadata. General object selection is still brush-driven; full free-form conversational generative image editing is not implemented.
 - Continuation-shot grouping is heuristic and requires precision/recall evaluation against labelled sequences.
 - Browser search is external; local photo data must remain local.
 - Skills are parsed Markdown/text guidance only. There is no arbitrary plugin-code execution or unrestricted shell access.

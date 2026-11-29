@@ -15,7 +15,7 @@ Aura AI Gallery is a phone-first Android gallery. The app indexes device media t
 - Exact and visually similar duplicate scanning with review before destructive actions.
 - Local tone adjustments and non-destructive export.
 - **Aura Local Agent** for natural-language chat, supported gallery actions, local recognition and duplicate scans. See [the Local Agent guide](docs/LOCAL_AGENT.md).
-- **AI Erase** for brush- or OCR-selected object/text/watermark removal using local LaMa inpainting. The original is retained and the edited output is saved as a separate copy.
+- **AI Erase** for brush- or OCR-selected object/text/watermark removal using local LaMa inpainting. Agent requests mentioning text or watermarks trigger on-device OCR preselection for user review; the original is retained and the edited output is saved as a separate copy.
 
 ## Aura Local Agent
 
