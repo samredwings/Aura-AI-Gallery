@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.presentation
 
 import java.io.StringReader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

@@ -37,7 +37,7 @@ class AiEraseProcessorTest {
     fun compositingPreservesTheOriginalDimensions() {
         val original = IntArray(64 * 64) { argb(180, 20, 30) }
         val generated = IntArray(64 * 64) { argb(10, 40, 220) }
-        val mask = IntArray(64 * 64) { Color.TRANSPARENT }
+        val mask = IntArray(64 * 64) { 0x00000000 }
 
         val result = AiEraseProcessor.compositeMaskedPixels(original, generated, mask)
 
@@ -48,11 +48,11 @@ class AiEraseProcessorTest {
     fun pixelsOutsideTheMaskRemainUnchanged() {
         val width = 64
         val height = 64
-        val originalColor = Color.rgb(180, 20, 30)
-        val generatedColor = Color.rgb(10, 40, 220)
+        val originalColor = argb(180, 20, 30)
+        val generatedColor = argb(10, 40, 220)
         val original = IntArray(width * height) { originalColor }
         val generated = IntArray(width * height) { generatedColor }
-        val mask = IntArray(width * height) { Color.TRANSPARENT }
+        val mask = IntArray(width * height) { 0x00000000 }
         for (y in 20 until 36) {
             for (x in 20 until 36) {
                 mask[y * width + x] = 0xFFFFFFFF.toInt()
@@ -65,17 +65,17 @@ class AiEraseProcessorTest {
         assertEquals(originalColor, result[19 * width + 20])
         assertEquals(originalColor, result[36 * width + 20])
         assertEquals(generatedColor, result[28 * width + 28])
-        assertTrue(result.indices.filter { mask[it] == Color.TRANSPARENT }.all { result[it] == original[it] })
+        assertTrue(result.indices.filter { mask[it] == 0x00000000 }.all { result[it] == original[it] })
     }
 
     @Test
     fun transparentMaskLeavesEveryPixelUntouched() {
-        val original = IntArray(32) { Color.rgb(it, 50, 80) }
-        val generated = IntArray(32) { Color.WHITE }
+        val original = IntArray(32) { argb(it, 50, 80) }
+        val generated = IntArray(32) { argb(255, 255, 255) }
         val result = AiEraseProcessor.compositeMaskedPixels(
             original,
             generated,
-            IntArray(32) { Color.TRANSPARENT },
+            IntArray(32) { 0x00000000 },
         )
 
         assertFalse(result.indices.any { result[it] != original[it] })
