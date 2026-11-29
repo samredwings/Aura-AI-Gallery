@@ -41,10 +41,10 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Verify generated Android version
         run: ./gradlew --no-daemon :app:printResolvedVersion
-      - name: Verify exported Room schema v10
+      - name: Verify exported Room schema v11
         run: |
-          test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/10.json
-          grep -q '"version"[[:space:]]*:[[:space:]]*10' app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/10.json
+          test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json
+          grep -q '"version"[[:space:]]*:[[:space:]]*11' app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json
       - name: Verify exported Room schema v7
         run: |
           test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json

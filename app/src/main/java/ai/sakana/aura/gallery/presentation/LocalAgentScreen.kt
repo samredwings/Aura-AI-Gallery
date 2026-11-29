@@ -66,6 +66,7 @@ internal fun LocalAgentScreen(
     recognitionRunning: Boolean,
     duplicateScanRunning: Boolean,
     onSendMessage: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onDownloadTextModel: () -> Unit,
     onDownloadInpaintingModel: () -> Unit,
     onImportSkill: (String, String, String?) -> Unit,
@@ -76,6 +77,7 @@ internal fun LocalAgentScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var skillImportError by remember { mutableStateOf<String?>(null) }
+    var confirmClearChat by remember { mutableStateOf(false) }
     val skillPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -113,8 +115,16 @@ internal fun LocalAgentScreen(
 
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text("Aura Agent", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 30.sp)
-            Text("LOCAL MODEL · PRIVATE MEDIA · SAFE APP TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.8.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Aura Agent", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 30.sp)
+                    Text("LOCAL MODEL · PRIVATE MEDIA · SAFE APP TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.8.sp)
+                }
+                TextButton(
+                    onClick = { confirmClearChat = true },
+                    enabled = state.messages.size > 1 && !state.isThinking,
+                ) { Text("CLEAR CHAT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+            }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (hasMediaAccess) "$itemCount media items" else "Media access is off", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
@@ -218,6 +228,19 @@ internal fun LocalAgentScreen(
             if (state.inpaintDownload.status == "Downloading") LinearProgressIndicator(progress = { state.inpaintDownload.progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AuraTokens.Safelight, trackColor = AuraTokens.Surface3)
             state.inpaintDownload.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 9.sp) }
         }
+    }
+    if (confirmClearChat) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmClearChat = false },
+            title = { Text("Clear local chat history?") },
+            text = { Text("This removes the saved Aura Agent conversation from this device. It does not change your photos, edits or learned skills.") },
+            confirmButton = {
+                TextButton(onClick = { confirmClearChat = false; onClearHistory() }) { Text("CLEAR CHAT") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearChat = false }) { Text("CANCEL") }
+            },
+        )
     }
 }
 

@@ -28,7 +28,7 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
-    fun migration1To10_preservesMediaAcrossFullHistoricalChain() {
+    fun migration1To11_preservesMediaAcrossFullHistoricalChain() {
         helper.createDatabase(TEST_DATABASE, 1).apply {
             insertMedia("content://aura/migration-v1")
             close()
@@ -36,7 +36,7 @@ class AuraGalleryDatabaseMigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(
             TEST_DATABASE,
-            10,
+            11,
             true,
             AuraGalleryDatabase.MIGRATION_1_2,
             AuraGalleryDatabase.MIGRATION_2_3,
@@ -47,9 +47,11 @@ class AuraGalleryDatabaseMigrationTest {
             AuraGalleryDatabase.MIGRATION_7_8,
             AuraGalleryDatabase.MIGRATION_8_9,
             AuraGalleryDatabase.MIGRATION_9_10,
+            AuraGalleryDatabase.MIGRATION_10_11,
         )
         try {
             assertMediaPreserved(migrated, "content://aura/migration-v1")
+            assertTableExists(migrated, "agent_messages")
             listOf(
                 "scene_embeddings",
                 "detected_faces",
@@ -62,6 +64,27 @@ class AuraGalleryDatabaseMigrationTest {
                 "media_versions",
                 "agent_skills",
             ).forEach { tableName -> assertTableExists(migrated, tableName) }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migration10To11_createsLocalAgentMessageHistory() {
+        helper.createDatabase(TEST_DATABASE, 10).apply {
+            insertMedia("content://aura/migration-v10-v11")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            11,
+            true,
+            AuraGalleryDatabase.MIGRATION_10_11,
+        )
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v10-v11")
+            assertTableExists(migrated, "agent_messages")
         } finally {
             migrated.close()
         }

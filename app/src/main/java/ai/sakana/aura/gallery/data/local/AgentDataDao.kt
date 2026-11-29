@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -34,4 +35,27 @@ interface AgentSkillDao {
 
     @Query("DELETE FROM agent_skills WHERE id = :id")
     suspend fun deleteSkill(id: String)
+}
+
+
+@Dao
+interface AgentMessageDao {
+    @Query("SELECT * FROM agent_messages ORDER BY id DESC LIMIT :limit")
+    suspend fun getLatestMessages(limit: Int): List<AgentMessageEntity>
+
+    @Insert
+    suspend fun insertMessage(message: AgentMessageEntity)
+
+    @Query("DELETE FROM agent_messages WHERE id NOT IN (SELECT id FROM agent_messages ORDER BY id DESC LIMIT :maxMessages)")
+    suspend fun trimToLatest(maxMessages: Int)
+
+    @Transaction
+    suspend fun appendMessage(message: AgentMessageEntity, maxMessages: Int) {
+        require(maxMessages > 0) { "Message history limit must be positive." }
+        insertMessage(message)
+        trimToLatest(maxMessages)
+    }
+
+    @Query("DELETE FROM agent_messages")
+    suspend fun clearHistory()
 }

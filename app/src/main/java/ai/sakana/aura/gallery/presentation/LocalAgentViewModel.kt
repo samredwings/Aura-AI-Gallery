@@ -11,6 +11,8 @@ import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.AgentModelDownloadWorker
 import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentSkillEntity
+import ai.sakana.aura.gallery.data.local.AgentMessageDao
+import ai.sakana.aura.gallery.data.local.AgentMessageEntity
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentSkillContext
 import ai.sakana.aura.gallery.domain.agent.AgentResponseParser
@@ -27,6 +29,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +45,9 @@ import java.util.concurrent.Executors
 import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
 
+private const val MAX_AGENT_MESSAGES = 100
+private const val AGENT_WELCOME_MESSAGE = "I’m Aura’s local agent. Download the on-device model to enable private chat, photo editing commands, and gallery actions. Your original media remains on this device."
+
 data class AgentChatEntry(val fromUser: Boolean, val text: String)
 data class PendingAgentAction(
     val id: Int,
@@ -52,7 +58,7 @@ data class PendingAgentAction(
 data class AgentDownloadState(val status: String = "Not downloaded", val progress: Int = 0, val error: String? = null)
 data class LocalAgentUiState(
     val messages: List<AgentChatEntry> = listOf(
-        AgentChatEntry(false, "I’m Aura’s local agent. Download the on-device model to enable private chat, photo editing commands, and gallery actions. Your original media remains on this device."),
+        AgentChatEntry(false, AGENT_WELCOME_MESSAGE),
     ),
     val isModelReady: Boolean = false,
     val isLoadingModel: Boolean = false,
@@ -69,6 +75,7 @@ class LocalAgentViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val modelManager: AgentModelManager,
     private val skillDao: AgentSkillDao,
+    private val messageDao: AgentMessageDao,
 ) : ViewModel() {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "aura-local-llm").apply { priority = Thread.NORM_PRIORITY - 1 }
@@ -82,6 +89,7 @@ class LocalAgentViewModel @Inject constructor(
     private var nextActionId = 1
     private val _state = MutableStateFlow(LocalAgentUiState())
     val state: StateFlow<LocalAgentUiState> = _state.asStateFlow()
+    private val chatHistoryReady = CompletableDeferred<Unit>()
 
     private val llmDownloadObserver = Observer<List<WorkInfo>> { infos ->
         val work = infos.firstOrNull()
@@ -96,6 +104,14 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     init {
+        // Restore history before the model enables the chat input.
+        modelScope.launch {
+            try {
+                restoreChatHistory()
+            } finally {
+                chatHistoryReady.complete(Unit)
+            }
+        }
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.LOCAL_LLM.id}")
             .observeForever(llmDownloadObserver)
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
@@ -125,15 +141,12 @@ class LocalAgentViewModel @Inject constructor(
         val trimmed = prompt.trim().take(1_000)
         if (trimmed.isBlank() || _state.value.isThinking) return
         _state.update { current ->
-            current.copy(
-                messages = current.messages + AgentChatEntry(true, trimmed),
-                pendingActions = emptyList(),
-                isThinking = true,
-                modelError = null,
-            )
+            current.copy(pendingActions = emptyList(), isThinking = true, modelError = null)
         }
         modelScope.launch {
             try {
+                chatHistoryReady.await()
+                appendChatMessage(AgentChatEntry(true, trimmed))
                 if (conversation == null) loadModel()
                 if (conversation == null) error("Download the local text model before starting a conversation.")
                 val enabledSkills = skillDao.getEnabledSkills()
@@ -146,23 +159,17 @@ class LocalAgentViewModel @Inject constructor(
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(nextActionId++, action.tool, action.arguments, trimmed)
                 }
+                if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
-                    current.copy(
-                        messages = if (parsed.message.isNotBlank()) current.messages + AgentChatEntry(false, parsed.message) else current.messages,
-                        pendingActions = actions,
-                        isThinking = actions.isNotEmpty(),
-                    )
+                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty())
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Local Aura agent request failed")
+                appendChatMessage(AgentChatEntry(false, error.message ?: "The local model could not answer this request."))
                 _state.update { current ->
-                    current.copy(
-                        messages = current.messages + AgentChatEntry(false, error.message ?: "The local model could not answer this request."),
-                        isThinking = false,
-                        modelError = error.message ?: "Local model error",
-                    )
+                    current.copy(isThinking = false, modelError = error.message ?: "Local model error")
                 }
             }
         }
@@ -173,6 +180,7 @@ class LocalAgentViewModel @Inject constructor(
         _state.update { it.copy(isThinking = true, pendingActions = emptyList()) }
         modelScope.launch {
             try {
+                chatHistoryReady.await()
                 val toolResultJson = AgentToolResultSanitizer.serialize(results)
                 val continuationPrompt = buildString {
                     appendLine("The Aura app returned the following validated JSON tool results:")
@@ -186,18 +194,16 @@ class LocalAgentViewModel @Inject constructor(
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(nextActionId++, action.tool, action.arguments, originalPrompt)
                 }
+                if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
-                    current.copy(
-                        messages = if (parsed.message.isBlank()) current.messages else current.messages + AgentChatEntry(false, parsed.message),
-                        pendingActions = actions,
-                        isThinking = actions.isNotEmpty(),
-                    )
+                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty())
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Local Aura tool-result continuation failed")
-                _state.update { current -> current.copy(isThinking = false, messages = current.messages + AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result.")) }
+                appendChatMessage(AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result."))
+                _state.update { current -> current.copy(isThinking = false) }
             }
         }
     }
@@ -261,7 +267,68 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun addSystemMessage(message: String) {
-        _state.update { current -> current.copy(messages = current.messages + AgentChatEntry(false, message)) }
+        modelScope.launch {
+            chatHistoryReady.await()
+            appendChatMessage(AgentChatEntry(false, message))
+        }
+    }
+
+    fun clearChatHistory() {
+        modelScope.launch {
+            chatHistoryReady.await()
+            try {
+                messageDao.clearHistory()
+                _state.update { current -> current.copy(messages = emptyList(), pendingActions = emptyList()) }
+                appendChatMessage(AgentChatEntry(false, AGENT_WELCOME_MESSAGE))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Unable to clear local Aura chat history")
+                _state.update { current -> current.copy(modelError = "Aura couldn't clear the saved chat history.") }
+            }
+        }
+    }
+
+    private suspend fun restoreChatHistory() {
+        try {
+            val saved = messageDao.getLatestMessages(MAX_AGENT_MESSAGES).asReversed()
+            if (saved.isNotEmpty()) {
+                _state.update { current ->
+                    current.copy(messages = saved.map { AgentChatEntry(it.fromUser, it.text) })
+                }
+            } else {
+                persistChatMessage(AgentChatEntry(false, AGENT_WELCOME_MESSAGE))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Timber.w(error, "Unable to restore local Aura chat history")
+        }
+    }
+
+    private suspend fun appendChatMessage(message: AgentChatEntry) {
+        _state.update { current ->
+            current.copy(messages = (current.messages + message).takeLast(MAX_AGENT_MESSAGES))
+        }
+        persistChatMessage(message)
+    }
+
+    private suspend fun persistChatMessage(message: AgentChatEntry) {
+        try {
+            messageDao.appendMessage(
+                AgentMessageEntity(
+                    fromUser = message.fromUser,
+                    text = message.text.take(2_000),
+                    createdAtEpochMillis = System.currentTimeMillis(),
+                ),
+                MAX_AGENT_MESSAGES,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Chat stays usable if local persistence is temporarily unavailable.
+            Timber.w(error, "Unable to persist local Aura chat message")
+        }
     }
 
     private fun updateInitialModelState() {

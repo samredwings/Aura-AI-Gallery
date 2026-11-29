@@ -631,6 +631,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         recognitionRunning = recognitionProgress.isRunning,
                         duplicateScanRunning = duplicateReviewState.isScanning,
                         onSendMessage = agentViewModel::sendMessage,
+                        onClearHistory = agentViewModel::clearChatHistory,
                         onDownloadTextModel = agentViewModel::downloadTextModel,
                         onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
                         onImportSkill = agentViewModel::importSkill,
