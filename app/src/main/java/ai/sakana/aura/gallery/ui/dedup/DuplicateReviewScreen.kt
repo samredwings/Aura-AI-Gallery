@@ -64,6 +64,14 @@ data class DuplicateReviewUiState(
     val progressLabel: String = "Hashing",
     val exactGroups: List<ExactDuplicateGroup> = emptyList(),
     val similarGroups: List<SimilarGroup> = emptyList(),
+    val exactHashedCount: Int = 0,
+    val exactReusedHashCount: Int = 0,
+    val exactSkippedPickerCount: Int = 0,
+    val exactUnreadableCount: Int = 0,
+    val similarHashedCount: Int = 0,
+    val similarReusedHashCount: Int = 0,
+    val similarFailedCount: Int = 0,
+    val similarDegenerateCount: Int = 0,
     val hasScannedExact: Boolean = false,
     val hasScannedSimilar: Boolean = false,
     val errorMessage: String? = null,
@@ -116,6 +124,20 @@ fun DuplicateReviewScreen(
         }
         state.errorMessage?.let {
             Text(it, Modifier.fillMaxWidth().background(AuraTokens.Surface1).padding(12.dp), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp)
+        }
+        if (tab == DuplicateTab.EXACT && state.hasScannedExact) {
+            Text(
+                "${state.exactHashedCount} HASHED · ${state.exactReusedHashCount} CACHED · ${state.exactSkippedPickerCount} PICKER SKIPPED · ${state.exactUnreadableCount} UNREADABLE",
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp,
+            )
+        }
+        if (tab == DuplicateTab.SIMILAR && state.hasScannedSimilar) {
+            Text(
+                "${state.similarHashedCount} HASHED · ${state.similarReusedHashCount} CACHED · ${state.similarDegenerateCount} DEGENERATE · ${state.similarFailedCount} FAILED",
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp,
+            )
         }
         when (tab) {
             DuplicateTab.EXACT -> when {

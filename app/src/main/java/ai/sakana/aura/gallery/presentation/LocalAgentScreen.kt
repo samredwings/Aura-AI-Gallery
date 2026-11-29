@@ -1,6 +1,8 @@
 package ai.sakana.aura.gallery.presentation
 
 import android.net.Uri
+import android.content.Context
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -78,23 +80,36 @@ internal fun LocalAgentScreen(
     val scope = rememberCoroutineScope()
     var skillImportError by remember { mutableStateOf<String?>(null) }
     var confirmClearChat by remember { mutableStateOf(false) }
+    var pendingLargeSkillUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingLargeSkillSize by remember { mutableStateOf<Long?>(null) }
+
+    suspend fun importSkillUri(uri: Uri) {
+        val imported = withContext(Dispatchers.IO) {
+            runCatching {
+                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                    readSkillContentBounded(reader, AgentSkillParser.MAX_SKILL_LENGTH)
+                } ?: error("Aura couldn't read that skill file.")
+                val fileName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "imported-skill.md"
+                Triple(fileName, content, uri.toString())
+            }
+        }
+        imported.onSuccess { (name, text, source) ->
+            skillImportError = null
+            onImportSkill(name, text, source)
+        }.onFailure { error ->
+            skillImportError = error.message ?: "Aura couldn't import that skill file."
+        }
+    }
+
     val skillPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val imported = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                            readSkillContentBounded(reader, AgentSkillParser.MAX_SKILL_LENGTH)
-                        } ?: error("Aura couldn't read that skill file.")
-                        val fileName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "imported-skill.md"
-                        Triple(fileName, content, uri.toString())
-                    }
-                }
-                imported.onSuccess { (name, text, source) ->
-                    skillImportError = null
-                    onImportSkill(name, text, source)
-                }.onFailure { error ->
-                    skillImportError = error.message ?: "Aura couldn't import that skill file."
+                val sizeBytes = withContext(Dispatchers.IO) { readSkillDocumentSize(context, uri) }
+                if (skillFileRequiresSizeWarning(sizeBytes)) {
+                    pendingLargeSkillUri = uri
+                    pendingLargeSkillSize = sizeBytes
+                } else {
+                    importSkillUri(uri)
                 }
             }
         }
@@ -166,7 +181,14 @@ internal fun LocalAgentScreen(
             if (state.isThinking || state.isLoadingModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(8.dp)) {
                     CircularProgressIndicator(Modifier.height(16.dp), strokeWidth = 2.dp, color = AuraTokens.Safelight)
-                    Text(if (state.isLoadingModel) "Loading local model…" else "Thinking on this device…", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                    Text(
+                        when {
+                            state.isRetrying -> "Retrying on this device…"
+                            state.isLoadingModel -> "Loading local model…"
+                            else -> "Thinking on this device…"
+                        },
+                        color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp,
+                    )
                 }
             }
             state.modelError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp) }
@@ -228,6 +250,27 @@ internal fun LocalAgentScreen(
             if (state.inpaintDownload.status == "Downloading") LinearProgressIndicator(progress = { state.inpaintDownload.progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AuraTokens.Safelight, trackColor = AuraTokens.Surface3)
             state.inpaintDownload.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 9.sp) }
         }
+    }
+    if (pendingLargeSkillUri != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingLargeSkillUri = null; pendingLargeSkillSize = null },
+            title = { Text("Large skill file") },
+            text = {
+                val sizeLabel = pendingLargeSkillSize?.let { " (${it / 1024} KB)" }.orEmpty()
+                Text("This skill file is larger than about 20 KB$sizeLabel. Aura still enforces the 20,000-character import limit. Continue and validate the file?", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uri = pendingLargeSkillUri
+                    pendingLargeSkillUri = null
+                    pendingLargeSkillSize = null
+                    if (uri != null) scope.launch { importSkillUri(uri) }
+                }) { Text("IMPORT ANYWAY") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLargeSkillUri = null; pendingLargeSkillSize = null }) { Text("CANCEL") }
+            },
+        )
     }
     if (confirmClearChat) {
         androidx.compose.material3.AlertDialog(
@@ -293,3 +336,16 @@ internal fun readSkillContentBounded(reader: Reader, maxChars: Int): String {
     }
     return content.toString()
 }
+
+
+private const val SKILL_SIZE_WARNING_BYTES = 20L * 1024L
+
+internal fun skillFileRequiresSizeWarning(sizeBytes: Long?): Boolean =
+    sizeBytes != null && sizeBytes > SKILL_SIZE_WARNING_BYTES
+
+private fun readSkillDocumentSize(context: Context, uri: Uri): Long? =
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        if (!cursor.moveToFirst()) return@use null
+        val sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE)
+        if (sizeColumn < 0 || cursor.isNull(sizeColumn)) null else cursor.getLong(sizeColumn)
+    }

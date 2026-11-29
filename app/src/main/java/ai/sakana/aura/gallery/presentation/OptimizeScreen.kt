@@ -94,7 +94,7 @@ internal fun OptimizeScreen(items: List<MediaItem>) {
     val context = LocalContext.current
     val totalBytes = remember(items) { items.sumOf { it.sizeBytes.coerceAtLeast(0L) } }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
-        PageHeader("Optimize", "ANALYSIS · NOT YET RUN")
+        PageHeader("Optimize", "ANALYSIS · DUPLICATE REVIEW AVAILABLE")
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -110,41 +110,23 @@ internal fun OptimizeScreen(items: List<MediaItem>) {
                 Text("DEVICE MEDIA INDEX · ORIGINAL FILES PRESERVED", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
             }
             MetricCard("Identical · SHA-256") {
-                ComingSoonBadge()
-                Text("No duplicate report", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Exact duplicate review is available", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("Exact-duplicate scanning has not run. No files are marked for deletion.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 19.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("NO DELETE ACTIONS · SCAN ENGINE PLANNED", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                Text("Open Explore → Optimize to scan byte-identical photos and videos. Aura shows the matching groups and recommended keeper before any selected copy is moved to reversible Trash.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 19.sp)
             }
             MetricCard("Similar · dHash threshold 5/64") {
-                ComingSoonBadge()
-                Text("No similarity report", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Perceptual similarity review is available", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("Perceptual matching and burst grouping are planned for a later milestone. No duplicate scan is being performed from this screen.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 19.sp)
+                Text("Open Explore → Optimize to compare nearby perceptual hashes. Review each group and choose the keeper before moving anything to reversible Trash.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 19.sp)
             }
             MetricCard("Video frame analysis") {
                 if (FeatureFlags.videoFrameAnalysisEnabled) {
                     Text("Enabled", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 12.sp)
                 } else {
-                    ComingSoonBadge()
-                    Text("Video-frame storage analysis is not available yet. No background video analysis is started here.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 19.sp)
+                    Text("Video-frame storage analysis is disabled in this build. No background video analysis is started here.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 19.sp)
                 }
             }
         }
     }
 }
 
-@Composable
-private fun ComingSoonBadge() {
-    Text(
-        "COMING SOON",
-        modifier = Modifier.padding(bottom = 8.dp)
-            .background(AuraTokens.Safelight.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 7.dp, vertical = 4.dp),
-        color = AuraTokens.Safelight,
-        fontFamily = JetBrainsMono,
-        fontSize = 9.sp,
-        letterSpacing = 0.7.sp,
-    )
-}

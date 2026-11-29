@@ -49,6 +49,26 @@ class AgentMessageDaoTest {
     }
 
     @Test
+    fun retainsUpToFiveHundredButCanRestoreOnlyTheNewestHundred() = runBlocking {
+        repeat(520) { index ->
+            dao.appendMessage(
+                AgentMessageEntity(
+                    fromUser = index % 2 == 0,
+                    text = "message-$index",
+                    createdAtEpochMillis = index.toLong(),
+                ),
+                maxMessages = 500,
+            )
+        }
+
+        val restored = dao.getLatestMessages(100).asReversed()
+        assertEquals(100, restored.size)
+        assertEquals("message-420", restored.first().text)
+        assertEquals("message-519", restored.last().text)
+        assertEquals(500, dao.getLatestMessages(500).size)
+    }
+
+    @Test
     fun clearHistoryRemovesSavedMessages() = runBlocking {
         dao.appendMessage(
             AgentMessageEntity(fromUser = true, text = "private prompt", createdAtEpochMillis = 1L),

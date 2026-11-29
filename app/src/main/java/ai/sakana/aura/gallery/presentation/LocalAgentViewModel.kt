@@ -45,7 +45,8 @@ import java.util.concurrent.Executors
 import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
 
-private const val MAX_AGENT_MESSAGES = 100
+private const val MAX_RESTORED_AGENT_MESSAGES = 100
+private const val MAX_STORED_AGENT_MESSAGES = 500
 private const val AGENT_WELCOME_MESSAGE = "I’m Aura’s local agent. Download the on-device model to enable private chat, photo editing commands, and gallery actions. Your original media remains on this device."
 
 data class AgentChatEntry(val fromUser: Boolean, val text: String)
@@ -63,6 +64,7 @@ data class LocalAgentUiState(
     val isModelReady: Boolean = false,
     val isLoadingModel: Boolean = false,
     val isThinking: Boolean = false,
+    val isRetrying: Boolean = false,
     val modelError: String? = null,
     val llmDownload: AgentDownloadState = AgentDownloadState(),
     val inpaintDownload: AgentDownloadState = AgentDownloadState(),
@@ -225,17 +227,21 @@ class LocalAgentViewModel @Inject constructor(
         } catch (error: Exception) {
             if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
             Timber.w(error, "Local model inference failed; rebuilding the on-device conversation once")
-            runCatching { conversation?.close() }
-            conversation = null
-            runCatching { engine?.close() }
-            engine = null
-            _state.update { it.copy(isModelReady = false, isLoadingModel = false) }
-            loadModel()
-            val retryConversation = conversation ?: throw error
-            val retryResponse = retryConversation.sendMessage(prompt)
-            retryResponse.contents.contents
-                .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
-                .joinToString("") { it.text }
+            _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
+            try {
+                runCatching { conversation?.close() }
+                conversation = null
+                runCatching { engine?.close() }
+                engine = null
+                loadModel()
+                val retryConversation = conversation ?: throw error
+                val retryResponse = retryConversation.sendMessage(prompt)
+                retryResponse.contents.contents
+                    .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
+                    .joinToString("") { it.text }
+            } finally {
+                _state.update { it.copy(isRetrying = false) }
+            }
         }
     }
 
@@ -291,7 +297,7 @@ class LocalAgentViewModel @Inject constructor(
 
     private suspend fun restoreChatHistory() {
         try {
-            val saved = messageDao.getLatestMessages(MAX_AGENT_MESSAGES).asReversed()
+            val saved = messageDao.getLatestMessages(MAX_RESTORED_AGENT_MESSAGES).asReversed()
             if (saved.isNotEmpty()) {
                 _state.update { current ->
                     current.copy(messages = saved.map { AgentChatEntry(it.fromUser, it.text) })
@@ -307,10 +313,11 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     private suspend fun appendChatMessage(message: AgentChatEntry) {
-        _state.update { current ->
-            current.copy(messages = (current.messages + message).takeLast(MAX_AGENT_MESSAGES))
-        }
+        // Complete the local Room write before exposing the message in UI state.
         persistChatMessage(message)
+        _state.update { current ->
+            current.copy(messages = (current.messages + message).takeLast(MAX_RESTORED_AGENT_MESSAGES))
+        }
     }
 
     private suspend fun persistChatMessage(message: AgentChatEntry) {
@@ -321,7 +328,7 @@ class LocalAgentViewModel @Inject constructor(
                     text = message.text.take(2_000),
                     createdAtEpochMillis = System.currentTimeMillis(),
                 ),
-                MAX_AGENT_MESSAGES,
+                MAX_STORED_AGENT_MESSAGES,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled

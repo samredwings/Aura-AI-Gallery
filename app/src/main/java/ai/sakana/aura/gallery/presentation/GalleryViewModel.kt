@@ -376,6 +376,10 @@ class GalleryViewModel @Inject constructor(
                 progressDone = 0,
                 progressTotal = 0,
                 progressLabel = "Hashing exact matches",
+                exactHashedCount = 0,
+                exactReusedHashCount = 0,
+                exactSkippedPickerCount = 0,
+                exactUnreadableCount = 0,
                 errorMessage = null,
             )
             try {
@@ -387,6 +391,10 @@ class GalleryViewModel @Inject constructor(
                     progressDone = result.hashedCount + result.reusedHashCount,
                     progressTotal = result.hashedCount + result.reusedHashCount,
                     exactGroups = result.groups,
+                    exactHashedCount = result.hashedCount,
+                    exactReusedHashCount = result.reusedHashCount,
+                    exactSkippedPickerCount = result.skippedPickerCount,
+                    exactUnreadableCount = result.unreadableUris.size,
                     hasScannedExact = true,
                     errorMessage = if (result.unreadableUris.isNotEmpty()) {
                         "${result.unreadableUris.size} media items could not be read; the rest of the scan completed."
@@ -413,6 +421,10 @@ class GalleryViewModel @Inject constructor(
                 progressDone = 0,
                 progressTotal = 0,
                 progressLabel = "Calculating perceptual hashes",
+                similarHashedCount = 0,
+                similarReusedHashCount = 0,
+                similarFailedCount = 0,
+                similarDegenerateCount = 0,
                 errorMessage = null,
             )
             try {
@@ -424,6 +436,10 @@ class GalleryViewModel @Inject constructor(
                     progressDone = result.hashedCount + result.reusedHashCount,
                     progressTotal = result.hashedCount + result.reusedHashCount,
                     similarGroups = result.groups,
+                    similarHashedCount = result.hashedCount,
+                    similarReusedHashCount = result.reusedHashCount,
+                    similarFailedCount = result.failedUris.size,
+                    similarDegenerateCount = result.degenerateCount,
                     hasScannedSimilar = true,
                     errorMessage = if (result.failedUris.isNotEmpty()) {
                         "${result.failedUris.size} media items could not be decoded; the rest of the scan completed."
