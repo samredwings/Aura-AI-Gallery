@@ -39,6 +39,11 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Build minified release APK
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Verify minified release APK exists
+        run: |
+          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -size +0c | grep -q .
       - name: Verify generated Android version
         run: ./gradlew --no-daemon :app:printResolvedVersion
       - name: Verify exported Room schema v11

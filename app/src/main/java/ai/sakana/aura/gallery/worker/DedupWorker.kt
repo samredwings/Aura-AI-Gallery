@@ -56,7 +56,6 @@ class DedupWorker @AssistedInject constructor(
         const val KEY_HASHED_EXACT = "hashedExact"
         const val KEY_HASHED_PERCEPTUAL = "hashedPerceptual"
         const val KEY_FAILED = "failed"
-        private const val MAX_RETRIES = 2
 
         /** Hashing is local work. It waits for charging, not for a network connection. */
         fun schedule(context: Context) {
@@ -87,6 +86,8 @@ class DedupWorker @AssistedInject constructor(
 
 /** Shared, directly testable result/retry contract used by the background worker. */
 internal object DedupWorkerContract {
+    const val MAX_RETRIES = 2
+
     fun outputData(
         exact: ai.sakana.aura.gallery.data.deduplication.ExactDuplicateScanResult,
         similar: ai.sakana.aura.gallery.data.deduplication.SimilarScanResult,
@@ -99,5 +100,5 @@ internal object DedupWorkerContract {
         .putInt(DedupWorker.KEY_FAILED, exact.unreadableUris.size + similar.failedUris.size)
         .build()
 
-    fun shouldRetry(runAttemptCount: Int): Boolean = runAttemptCount < 2
+    fun shouldRetry(runAttemptCount: Int): Boolean = runAttemptCount < MAX_RETRIES
 }
