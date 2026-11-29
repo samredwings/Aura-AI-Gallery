@@ -40,21 +40,12 @@ class DedupWorker @AssistedInject constructor(
             knownHashes = store.knownPerceptualHashes(),
             onHashComputed = store::savePerceptualHash,
         )
-        Result.success(
-            Data.Builder()
-                .putInt(KEY_EXACT_GROUPS, exact.groups.size)
-                .putLong(KEY_EXACT_WASTED_BYTES, exact.totalWastedBytes)
-                .putInt(KEY_SIMILAR_GROUPS, similar.groups.size)
-                .putInt(KEY_HASHED_EXACT, exact.hashedCount)
-                .putInt(KEY_HASHED_PERCEPTUAL, similar.hashedCount)
-                .putInt(KEY_FAILED, exact.unreadableUris.size + similar.failedUris.size)
-                .build(),
-        )
+        Result.success(DedupWorkerContract.outputData(exact, similar))
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         Timber.e(error, "Background duplicate analysis failed")
-        if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+        if (DedupWorkerContract.shouldRetry(runAttemptCount)) Result.retry() else Result.failure()
     }
 
     companion object {
@@ -91,4 +82,22 @@ class DedupWorker @AssistedInject constructor(
             )
         }
     }
+}
+
+
+/** Shared, directly testable result/retry contract used by the background worker. */
+internal object DedupWorkerContract {
+    fun outputData(
+        exact: ai.sakana.aura.gallery.data.deduplication.ExactDuplicateScanResult,
+        similar: ai.sakana.aura.gallery.data.deduplication.SimilarScanResult,
+    ): Data = Data.Builder()
+        .putInt(DedupWorker.KEY_EXACT_GROUPS, exact.groups.size)
+        .putLong(DedupWorker.KEY_EXACT_WASTED_BYTES, exact.totalWastedBytes)
+        .putInt(DedupWorker.KEY_SIMILAR_GROUPS, similar.groups.size)
+        .putInt(DedupWorker.KEY_HASHED_EXACT, exact.hashedCount)
+        .putInt(DedupWorker.KEY_HASHED_PERCEPTUAL, similar.hashedCount)
+        .putInt(DedupWorker.KEY_FAILED, exact.unreadableUris.size + similar.failedUris.size)
+        .build()
+
+    fun shouldRetry(runAttemptCount: Int): Boolean = runAttemptCount < 2
 }

@@ -245,6 +245,12 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 }
 
+// Room's schema export directory is shared by Android variants. Serialize the two KSP
+// compiler tasks so debug and release cannot read/write the same schema JSON concurrently.
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach {
+    mustRunAfter("kspDebugKotlin")
+}
+
 tasks.register("printResolvedVersion") {
     group = "verification"
     description = "Print the generated Android version values for CI verification."
