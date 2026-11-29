@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -13,17 +11,20 @@ import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Runs LaMa locally over a context crop around the user's mask, then composites only masked pixels. */
 object AiEraseProcessor {
     private const val INPUT_SIZE = 512
 
     fun erase(original: Bitmap, mask: Bitmap, modelFile: File): Bitmap {
-        require(original.width == mask.width && original.height == mask.height) {
-            "The erase mask must match the source image dimensions."
-        }
+        validateMaskDimensions(original.width, original.height, mask.width, mask.height)
+        val fullMaskPixels = IntArray(mask.width * mask.height)
+        mask.getPixels(fullMaskPixels, 0, mask.width, 0, 0, mask.width, mask.height)
+        validateMaskPixels(fullMaskPixels)
+        val bounds = maskBounds(mask, fullMaskPixels)
+            ?: error("Paint over an object or use Detect Text to choose an erase region.")
         require(modelFile.isFile && modelFile.length() >= 80_000_000L) { "Download the local LaMa inpainting model first." }
-        val bounds = maskBounds(mask) ?: error("Paint over an object or use Detect Text to choose an erase region.")
         val contextPadding = max(96, max(bounds.width(), bounds.height()) / 2)
         val left = (bounds.left - contextPadding).coerceAtLeast(0)
         val top = (bounds.top - contextPadding).coerceAtLeast(0)
@@ -83,22 +84,22 @@ object AiEraseProcessor {
 
             val generatedCrop = Bitmap.createBitmap(outputPixels, INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
             val fillAtSourceSize = Bitmap.createScaledBitmap(generatedCrop, width, height, true)
-            val maskedFill = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val maskedCanvas = Canvas(maskedFill)
-            maskedCanvas.drawBitmap(fillAtSourceSize, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-            }
-            maskedCanvas.drawBitmap(maskCrop, 0f, 0f, maskPaint)
-            maskPaint.xfermode = null
+            val originalPixels = IntArray(width * height)
+            val generatedPixels = IntArray(width * height)
+            val cropMaskPixels = IntArray(width * height)
+            imageCrop.getPixels(originalPixels, 0, width, 0, 0, width, height)
+            fillAtSourceSize.getPixels(generatedPixels, 0, width, 0, 0, width, height)
+            maskCrop.getPixels(cropMaskPixels, 0, width, 0, 0, width, height)
+            val compositePixels = compositeMaskedPixels(originalPixels, generatedPixels, cropMaskPixels)
+            val compositeCrop = Bitmap.createBitmap(compositePixels, width, height, Bitmap.Config.ARGB_8888)
 
             val output = original.copy(Bitmap.Config.ARGB_8888, true)
                 ?: error("Aura couldn't allocate a new image for the edited copy.")
-            Canvas(output).drawBitmap(maskedFill, left.toFloat(), top.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            Canvas(output).drawBitmap(compositeCrop, left.toFloat(), top.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
 
             generatedCrop.recycle()
             fillAtSourceSize.recycle()
-            maskedFill.recycle()
+            compositeCrop.recycle()
             return output
         } finally {
             if (!scaledImage.isRecycled) scaledImage.recycle()
@@ -108,8 +109,56 @@ object AiEraseProcessor {
         }
     }
 
-    private fun maskBounds(mask: Bitmap): android.graphics.Rect? {
-        val step = 1
+    internal fun validateMaskDimensions(
+        originalWidth: Int,
+        originalHeight: Int,
+        maskWidth: Int,
+        maskHeight: Int,
+    ) {
+        require(originalWidth == maskWidth && originalHeight == maskHeight) {
+            "The erase mask must match the source image dimensions."
+        }
+    }
+
+    internal fun validateMaskPixels(maskPixels: IntArray) {
+        require(maskPixels.any { Color.alpha(it) > 12 }) {
+            "Paint over an object or use Detect Text to choose an erase region."
+        }
+    }
+
+    /**
+     * Blends generated pixels into the original only where the mask has visible alpha.
+     * The array-based core keeps mask behavior testable without the ONNX runtime or Android UI.
+     */
+    internal fun compositeMaskedPixels(
+        originalPixels: IntArray,
+        generatedPixels: IntArray,
+        maskPixels: IntArray,
+    ): IntArray {
+        require(originalPixels.size == generatedPixels.size && originalPixels.size == maskPixels.size) {
+            "Original, generated and mask pixel buffers must have matching sizes."
+        }
+        return IntArray(originalPixels.size) { index ->
+            val original = originalPixels[index]
+            val generated = generatedPixels[index]
+            val rawAlpha = Color.alpha(maskPixels[index])
+            val alpha = if (rawAlpha > 12) rawAlpha / 255f else 0f
+            if (alpha == 0f) {
+                original
+            } else {
+                fun blend(source: Int, target: Int): Int =
+                    (source * (1f - alpha) + target * alpha).roundToInt().coerceIn(0, 255)
+                Color.argb(
+                    blend(Color.alpha(original), Color.alpha(generated)),
+                    blend(Color.red(original), Color.red(generated)),
+                    blend(Color.green(original), Color.green(generated)),
+                    blend(Color.blue(original), Color.blue(generated)),
+                )
+            }
+        }
+    }
+
+    private fun maskBounds(mask: Bitmap, pixels: IntArray): android.graphics.Rect? {
         var left = mask.width
         var top = mask.height
         var right = -1
@@ -118,22 +167,22 @@ object AiEraseProcessor {
         while (y < mask.height) {
             var x = 0
             while (x < mask.width) {
-                if (Color.alpha(mask.getPixel(x, y)) > 12) {
+                if (Color.alpha(pixels[y * mask.width + x]) > 12) {
                     left = min(left, x)
                     top = min(top, y)
                     right = max(right, x)
                     bottom = max(bottom, y)
                 }
-                x += step
+                x++
             }
-            y += step
+            y++
         }
         if (right < left || bottom < top) return null
         return android.graphics.Rect(
-            (left - step).coerceAtLeast(0),
-            (top - step).coerceAtLeast(0),
-            (right + step + 1).coerceAtMost(mask.width),
-            (bottom + step + 1).coerceAtMost(mask.height),
+            (left - 1).coerceAtLeast(0),
+            (top - 1).coerceAtLeast(0),
+            (right + 2).coerceAtMost(mask.width),
+            (bottom + 2).coerceAtMost(mask.height),
         )
     }
 

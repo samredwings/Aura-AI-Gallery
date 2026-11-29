@@ -76,6 +76,23 @@ class FaceIdentityClustererTest {
         assertEquals(513, clusters.single().mediaUris.size)
     }
 
+
+    @Test
+    fun `same input produces deterministic cluster membership and ordering`() {
+        val input = listOf(
+            feature(9, "photo-c", vector = floatArrayOf(1f, 0.01f, 0f)),
+            feature(2, "photo-a", vector = floatArrayOf(1f, 0f, 0f)),
+            feature(6, "photo-b", vector = floatArrayOf(0.99f, 0.1f, 0f)),
+            feature(7, "other", vector = floatArrayOf(0f, 1f, 0f)),
+        )
+
+        val first = clusterer.cluster(input)
+        val second = clusterer.cluster(input.reversed())
+
+        assertEquals(first.map { it.faceIds }, second.map { it.faceIds })
+        assertEquals(first.map { it.mediaUris }, second.map { it.mediaUris })
+    }
+
     private fun feature(
         id: Long,
         uri: String,

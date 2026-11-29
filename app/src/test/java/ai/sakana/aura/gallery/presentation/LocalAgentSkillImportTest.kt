@@ -28,4 +28,13 @@ class LocalAgentSkillImportTest {
     fun accepts_empty_content_for_the_domain_parser_to_reject_with_its_own_message() {
         assertEquals("", readSkillContentBounded(StringReader(""), 20_000))
     }
+
+    @Test
+    fun warnsOnlyWhenProviderReportsAFileLargerThanAboutTwentyKilobytes() {
+        assertTrue(skillFileRequiresSizeWarning(20_481L))
+        assertFalse(skillFileRequiresSizeWarning(20_480L))
+        assertFalse(skillFileRequiresSizeWarning(12_000L))
+        assertFalse(skillFileRequiresSizeWarning(null))
+    }
+
 }
