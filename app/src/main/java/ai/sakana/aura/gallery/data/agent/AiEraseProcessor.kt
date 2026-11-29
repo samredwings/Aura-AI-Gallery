@@ -121,7 +121,7 @@ object AiEraseProcessor {
     }
 
     internal fun validateMaskPixels(maskPixels: IntArray) {
-        require(maskPixels.any { Color.alpha(it) > 12 }) {
+        require(maskPixels.any { ((it ushr 24) and 0xFF) > 12 }) {
             "Paint over an object or use Detect Text to choose an erase region."
         }
     }
@@ -141,19 +141,18 @@ object AiEraseProcessor {
         return IntArray(originalPixels.size) { index ->
             val original = originalPixels[index]
             val generated = generatedPixels[index]
-            val rawAlpha = Color.alpha(maskPixels[index])
+            val rawAlpha = (maskPixels[index] ushr 24) and 0xFF
             val alpha = if (rawAlpha > 12) rawAlpha / 255f else 0f
             if (alpha == 0f) {
                 original
             } else {
                 fun blend(source: Int, target: Int): Int =
                     (source * (1f - alpha) + target * alpha).roundToInt().coerceIn(0, 255)
-                Color.argb(
-                    blend(Color.alpha(original), Color.alpha(generated)),
-                    blend(Color.red(original), Color.red(generated)),
-                    blend(Color.green(original), Color.green(generated)),
-                    blend(Color.blue(original), Color.blue(generated)),
-                )
+                val outAlpha = blend((original ushr 24) and 0xFF, (generated ushr 24) and 0xFF)
+                val outRed = blend((original ushr 16) and 0xFF, (generated ushr 16) and 0xFF)
+                val outGreen = blend((original ushr 8) and 0xFF, (generated ushr 8) and 0xFF)
+                val outBlue = blend(original and 0xFF, generated and 0xFF)
+                (outAlpha shl 24) or (outRed shl 16) or (outGreen shl 8) or outBlue
             }
         }
     }

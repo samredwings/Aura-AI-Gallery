@@ -1,12 +1,14 @@
 package ai.sakana.aura.gallery.data.agent
 
-import android.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiEraseProcessorTest {
+    private fun argb(red: Int, green: Int, blue: Int): Int =
+        (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+
     @Test
     fun eraseRejectsMaskDimensionsThatDoNotMatchTheOriginal() {
         val error = runCatching {
@@ -24,7 +26,7 @@ class AiEraseProcessorTest {
 
     @Test
     fun eraseRejectsAnEmptyMaskBeforeModelInference() {
-        val emptyMask = IntArray(64 * 64) { Color.TRANSPARENT }
+        val emptyMask = IntArray(64 * 64) { 0x00000000 }
         val error = runCatching { AiEraseProcessor.validateMaskPixels(emptyMask) }.exceptionOrNull()
 
         assertTrue(error is IllegalArgumentException)
@@ -33,8 +35,8 @@ class AiEraseProcessorTest {
 
     @Test
     fun compositingPreservesTheOriginalDimensions() {
-        val original = IntArray(64 * 64) { Color.rgb(180, 20, 30) }
-        val generated = IntArray(64 * 64) { Color.rgb(10, 40, 220) }
+        val original = IntArray(64 * 64) { argb(180, 20, 30) }
+        val generated = IntArray(64 * 64) { argb(10, 40, 220) }
         val mask = IntArray(64 * 64) { Color.TRANSPARENT }
 
         val result = AiEraseProcessor.compositeMaskedPixels(original, generated, mask)
@@ -53,7 +55,7 @@ class AiEraseProcessorTest {
         val mask = IntArray(width * height) { Color.TRANSPARENT }
         for (y in 20 until 36) {
             for (x in 20 until 36) {
-                mask[y * width + x] = Color.WHITE
+                mask[y * width + x] = 0xFFFFFFFF.toInt()
             }
         }
 
