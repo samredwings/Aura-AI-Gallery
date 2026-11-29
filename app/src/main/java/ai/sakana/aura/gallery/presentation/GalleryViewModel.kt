@@ -89,7 +89,7 @@ class GalleryViewModel @Inject constructor(
     private val importPickedMedia: ImportPickedMediaUseCase,
     private val toggleFavorite: ToggleFavoriteUseCase,
     observeTrashedMedia: ObserveTrashedMediaUseCase,
-    private val moveToTrash: MoveToTrashUseCase,
+    private val moveToTrashUseCase: MoveToTrashUseCase,
     private val restoreFromTrash: RestoreFromTrashUseCase,
     observeSceneClusters: ObserveSceneClustersUseCase,
     observeDetectedFaces: ObserveDetectedFacesUseCase,
@@ -288,7 +288,7 @@ class GalleryViewModel @Inject constructor(
     fun moveToTrash(contentUri: String) {
         viewModelScope.launch {
             try {
-                moveToTrash.invoke(contentUri)
+                moveToTrashUseCase.invoke(contentUri)
                 Timber.i("Media item moved to Aura trash")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -451,24 +451,50 @@ class GalleryViewModel @Inject constructor(
     }
 
     fun moveDuplicateCopiesToTrash(contentUris: List<String>) {
-        if (contentUris.isEmpty()) return
+        val requestedUris = contentUris.distinct()
+        if (requestedUris.isEmpty()) return
         viewModelScope.launch {
+            var movedCount = 0
             try {
-                contentUris.distinct().forEach { moveToTrash(it) }
-                // The scan results are snapshots; invalidate them after a Trash operation so
-                // the UI never displays stale groups or offers an already-trashed item again.
+                // Await the same recoverable Trash use case used by single-item actions. Calling
+                // the ViewModel wrapper here would launch detached jobs and clear the review
+                // before any move had actually succeeded.
+                requestedUris.forEach { uri ->
+                    moveToTrashUseCase.invoke(uri)
+                    movedCount++
+                }
                 _duplicateReviewState.value = _duplicateReviewState.value.copy(
                     exactGroups = emptyList(),
                     similarGroups = emptyList(),
                     hasScannedExact = false,
                     hasScannedSimilar = false,
+                    errorMessage = null,
                 )
             } catch (cancelled: CancellationException) {
+                if (movedCount > 0) {
+                    _duplicateReviewState.value = _duplicateReviewState.value.copy(
+                        exactGroups = emptyList(),
+                        similarGroups = emptyList(),
+                        hasScannedExact = false,
+                        hasScannedSimilar = false,
+                    )
+                }
                 throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Could not move selected duplicate copies to Trash")
+                // A failure can happen after earlier items were moved. Invalidate the snapshot
+                // in either case so a rescan is required before offering any stale group again.
                 _duplicateReviewState.value = _duplicateReviewState.value.copy(
-                    errorMessage = error.message ?: "Could not move the selected copies to Trash.",
+                    isScanning = false,
+                    exactGroups = emptyList(),
+                    similarGroups = emptyList(),
+                    hasScannedExact = false,
+                    hasScannedSimilar = false,
+                    errorMessage = if (movedCount > 0) {
+                        "Moved " + movedCount + " of " + requestedUris.size + " selected copies to Trash. Rescan to review the remaining items."
+                    } else {
+                        error.message ?: "Could not move the selected copies to Trash."
+                    },
                 )
             }
         }

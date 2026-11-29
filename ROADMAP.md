@@ -214,6 +214,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | Made duplicate-review Trash batches await the recoverable Trash use case; partial failures now invalidate stale scan groups and report how many copies moved. |
 | 2026-11-29 | Added an ADB runner for repeatable 1,000+ item scroll checks, documented physical-device setup and wired `bash -n` validation into CI. The benchmark runner does not claim a performance pass until the 95% frame target is measured on representative hardware. |
 | 2026-11-29 | Hardened the local agent tool-result handoff with allowlisted JSON schemas, bounded fields and untrusted-data framing; added a bounded 20,000-character skill import reader, model-state recovery/retry, overlap guards, three quick actions and focused regression tests. |
 | 2026-11-29 | Verified the OpenCV Zoo SFace model-directory Apache-2.0 license, bundled the upstream license and attribution notice, and added a full-license viewer to Settings. Training-data provenance remains a separate review gate. |
