@@ -3,9 +3,6 @@ package ai.sakana.aura.gallery.data.export
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -91,13 +88,7 @@ object MediaEditorExporter {
                     .also(intermediates::add)
             }
 
-            edited = Bitmap.createBitmap(working.width, working.height, Bitmap.Config.ARGB_8888)
-            Canvas(edited).drawBitmap(
-                working, 0f, 0f,
-                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                    colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrixValues))
-                },
-            )
+            edited = ToneBitmapRenderer.renderCopy(working, matrixValues)
             onProgress(45)
             val quality = options.quality.coerceIn(ExportSettings.MIN_QUALITY, ExportSettings.MAX_QUALITY)
             val path = ExportLocation.sanitize(options.relativePath)
