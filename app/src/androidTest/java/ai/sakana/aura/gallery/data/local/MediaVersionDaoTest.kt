@@ -85,5 +85,6 @@ class MediaVersionDaoTest {
                 )
             }
         }
+        Unit
     }
 }
