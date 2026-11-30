@@ -11,15 +11,57 @@ import java.io.IOException
 import java.io.OutputStream
 
 class MediaEditorExporterTest {
-    private class FakeSink(private val failOpen: Boolean = false) : PendingMediaSink {
+    private class FakeSink(
+        private val failOpen: Boolean = false,
+        private val returnedHandle: String = "h1",
+    ) : PendingMediaSink {
         val events = mutableListOf<String>()
         val bytes = ByteArrayOutputStream()
         override fun createPending(displayName: String, mimeType: String, relativePath: String): String? {
-            events += "pending:$relativePath"; return "h1"
+            events += "pending:$relativePath"; return returnedHandle
         }
         override fun openOutput(handle: String): OutputStream? = if (failOpen) null else bytes
         override fun finalize(handle: String) { events += "finalize" }
         override fun discard(handle: String) { events += "discard" }
+    }
+
+    @Test fun writerRejectsSourceHandleCollisionWithoutDiscardingTheOriginal() {
+        val sourceHandle = "content://media/external/images/media/42"
+        val sink = FakeSink(returnedHandle = sourceHandle)
+        var writerCalled = false
+
+        val error = assertThrows(IllegalStateException::class.java) {
+            AtomicMediaWriter.write(
+                sink = sink,
+                displayName = "edited.jpg",
+                mimeType = "image/jpeg",
+                relativePath = "Pictures/Aura Edits",
+                writer = { writerCalled = true; it.write(byteArrayOf(9, 8, 7)) },
+                sourceHandle = sourceHandle,
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("original photo cannot be overwritten"))
+        assertFalse(writerCalled)
+        assertEquals(0, sink.bytes.size())
+        // A colliding handle may be the original item, so it must never be removed as cleanup.
+        assertEquals(listOf("pending:Pictures/Aura Edits"), sink.events)
+    }
+
+    @Test fun writerAllowsNewOutputHandleWhenSourceIsProvided() {
+        val sink = FakeSink()
+        val result = AtomicMediaWriter.write(
+            sink = sink,
+            displayName = "edited.jpg",
+            mimeType = "image/jpeg",
+            relativePath = "Pictures/Aura Edits",
+            writer = { it.write(byteArrayOf(1, 2, 3)) },
+            sourceHandle = "content://media/external/images/media/original",
+        )
+
+        assertEquals("h1", result)
+        assertEquals(3, sink.bytes.size())
+        assertEquals(listOf("pending:Pictures/Aura Edits", "finalize"), sink.events)
     }
 
     @Test fun successfulWriteGoesPendingThenFinal() {

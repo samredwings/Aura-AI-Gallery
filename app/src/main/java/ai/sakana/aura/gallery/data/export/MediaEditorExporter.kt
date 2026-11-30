@@ -103,6 +103,7 @@ object MediaEditorExporter {
                 },
                 postProcess = { destination -> writeExif(context, source, Uri.parse(destination), options) },
                 onProgress = onProgress,
+                sourceHandle = source.toString(),
             )
             val result = Uri.parse(handle)
             onComplete(result)

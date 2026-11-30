@@ -31,9 +31,15 @@ object AtomicMediaWriter {
         writer: (OutputStream) -> Unit,
         postProcess: (handle: String) -> Unit = {},
         onProgress: (Int) -> Unit = {},
+        sourceHandle: String? = null,
     ): String {
         val handle = sink.createPending(displayName, mimeType, relativePath)
             ?: error("The edited copy could not be created in device storage.")
+        // Never discard a collision: if a faulty sink returns the source handle, deleting it
+        // during ordinary failure cleanup would destroy the user's original photo.
+        if (sourceHandle != null && handle == sourceHandle) {
+            error("The edited copy must use a new storage item; the original photo cannot be overwritten.")
+        }
         try {
             onProgress(55)
             val output = sink.openOutput(handle) ?: error("The edited copy could not be written.")
