@@ -9,6 +9,7 @@ import androidx.room.withTransaction
 import ai.sakana.aura.gallery.data.local.AuraGalleryDatabase
 import ai.sakana.aura.gallery.data.local.MediaItemDao
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
+import ai.sakana.aura.gallery.data.local.MediaItemRefreshState
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreDataSource
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreReconciliationPolicy
 import ai.sakana.aura.gallery.data.picker.PickerMediaMetadataReader
@@ -39,7 +40,7 @@ class RoomMediaRepository @Inject constructor(
 ) : MediaRepository {
     override fun observeMedia(): Flow<List<MediaItem>> =
         dao.observeAvailable()
-            .map { entities -> entities.map(MediaItemEntity::toDomainMediaItem) }
+            .map { entities -> entities.map { it.toDomainMediaItem() } }
             .retryWhen { error, _ ->
                 if (error is SQLiteException) {
                     errorReporter.report("observe available media", error)
@@ -91,7 +92,7 @@ class RoomMediaRepository @Inject constructor(
 
     override fun observeTrashedMedia(): Flow<List<MediaItem>> =
         dao.observeTrashed()
-            .map { entities -> entities.map(MediaItemEntity::toDomain) }
+            .map { entities -> entities.map { it.toDomainMediaItem() } }
             .retryWhen { error, _ ->
                 if (error is SQLiteException) {
                     errorReporter.report("observe recently deleted media", error)
