@@ -48,9 +48,14 @@ class MediaVersionDaoTest {
         val found = dao.findVersion(version.versionContentUri)
 
         assertEquals(1L, insertedId)
-        assertEquals(listOf(version), observed)
+        assertEquals(1, observed.size)
+        assertEquals(version.sourceContentUri, observed.single().sourceContentUri)
+        assertEquals(version.versionContentUri, observed.single().versionContentUri)
+        assertEquals(version.operation, observed.single().operation)
+        assertEquals(version.modelId, observed.single().modelId)
+        assertEquals(version.createdAtEpochMillis, observed.single().createdAtEpochMillis)
         assertNotNull(found)
-        assertEquals(version.versionContentUri, found?.versionContentUri)
+        assertEquals(version.sourceContentUri, found?.sourceContentUri)
     }
 
     @Test

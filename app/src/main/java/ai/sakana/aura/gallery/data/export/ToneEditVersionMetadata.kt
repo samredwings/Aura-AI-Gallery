@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.data.export
 
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
+import ai.sakana.aura.gallery.domain.editing.EditorCropRules
 
 /** Builds local version-history metadata for a tone-edited derivative. */
 internal object ToneEditVersionMetadata {
@@ -26,7 +27,7 @@ internal object ToneEditVersionMetadata {
         val prompt = buildString {
             append(EditMetadataJson.build("Custom edit", params))
             append("; rotation=")
-            append(EditorRotation.normalize(rotationDegrees))
+            append(EditorCropRules.normalizeRotation(rotationDegrees))
             append("; cropAspectRatio=")
             append(cropAspectRatio?.let { String.format(java.util.Locale.US, "%.4f", it) } ?: "none")
         }
