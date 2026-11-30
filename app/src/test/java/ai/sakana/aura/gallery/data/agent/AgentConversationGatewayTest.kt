@@ -55,12 +55,46 @@ class AgentConversationGatewayTest {
         }
     }
 
+
+    @Test
+    fun failedReinitializationLeavesGatewayUnreadyAndClosesPreviousSession() {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/first.task", "/cache", "system")
+        val firstSession = runtime.sessions.single()
+        runtime.failNextCreate = true
+
+        val error = runCatching {
+            gateway.initialize("/models/second.task", "/cache", "system")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertTrue(firstSession.closed)
+        assertFalse(gateway.isReady)
+        assertEquals(1, runtime.sessions.size)
+    }
+
+    @Test
+    fun closingAnUninitializedGatewayIsSafeAndIdempotent() {
+        val gateway = AgentConversationGateway(FakeRuntime())
+
+        gateway.close()
+        gateway.close()
+
+        assertFalse(gateway.isReady)
+    }
+
     private class FakeRuntime : AgentConversationRuntime {
         val sessions = mutableListOf<FakeSession>()
         var lastArguments: List<String>? = null
         var lastPrompt: String? = null
+        var failNextCreate: Boolean = false
 
         override fun create(modelPath: String, cacheDir: String, systemPrompt: String): AgentConversationSession {
+            if (failNextCreate) {
+                failNextCreate = false
+                error("Simulated runtime initialization failure")
+            }
             lastArguments = listOf(modelPath, cacheDir, systemPrompt)
             return FakeSession { prompt ->
                 lastPrompt = prompt

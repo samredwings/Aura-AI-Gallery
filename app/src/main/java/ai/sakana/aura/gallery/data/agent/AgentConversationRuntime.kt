@@ -45,7 +45,7 @@ class LiteRtAgentConversationRuntime @Inject constructor() : AgentConversationRu
                 ),
             )
             return LiteRtAgentConversationSession(engine, conversation)
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             runCatching { engine.close() }
             throw error
         }

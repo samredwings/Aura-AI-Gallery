@@ -144,8 +144,10 @@ class LocalAgentViewModel @Inject constructor(
             try {
                 chatHistoryReady.await()
                 appendChatMessage(AgentChatEntry(true, trimmed))
-                if (conversation == null) loadModel()
-                if (conversation == null) error("Download the local text model before starting a conversation.")
+                if (!conversationGateway.isReady) loadModel()
+                if (!conversationGateway.isReady) {
+                    error("Download the local text model before starting a conversation.")
+                }
                 val enabledSkills = skillDao.getEnabledSkills()
                 val userMessage = AgentSkillContext.composeUserMessage(
                     userRequest = trimmed,
