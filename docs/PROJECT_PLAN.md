@@ -1,161 +1,148 @@
 # Aura AI Gallery — Project Plan
 
-**Plan baseline:** 19 November 2026  
-**Source of truth:** `Aura_AI_Gallery_Spec_v2.1_Audit_Reconciliation.html`  
-**Supporting product brief:** `Aura_AI_Gallery_Rebuild_Specification.html`  
-**Implementation target:** Android, package/application ID `ai.sakana.aura.gallery`
-
-**Current repository state (1 December 2026):** work from `main` at audit baseline `a2ae5317209e2804e72a48ae33df58255ec41da6`. GitHub reports `main` as the only live remote branch; historical branch names below are retained only to explain prior milestones.
-
-## User-priority override (19 November 2026)
-
-Aura's primary product purpose is on-device intelligent grouping of photos and videos into recurring scene/AI Sets and People groups. This takes precedence over cloud work. Recognition must keep scene vectors separate from face-identity embeddings; face detection is not identity recognition. Google Drive, MEGA, TeraBox and other providers are optional integrations and cannot be a dependency of the local gallery or local recognition.
-
-The implementation order is therefore: M1 real gallery → M2 on-device recognition and user-correctable AI Sets/People → M3 duplicate review and non-destructive editing → M4 optional cloud integrations → M5 hardening. The earlier v2.1 cloud/advanced milestone order is superseded by this explicit product-priority correction.
+**Plan refreshed:** 1 December 2026
+**Product:** Android phone gallery, application ID ai.sakana.aura.gallery
+**Source of truth:** the repository's main branch
+**Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
 
 ## 1. Product direction
 
-Aura AI Gallery is a phone-first Android gallery. The Android app is the product and the authoritative owner of the media catalogue. It must display real photos and videos from the device, preserve user actions, and make editing, duplicate detection and backup verifiably real.
+Aura is a device-first gallery for real photos and videos. MediaStore and Android Photo Picker are the source of media URIs; Room stores app-owned metadata, review state, edit history, recognition features, AI Sets, People groups, local-agent skills/messages and media-version history.
 
-The existing web/AI Studio implementation was treated as a read-only reference, not used as the Android foundation. It has a separate data model and web runtime; carrying it into the Android rebuild would preserve the wrong assumptions. Earlier project notes named `legacy-reference/ai-studio-web` as the reference branch, but that ref is not present on GitHub at the current audit; do not assume it is a live or retrievable branch.
+The product priority is:
 
-There must be one source of truth for each device photo. Do not build a second Express-backed gallery or leave an unauthenticated endpoint serving a Gemini key. Any previously exposed Gemini credential must be rotated and must never be shipped in the app or repository.
+1. Real media access and a reliable, permission-aware gallery.
+2. On-device visual/scene suggestions, user-managed AI Sets and repeated-person suggestions.
+3. Exact/similar duplicate review, non-destructive editing and export.
+4. Local agent and AI-assisted editing workflows, followed by quality and device hardening.
+5. Optional cloud integrations only when the local experience is complete and provider behavior can be verified.
 
-## 2. Build strategy
+Cloud services are not a prerequisite for browsing, recognition or editing. The cloud, MEGA and TeraBox feature flags are disabled. The project does not claim that real provider backup or sync is available.
 
-The v2.1 reconciliation supersedes the earlier phase ordering. Real media ingestion is the first product milestone, not a late integration task.
+## 2. Active repository and build baseline
 
-- Start from the current Android source tree on `main`; `android/rebuild-m1` was an earlier implementation branch and is no longer a live remote ref. Do not copy the old web data model, resource-name identifiers, simulated cloud loop, fake face grouping, or destructive database migration logic.
-- Keep a single Gradle `:app` module through M1–M3. Extract modules only in M4, after the code has stable seams and tests.
-- Build installable increments. Every milestone has an explicit acceptance gate and must pass its build/tests before the next milestone begins.
-- Use tests to prove behavior. New logic follows red → green → refactor; UI changes also receive runtime/device-size verification.
-- Keep generated APKs and test results as CI artifacts. The Git repository remains the source of truth for source code and project documentation.
+GitHub's branch inventory was checked on 1 December 2026. main is the only live remote branch. Historical branch labels are preserved only inside archived documents. Continue directly on main; do not create a new branch for routine project changes.
 
-## 3. Approved Android baseline
-
-| Area | Decision |
+| Area | Current configuration |
 |---|---|
-| Application ID / namespace | `ai.sakana.aura.gallery` |
-| Module layout through M3 | One `:app` module |
-| Android SDK | compileSdk 36; targetSdk 36; minSdk 26 |
-| Build toolchain | AGP 8.13.2, Gradle wrapper 8.13, JDK 17 |
-| Language | Kotlin 2.3.20 with KSP 2.3.12 |
-| UI | Jetpack Compose + Material 3 |
-| Dependency injection | Hilt 2.58 + KSP, isolated behind app-level wiring |
-| Persistence | Room 2.8.5 with exported schemas and explicit migrations |
-| Image loading | Coil 3.0.4 with a configured `SingletonImageLoader`; add video thumbnail support when needed |
-| Async/background work | Coroutines for foreground work; WorkManager only for durable background jobs (M3) |
-| Logging | Timber |
-| CI | GitHub Actions; use the committed wrapper, never generate it during CI |
+| Application ID / namespace | ai.sakana.aura.gallery |
+| Gradle module | One :app module |
+| Android SDK | minSdk 26; compileSdk 36; targetSdk 36 |
+| Java | 17 source, target and Kotlin JVM bytecode |
+| Gradle wrapper | 8.13 |
+| Android Gradle Plugin | 8.13.2 |
+| Kotlin / KSP | 2.3.20 / 2.3.12 |
+| Hilt | 2.58 |
+| Room | 2.8.5, schema export enabled |
+| Compose BOM | 2026.06.00 |
+| Coil | 3.0.4 |
+| Scene model runtime | MediaPipe Tasks Vision 1.1.1 |
+| Face model runtime | ONNX Runtime Android 1.32.0 |
+| Local text model runtime | LiteRT-LM 0.19.1 |
+| CI JDK | Temurin 17 |
 
-Use stable dependency releases only; pin versions centrally in the version catalog. The selected Kotlin/Hilt/KSP combination is a deliberate conservative baseline from v2.1 and must be validated by the actual CI build. Do not silently upgrade one part of the Android Gradle toolchain independently.
+Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 to read metadata carried by LiteRT-LM 0.19.1; revalidate this compatibility bridge when upgrading the toolchain.
 
+## 3. Architecture and data ownership
 
-### UI design-system baseline
+The application remains a single Android module, organized around these boundaries:
 
-The Android UI implementation follows the user-supplied Aura_AI_Gallery_UI_Design_System.html. Preserve the design's semantic colour rule (amber means user action; spectral means model inference), square image geometry, hairline contact-sheet grid, three bundled typefaces, tabular mono metadata and five screen destinations. When a feature is not built, show a truthful empty/planned state instead of the reference mockup's illustrative sample metrics.
+- Presentation: Compose screens, navigation, ViewModels, UI state and explicit user actions.
+- Domain: recognition/grouping rules, editing rules, agent action policy and repository contracts.
+- Data: MediaStore/Photo Picker access, Room persistence, model runtimes, deduplication, export and local model download.
+- Platform/application: Android permissions, Hilt wiring, WorkManager jobs, diagnostics and application lifecycle.
 
-### Verified implementation notes (30 November 2026)
+Keep original media immutable. Edits, AI Erase outputs and other generated results are separate derivatives. Use content URIs and stable MediaStore identity rather than filename or drawable-based identity. Do not introduce destructive Room fallbacks. Keep biometric features and media-derived embeddings on-device; never send private media, content URIs or library metadata to external search.
 
-- The committed version catalog pins AGP 8.13.2, Kotlin 2.3.20, KSP 2.3.12, Hilt 2.58, Room 2.8.5, Compose BOM 2026.06.00 and Coil 3.0.4. The app targets Java 17 with compile/target SDK 36 and min SDK 26.
-- Room schema processing uses KSP. Debug and release KSP tasks are explicitly ordered because both variants export into the same Room schema directory; CI verifies the v11 export and the authentic historical v7 snapshot.
-- LiteRT-LM 0.19.1 carries Kotlin 2.4 metadata; `kotlin-metadata-jvm:2.4.21` is supplied on the KSP processor path for the Hilt/LiteRT metadata compatibility bridge.
-- GitHub Actions run [#249](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46460137286) passed JDK 17 compile/check, unit tests, lint, debug and minified release APK builds, Room v11/v7 schema checks, API 35 emulator migration/instrumentation tests (including tone bitmap source-preservation tests) and debug APK artifact upload.
-- The emulator-backed workflow does not close representative physical-device installation, Android API 33/34/36 permission acceptance or the 1,000+ item hardware scroll benchmark; those remain device acceptance work.
+Scene similarity and face identity are separate signals. Scene vectors describe broad visual content and can connect photos/video frames from related settings. Face embeddings are biometric features that support repeated-person suggestions. Neither signal is proof of identity or a confirmed AI Set until the user reviews and saves the result.
 
-## 4. Architecture and data rules
+## 4. Persistence and schema
 
-Use a simple Clean Architecture/MVVM shape inside the single app module until M4:
+The current Room database version is 11. The checked-in schema exports are:
 
-- **Presentation:** Compose screens, ViewModels, immutable UI state and events.
-- **Domain:** use cases, repository contracts and business rules.
-- **Data:** MediaStore/Photo Picker sources, Room DAOs/database, repository implementations, file I/O and provider adapters.
-- **Application wiring:** Hilt bindings, navigation, themes, permissions and worker configuration.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — authoritative current schema.
 
-Keep interfaces small and behavior deep behind them. Features depend on domain contracts and models, never on concrete data implementations.
+The current schema contains 12 entities: media_items, scene_embeddings, detected_faces, face_embeddings, ai_sets, ai_set_memberships, person_clusters, edit_history, recognition_progress, media_versions, agent_skills and agent_messages.
 
-Data correctness rules:
+The migration chain preserves the historical progression through v11. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills and local agent message history. API 35 Android instrumentation tests exercise supported migration paths, including the v7 baseline and migration to v11.
 
-1. Store real `content://` URIs and stable MediaStore IDs; never derive identity from drawable/resource names or filenames.
-2. Use epoch-millisecond `Long` values for persisted timestamps and convert at presentation boundaries.
-3. Use `AuraResult` for application results; do not introduce a type named `Result` that collides with Kotlin or WorkManager.
-4. Provide one-shot DAO queries for suspend reads, plus indices for hash/date/tag lookups. Do not turn cold observation Flows into one-shot reads with `.first()`.
-5. Export Room schemas and commit them. Add versioned migrations; never use `fallbackToDestructiveMigration` for production data.
-6. Keep original media immutable. Edits are persisted adjustment values and rendered/exported as derived media.
-7. Exact duplicate identity is SHA-256 over file bytes. Similarity uses a perceptual hash, Hamming distance and candidate bucketing (banded LSH); never group by exact perceptual-hash string equality.
-8. ML Kit Face Detection only detects faces. Person grouping requires an actual licensed embedding model asset, normalization and similarity clustering. Until that model is supplied and validated, describe the capability as face detection, not identity recognition.
+Do not hand-edit an exported schema. Generate it with the configured KSP task, inspect the diff, commit the authoritative JSON, and rely on CI's schema-drift check to reject uncommitted generated changes.
 
-## 5. Media access and privacy
+## 5. Current implementation by area
 
-Prefer the Android Photo Picker for user-selected imports because it avoids broad library permission prompts. For a full-library gallery scan, correctly handle the platform permission model:
-
-- API 26–32: legacy external-storage read permission where applicable.
-- API 33: `READ_MEDIA_IMAGES` (and video permission only if the app scans videos).
-- API 34+: `READ_MEDIA_IMAGES` plus `READ_MEDIA_VISUAL_USER_SELECTED`; partial access must remain a valid state.
-
-Never assume that a permission grant means the app can see the entire library. No private media, tokens, API keys, OAuth refresh tokens or signing credentials may be written to logs or committed.
-
-
-### Recognition implementation status (19 November 2026)
-
-- Initial scene feature model: MediaPipe Image Embedder MobileNet V3 Small float32, pinned asset SHA-256 `bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40`. The build downloads the asset and verifies its checksum before packaging; the binary asset is not committed.
-- The MobileNet V3 family is trained on ImageNet. Current vectors are broad visual similarity features, so generated clusters are unconfirmed suggestions—not proof of the same room, outfit, composition or AI Set. A labelled target-gallery evaluation and likely a stronger scene-specific model are still required.
-- Videos are sampled at 18%, 50% and 82% of duration. The frame vectors are averaged/normalized; face boxes retain their sampled timestamps.
-- ML Kit Face Detection stores normalized face boxes only. It does not recognize people. A licensed face-identity model, aligned face crops, embeddings and measured clustering are required before People identities or couples can be claimed.
-- Scene vectors and face detections are stored independently in Room schema v4; user-confirmed AI Sets and memberships are added in schema v5. The source fingerprint includes model version, URI, size, capture date, modified date, dimensions, MIME type and duration.
-- Android runtime/device acceptance is still outstanding. The available Android host had no free device slots during this implementation.
-
-## 6. Milestones and release gates
-
-The detailed task checklist and status live in [ROADMAP.md](../ROADMAP.md).
-
-| Milestone | Scope | Exit gate |
+| Area | Implemented | Still requires acceptance |
 |---|---|---|
-| M0 — Android build foundation | Clean project, wrapper, manifest/resources, Hilt application, CI debug APK | Fresh CI build succeeds; APK artifact installs |
-| M1 — Real gallery | MediaStore + Photo Picker, real URIs, Coil grid, ViewModel/repository, persistent favourites, permission/partial-access handling | 1,000+ items scroll without stutter/OOM; favourites survive force-stop; API 33/34/36 and partial-access flows work |
-| M2 — On-device recognition and AI Sets | Scene embeddings, video-frame sampling, independent face detection/identity pipeline, manual group correction | Recurring setups group across dates; People identity is separately validated; user can correct suggestions; all analysis stays on device |
-| M3 — Dedupe, editing and export | SHA-256, dHash + banded candidate search, clustering, non-destructive ColorMatrix edits and MediaStore export | Exact and recompressed copies are distinguished; edited output appears in system gallery; revert restores original pixels |
-| M4 — Optional cloud integrations | Provider-neutral import/export and optional selective sync for connected accounts | Cloud is optional; local gallery and recognition work fully with no accounts connected |
-| M5 — Hardening and advanced features | FTS4 search, storage optimizer, module extraction, broader tests, R8 and i18n | Each feature has a real implementation and tests; modules are extracted only when stable |
+| Gallery / M1 | MediaStore photos and videos, Photo Picker import, albums, favourites, recently deleted, media viewer, permission-aware cache visibility | API 33/34/36 permission matrix; physical-device scroll and memory targets |
+| Scene recognition / M2 | MobileNet V3 embeddings for photos and sampled video frames; normalized vectors; visual-similarity suggestions; saved AI Sets and membership actions | Labelled library precision/recall and device/model-quality evaluation |
+| People / M2 | ML Kit face detection, landmark alignment, SFace embeddings, candidate clustering; save/rename/merge/split/remove People groups | Identity clustering threshold calibration, labelled precision/recall and representative-device evaluation |
+| Deduplication / M3 | SHA-256 exact duplicates, dHash similar-photo candidates, LSH/Hamming filtering, review UI and recoverable trash actions | Real-library performance and complete review/restore acceptance |
+| Tone editor / M3 | Room edit history, named presets, preview/export ColorMatrix, rotation/crop export options, JPEG quality/folder preferences and a progress sheet | End-to-end MediaStore export/revert and metadata preservation across varied images |
+| Local Agent / M5 | Qwen3 0.6B local CPU chat, bounded action allowlist, locally persisted chat, skill import, continuation-shot suggestions, trash/restore actions | Device/memory compatibility and labelled sequence evaluation |
+| AI Erase / M5 | Manual masks, on-device OCR preselection for text/watermark prompts, local LaMa ONNX inpainting, new derivative and version metadata | Real-photo quality benchmark across objects, text, watermarks and devices |
+| Cloud / M4 | Dependencies and disabled UI gates exist; no provider-backed backup/sync is accepted as shipped | Provider auth, secure credential storage, idempotent upload, recovery and real-account tests |
 
-No milestone is complete because a screen exists or a progress indicator moves. Completion requires its stated acceptance evidence.
+### Recognition details
 
-## 7. CI, APK signing and delivery
+Scene features use MediaPipe Image Embedder with MobileNet V3 Small float32. Videos are sampled at 18%, 50% and 82% of duration; frame vectors are averaged and normalized. Face detection uses ML Kit; faces at least 48 pixels on each bounding-box edge are aligned from five landmarks to the SFace 112×112 input and embedded with the quantized SFace ONNX model. Repeated-person grouping uses a local similarity candidate stage; it rejects clusters that would contain multiple face observations from the same media item. People suggestions remain user-reviewed.
 
-- Commit the complete Gradle 8.13 wrapper and use it for every build.
-- Add a GitHub Actions workflow for push and manual builds; run compile, unit tests and debug APK assembly, then upload the APK artifact.
-- Do not use `gradle wrapper ... || true` in CI. A missing or invalid wrapper must fail visibly.
-- Preserve install-over-install compatibility with a stable signing key, but keep the keystore and passwords out of Git. Store them as protected GitHub Actions secrets and fail clearly when signing is required but unavailable. Never use hard-coded fallback passwords.
-- Keep versionCode monotonic for installable builds. Do not claim an APK is installable until artifact metadata and installation are verified.
+The configured similarity thresholds are engineering defaults, not validated product accuracy figures. Do not publish recognition precision, recall or identity claims without a labelled evaluation set.
 
-## 8. Risks and explicit non-goals
+### Local agent and editing details
 
-| Risk | Mitigation |
-|---|---|
-| Android 14+ partial photo access | Photo Picker first; test full, partial and denied states |
-| Large libraries exhaust memory or cause jank | Paging/lazy loading, bounded bitmap work, thumbnail sizing and a 1,000+ item acceptance run |
-| Similarity hash misses recompressed copies | LSH candidate search plus Hamming-distance tests |
-| Face detection mistaken for person recognition | No identity claims until the embedding model is supplied, licensed and validated |
-| Cloud sync duplicates or loses state | Stable item IDs, idempotent upload strategy, Room state machine and WorkManager retry |
-| Signing material leaks | Repository secrets only; no credentials in source or artifacts |
+The local agent uses Qwen3 0.6B through LiteRT-LM on CPU. Its JSON-like output is parsed through an explicit action allowlist and field/payload bounds; arbitrary generated code, shell execution and plugin execution are not supported. Skill files are Markdown/text guidance and are treated as untrusted reference material. For text/watermark removal prompts, on-device OCR identifies candidate regions for user review; object removal remains brush-mask driven. LaMa inpainting creates a separate edited copy.
 
-Out of scope for the first three milestones: a web gallery, a second backend-owned media catalogue, automatic identity naming without a real embedding model, and premature multi-module extraction.
+## 6. Milestones and exit gates
+
+### M1 — Real gallery and media access
+**Implementation:** in place.
+**Acceptance:** open until the API 33/34/36 matrix and representative physical-device performance test pass. The API 35 emulator has exercised permission transitions, but an emulator is not a substitute for device performance.
+
+### M2 — On-device recognition and user-managed groups
+**Implementation:** scene embeddings, video-frame analysis, face detection, SFace embeddings, scene suggestions, People suggestions and user correction actions are present.
+**Acceptance:** open until scene/person suggestions have precision/recall evaluation on a labelled real library and behavior is verified across supported device classes.
+
+### M3 — Duplicates, editing and export
+**Implementation:** exact/similar duplicate scans, reversible review actions, Room edit history and non-destructive export are implemented. Pixel-level instrumentation proves the tone renderer creates a derivative and does not mutate its source.
+**Acceptance:** open until the complete MediaStore export/revert workflow proves the derivative is visible and the original bytes/pixels remain unchanged.
+
+### M4 — Optional cloud
+**Status:** parked / not started. Cloud provider integrations must not delay M1–M3 or be implied by UI placeholders. Real OAuth, provider upload/download and account-level tests are required before this milestone can be marked in progress.
+
+### M5 — Local agent and production hardening
+**Implementation:** local agent, skill guidance, continuation suggestions, recoverable trash/restore, AI Erase and Room-backed media/chat versioning are present.
+**Acceptance:** open for model quality, accessibility, security, dependency, performance, memory and install/update reviews.
+
+A screen, progress indicator or successful compile is not by itself milestone acceptance. Every exit criterion must have concrete evidence.
+
+## 7. Build, CI and delivery
+
+Local verification from the repository root:
+
+    ./gradlew --no-daemon :app:check :app:testDebugUnitTest :app:lint
+    ./gradlew --no-daemon :app:assembleDebug
+    ./gradlew --no-daemon :app:assembleRelease
+
+GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v11 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
+
+The latest verified run is [#259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376), for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-259` (152,005,721 bytes; expires 14 December 2026 at 20:30 UTC).
+
+Release builds are unsigned unless all four release-signing environment variables are present in the local Gradle process. The current GitHub workflow does not inject release keystore secrets or publish a signed release artifact. See docs/RELEASE_SIGNING.md.
+
+## 8. Privacy, safety and non-goals
+
+- Keep source media and recognition embeddings on-device.
+- Never log or commit private media, model tokens, OAuth credentials, API keys or release keystores.
+- External search sends only a user-approved query, never an image or local file reference.
+- Agent trash actions require explicit user intent; the agent does not expose permanent deletion.
+- Skills are parsed as reference text, not executed as code.
+- Cloud backup, automatic identity naming, general prompt-driven image generation and unvalidated claims of recognition accuracy are not current product capabilities.
 
 ## 9. Working agreement
 
-1. Keep this plan and [ROADMAP.md](../ROADMAP.md) current with implementation changes on `main`.
-2. Before each milestone, inspect the current code and tests; do not assume old prototype behavior is correct.
-3. Add regression tests with each behavior change and run the repository's documented checks.
-4. Commit and push completed changes directly to the existing `main` branch; do not create feature branches for this repository. Verify the resulting GitHub commit before reporting changes as pushed.
-5. Report milestone status as **not started**, **in progress**, **blocked**, or **done with evidence**. Do not mark unverified work complete.
-
----
-This plan implements the corrected priority and engineering constraints from Spec v2.1. Where the older rebuild brief conflicts with v2.1 (notably build order, early multi-module extraction, permissions and face recognition), v2.1 governs.
-
-
-### M2 runtime regression note — 2026-11-19
-
-- MediaPipe ImageEmbedder initialization on Android 15 aborted in JNI when the minified debug APK caused Protobuf Lite `GeneratedMessageLite` default-instance lookup to fall through to `Unsafe.allocateInstance` for `com.google.protobuf.Any`.
-- Debug minification is now disabled (release minification remains enabled); Protobuf Lite message classes extending `GeneratedMessageLite` are kept for reflective/default-instance registration.
-- Emulator smoke test after fix: 5 local media items analyzed, 0 failures; suggestion saved and named; saved AI Set renamed; individual member removal verified (3→2); second set created and merged into the first (2 sets→1; duplicate memberships deduplicated); app process restarted and persisted set/name/members remained visible.
-- This test confirms runtime operation on synthetic emulator media, not scene-recognition precision/recall or general identity recognition.
+1. Inspect main source and tests before changing behavior.
+2. Add focused regression tests for behavior changes and run the relevant Gradle checks.
+3. Update this plan, README and ROADMAP when implementation status changes.
+4. Commit and push completed work directly to main; do not create a feature branch for routine work.
+5. Verify the published commit and workflow status before reporting completion.
+6. Use status labels consistently: not started, in progress, blocked, or done with evidence.

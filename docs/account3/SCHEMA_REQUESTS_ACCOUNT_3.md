@@ -1,5 +1,7 @@
 # Schema Requests from Account 3 → Account 1
 
+> **Fulfilled historical request — archived 1 December 2026.** The three schema changes below were incorporated into the active Room migration chain in main. They are not pending requests to Account 1. The current Room version is 11; the authentic v7 export is retained as a migration baseline and v11 is the authoritative current export under app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/. The historical v7→v8 request below describes the requested columns/table; the implemented migration also includes related video-frame and person-cluster metadata. CI validates both checked-in schema snapshots and rejects generated schema drift.
+
 ## Request 1 (needed now)
 Subject: Schema Request — sha256Hash on media_items
 Requested by: Account 3

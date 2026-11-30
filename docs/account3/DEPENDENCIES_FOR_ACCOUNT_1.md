@@ -1,4 +1,8 @@
-# Account 3 — Final dependency list
+# Account 3 — Historical dependency and handoff list
+
+> **Archived / superseded on 1 December 2026.** The dependency gaps, “uncompiled” statements, migration-v7/v8 requests and UI wiring checklist below describe the original isolated Account 3 handoff, not current main. They are not a current outstanding dependency list. The live implementation is maintained on main; see ../../README.md, ../../ROADMAP.md and ../PROJECT_PLAN.md.
+>
+> **Current disposition:** Room is v11; the requested SHA-256/perceptual-hash columns and edit_history table are included in the v7→v8 migration and current schema chain. The related dependencies and duplicate/edit UI wiring are integrated. Cloud provider authentication, upload/sync and real-account validation remain parked as optional M4 work; do not configure provider keys or treat the older cloud checklist below as a current release blocker.
 
 Everything in `app/src` below is complete as code but UNCOMPILED (no Gradle in my sandbox). Items here
 are what I could not do myself. Tick them, merge all three accounts, run CI, then send me the log.

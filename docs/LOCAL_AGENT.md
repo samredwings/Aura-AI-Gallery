@@ -1,141 +1,145 @@
 # Aura Local Agent and AI Erase
 
-This guide describes the implementation currently present in the Android `main` branch. It distinguishes implemented workflows from work that still needs model-quality and device acceptance.
+This guide describes the Android implementation on main as reconciled on 1 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
 
-## 1. Local Agent
+## 1. Aura Local Agent
 
 ### Entry point
 
-Open **Explore → Aura Agent** (or the Agent entry in More). The screen provides local chat, model download status, skill import, and action review/execution.
+Open Explore → Aura Agent. The Agent screen provides local chat, model-download status, skill import, quick actions and a review/execute step for supported gallery actions.
 
 ### Language model
 
 | Property | Value |
 |---|---|
 | Model | Qwen3 0.6B |
-| Runtime | LiteRT-LM |
+| Runtime | LiteRT-LM 0.19.1 |
 | Backend | CPU |
 | Approximate download | 614 MB |
-| Local file | `files/ai-models/Qwen3-0.6B.litertlm` |
-| Download source | [Hugging Face — LiteRT Community Qwen3 0.6B](https://huggingface.co/litert-community/Qwen3-0.6B) |
+| Local file | files/ai-models/Qwen3-0.6B.litertlm |
+| Source | https://huggingface.co/litert-community/Qwen3-0.6B |
+| SHA-256 | c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108 |
 
-The model download is queued with WorkManager and requires network access. The app checks the downloaded model against the SHA-256 pinned in `AgentModelCatalog`. Once installed, chat and tool planning run locally.
+The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally.
 
 ### Supported agent actions
 
-The current response parser accepts only these named tools:
+The response parser accepts only the following named tools and validates their arguments:
 
-- `navigate(screen)`
-- `search_media(query, media_type)`
-- `open_latest_media(media_type)`
-- `refresh_library()`
-- `analyze_library()`
-- `scan_duplicates(mode)`
-- `open_ai_erase(query, operation)`
-- `open_tone_editor(query)`
-- `find_continuation_shots()`
-- `save_continuation_set(group_index, name)`
-- `move_media_to_trash(query)`
-- `restore_from_trash(query)`
-- `open_settings()`
-- `search_web(query)`
+- navigate(screen)
+- search_media(query, media_type)
+- open_latest_media(media_type)
+- refresh_library()
+- analyze_library()
+- scan_duplicates(mode)
+- open_ai_erase(query, operation)
+- open_tone_editor(query)
+- find_continuation_shots()
+- save_continuation_set(group_index, name)
+- move_media_to_trash(query)
+- restore_from_trash(query)
+- open_settings()
+- search_web(query)
 
-Tool responses are returned to the model so it can explain actual results or request another supported action. The parser limits action count, argument count and string lengths. Unknown tool names and malformed structures are ignored rather than executed.
+The model does not execute generated Kotlin, Java, shell commands, downloaded scripts or arbitrary plugin code. Unknown tools and malformed tool structures are rejected. Tool output is bounded and sanitized before it is returned to the model; media names and folder labels are framed as untrusted data. Overlapping chat requests are ignored, recoverable native conversation-state errors can rebuild the local session and retry once, and coroutine cancellation is propagated rather than turned into an apparent success.
 
 ### Continuation-shot suggestions
 
-The sequence grouper uses media metadata and perceptual similarity:
-
-- capture-time proximity,
-- image aspect-ratio similarity,
-- perceptual-hash Hamming distance.
-
-Results are suggestions, not proof that shots belong to the same burst or scene. The agent can save a user-named continuation set only after an explicit request.
+Continuation grouping is heuristic. It uses capture-time proximity, image aspect ratio and perceptual-hash similarity. A suggestion is not proof of a burst or a shared scene. Model-facing output is bounded to at most six groups and six media samples per group, while the app retains the full local groups for the user's save action. Saving a named group requires an explicit request.
 
 ### Skills
 
-Use **Learn Skill** to import a Markdown or text file. Aura parses and stores the skill's name, description and instructions in Room. Enabled skills are supplied as bounded, explicitly untrusted reference text alongside the user's next message. They are not inserted into the privileged system prompt and are not treated as independent user requests.
+Use Learn Skill to import a Markdown or text file. Aura parses the skill name, description and instructions and stores them in Room. Skill reads are bounded at 20,000 characters. At most five enabled skills and up to 6,000 instruction characters are included as reference context for a turn.
 
-A skill is **untrusted reference material, not executable code or a new user request**. Importing a skill does not install a binary, run a script, grant permissions, add tools or bypass the action allowlist, privacy policy or confirmation requirements. Skill context is limited to five enabled skills and 6,000 instruction characters per turn.
+Imported skills are untrusted guidance, not executable plugins, system instructions or new user requests. Importing a skill does not install a binary, run a script, grant permissions, add tools or bypass action allowlists and confirmation requirements.
 
 ### Trash and restore
 
-The agent may move matching media to Aura's recoverable trash only when the user explicitly asks to delete, trash or move it to Recently Deleted. A request to remove text or a watermark is an image-edit request, not a request to trash the photo. The agent does not expose permanent deletion. Users can ask it to restore items from Recently Deleted.
+The agent may move matching media to Aura's recoverable trash only when the user explicitly asks to delete, trash or move it to Recently Deleted. A request to remove text or a watermark is an edit request, not a request to trash the photo. Permanent deletion is not exposed as an agent action. Users can ask the agent to restore items from Recently Deleted.
 
 ### Web access and privacy
 
-`search_web` is available when external information is needed or the user requests a search. Before opening an external browser, Aura validates the query and presents the exact text for user approval. The app rejects content URIs, local storage paths, common photo/video filenames, and values matching the visible or recently deleted gallery metadata. No photo or file is attached to the search. Network access is used for model downloads and approved external searches; local chat, recognition and inpainting are on-device operations.
+The search_web action is used only when the user requests external search or outside information is needed. Before opening an external browser, Aura validates the query and presents the exact text for user approval. The app rejects content URIs, local storage paths, common photo/video filenames and values matching visible or recently deleted gallery metadata. No photo or file is attached to the search.
+
+Network access is used for model downloads and approved searches. Local chat, scene/face analysis, tool execution and inpainting are device-side operations. Do not send private photo content, local URIs or library metadata to external search.
 
 ## 2. AI Erase
 
 ### User workflow
 
-1. Open a photo in Aura and enter **AI Erase**, or ask Aura Agent to remove an object, text or watermark from a matching photo.
-2. For prompts mentioning text, writing, captions, subtitles or a watermark, Aura automatically runs ML Kit OCR on-device and highlights candidate text regions. Object-removal requests continue to use the manual brush.
-3. Review the highlighted regions and brush mask. Clear selections or undo strokes as needed; OCR selection is a suggestion, not an automatic destructive action.
+1. Open a photo and enter AI Erase, or ask Aura Agent to remove an object, text or watermark from a matching photo.
+2. For requests mentioning text, writing, captions, subtitles or a watermark, Aura runs ML Kit Text Recognition locally and highlights candidate text regions.
+3. Review the OCR suggestions and brush mask. Clear selections or undo strokes as needed; OCR is a selection aid, not an automatic destructive action.
 4. Download the inpainting model if it is not installed.
-5. Choose **Erase & Save New Version** to run local LaMa inpainting. The original is unchanged and the conversational instruction is recorded in version metadata.
+5. Choose Erase & Save New Version. LaMa runs locally and the generated output is saved as a separate media item. The original stays unchanged.
 
 ### Inpainting model
 
 | Property | Value |
 |---|---|
 | Model | LaMa Inpainting ONNX |
-| Runtime | ONNX Runtime |
+| Runtime | ONNX Runtime Android 1.32.0 |
 | Approximate download | 208 MB |
-| Local file | `files/ai-models/lama_fp32.onnx` |
-| Download source | [Hugging Face — sapienkit/LaMa-ONNX](https://huggingface.co/sapienkit/LaMa-ONNX) |
+| Local file | files/ai-models/lama_fp32.onnx |
+| Source | https://huggingface.co/sapienkit/LaMa-ONNX |
+| SHA-256 | 1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6 |
 
-The app pins the model SHA-256 in `AgentModelCatalog`. The download requires network access; inpainting runs locally after installation.
+The model is downloaded through WorkManager and verified against the checksum in AgentModelCatalog. Download requires network access; inference runs locally after installation.
 
 ### Processing behavior
 
-- Text regions are detected on-device with ML Kit Text Recognition. Agent requests that mention text, writing, captions, subtitles or a watermark trigger this OCR selection automatically; all candidate regions remain visible for review.
-- The user can add or refine a mask with the manual brush.
-- The processor crops the region around the mask, resizes the model input to 512 × 512, and runs LaMa with image and mask tensors.
-- The generated fill is composited only into the masked pixels of a copy of the source bitmap.
-- The source media is not overwritten. The result is exported as a separate media item.
+- ML Kit Text Recognition proposes candidate text/watermark regions on-device. The user reviews the regions before saving.
+- Object-removal requests use the manual brush mask; the model does not infer arbitrary object masks from free-form prompts.
+- The processor prepares a bounded source image/mask input for LaMa inference and composites generated pixels only into masked regions of a copy.
+- Full-size input decoding is bounded by a 4,096-pixel maximum edge using a tested power-of-two sample size.
+- Temporary mask ownership is explicit and resources are released on success, failure and cancellation.
+- The resulting pixels are exported as a separate media item. The prompt, operation and model identity are retained in version metadata.
 
-The current workflow is targeted inpainting, not a general prompt-driven image generator. Output quality depends on mask placement, available surrounding context, model behavior and source-image content. Image-level acceptance on a broad real-photo set remains a required validation task.
+This is targeted inpainting, not general prompt-driven image generation. Quality depends on mask placement, context around the mask, model behavior and source-image content. A broad real-photo quality benchmark remains open.
 
-## 3. Non-destructive version history
+## 3. Chat, skills and media-version persistence
 
-Room schema version 10 adds:
+The current Room database is version 11.
 
-- `media_versions`: source URI, derivative URI, operation, prompt, model ID and creation timestamp.
-- `agent_skills`: skill identity, name, description, instructions, source URI, enabled state and creation timestamp.
+- media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
+- agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
+- agent_messages stores local chat messages and their timestamps.
 
-The version table indexes source URI plus creation time and uniquely indexes the derivative URI. Migration `MIGRATION_9_10` creates both tables. The original media row remains the source of truth; edited output is stored separately.
+Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
+
+The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json.
 
 ## 4. Implementation map
 
 | Area | Source |
 |---|---|
-| Agent chat and model lifecycle | `presentation/LocalAgentViewModel.kt` |
-| Agent screen | `presentation/LocalAgentScreen.kt` |
-| Tool response parser and allowlist | `domain/agent/AgentResponseParser.kt` |
-| Continuation-shot grouping and policy | `domain/agent/LocalAgentRules.kt` |
-| Model IDs, URLs and checksums | `data/agent/AgentModelCatalog.kt` |
-| Model download and storage | `data/agent/AgentModelManager.kt`, `AgentModelDownloadWorker.kt` |
-| AI Erase UI, prompt handoff and masks | `presentation/AiEraseScreen.kt`, `presentation/GalleryScreen.kt` |
-| Prompt-to-OCR selection rules | `domain/editing/AiEraseRequestRules.kt` |
-| Inpainting inference | `data/agent/AiEraseProcessor.kt` |
-| Version and skill persistence | `data/local/MediaVersionEntity.kt`, `AgentSkillEntity.kt`, `AgentDataDao.kt` |
-| Room schema and migration | `data/local/AuraGalleryDatabase.kt` |
+| Agent chat, model lifecycle and local message persistence | presentation/LocalAgentViewModel.kt |
+| Agent screen and skill import UI | presentation/LocalAgentScreen.kt |
+| Tool response parser and allowlist | domain/agent/AgentResponseParser.kt |
+| Continuation-shot grouping and action policy | domain/agent/LocalAgentRules.kt |
+| Model IDs, URLs and checksums | data/agent/AgentModelCatalog.kt |
+| Model download and storage | data/agent/AgentModelManager.kt, data/agent/AgentModelDownloadWorker.kt |
+| LiteRT conversation runtime and recovery seam | data/agent/AgentConversationRuntime.kt, data/agent/AgentConversationOrchestrator.kt |
+| AI Erase UI, prompt handoff and masks | presentation/AiEraseScreen.kt, presentation/GalleryScreen.kt |
+| Prompt-to-OCR selection rules | domain/editing/AiEraseRequestRules.kt |
+| Inpainting inference | data/agent/AiEraseProcessor.kt |
+| Version, skills and message persistence | data/local/MediaVersionEntity.kt, data/local/AgentSkillEntity.kt, data/local/AgentMessageEntity.kt, data/local/AgentDataDao.kt |
+| Room schema and migrations | data/local/AuraGalleryDatabase.kt |
 
-## 5. Known limitations and next acceptance gates
+## 5. Known limitations and acceptance gates
 
-- Downloading model files and initializing the LLM have not been verified on every supported Android device or memory class.
-- The LaMa processor has not yet passed a comprehensive real-photo quality benchmark for object, text and watermark removal.
-- Conversational text/watermark requests now trigger reviewed, on-device OCR preselection and preserve the prompt in version metadata. General object selection is still brush-driven; full free-form conversational generative image editing is not implemented.
-- Continuation-shot grouping is heuristic and requires precision/recall evaluation against labelled sequences.
-- Browser search is external; local photo data must remain local.
-- Skills are parsed Markdown/text guidance only. There is no arbitrary plugin-code execution or unrestricted shell access.
+- Model downloads and initialization have not been verified across every supported Android device and memory class.
+- LaMa output has not yet passed a comprehensive real-photo benchmark for object, text and watermark removal.
+- OCR-driven text selection is a reviewed suggestion; general object selection remains brush-driven.
+- Free-form conversational generative image editing is not implemented.
+- Continuation-shot suggestions require precision/recall evaluation against labelled sequences.
+- Browser search is external, requires user review and must not receive local media data.
+- Skills remain parsed Markdown/text guidance only; there is no arbitrary code execution or unrestricted shell access.
 
-Run the standard checks from the repository root:
+Run from the repository root:
 
-```bash
-./gradlew --no-daemon :app:check
-./gradlew --no-daemon :app:testDebugUnitTest
-./gradlew --no-daemon :app:assembleDebug
-```
+    ./gradlew --no-daemon :app:check
+    ./gradlew --no-daemon :app:testDebugUnitTest
+    ./gradlew --no-daemon :app:assembleDebug
+
+See docs/PROJECT_PLAN.md and ROADMAP.md for milestone acceptance status.

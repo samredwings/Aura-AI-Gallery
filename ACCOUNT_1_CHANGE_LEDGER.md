@@ -1,6 +1,8 @@
 # Account 1 — Historical Change Ledger
 
-> Historical handoff record from November 2026. Its working-branch/base-branch references below describe the original Account 1 isolation workflow only. Those branch refs are no longer live on GitHub as of 1 December 2026; current source of truth is `main` at `a2ae5317209e2804e72a48ae33df58255ec41da6`. The historical “untouched” and validation notes are not a current tree audit.
+> **Historical handoff record — not a current ownership or implementation map.** The branch names, base commit, file list, “untouched” notes and validation results below describe the original Account 1 isolation patch from November 2026 only. GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. The current source of truth is the repository's current main; verify live code and tests before relying on any historical statement below.
+>
+> **Current disposition (1 December 2026):** the original media-access hardening, gallery extraction and diagnostic changes are integrated in the current application. The active Optimize destination now uses DuplicateReviewScreen; the old unreferenced OptimizeScreen.kt composable was removed. Room is now version 11 with an authentic checked-in v7 migration baseline and current v11 export; the original statement below that schema/DAO/DI were untouched describes only this historical patch. Current API 33/34/36 permission acceptance and representative physical-device performance remain open. See README.md, ROADMAP.md and docs/PROJECT_PLAN.md for live status.
 
 - Repository: `samredwings/Aura-AI-Gallery`
 - Historical working branch (no longer live): `android/account-1-m1-hardening`

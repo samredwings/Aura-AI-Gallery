@@ -1,42 +1,83 @@
-# On-device face embedding model
+# On-device scene and face recognition models
 
-## Model and runtime
+Aura maintains two separate local recognition pipelines. Scene vectors describe visual content and can suggest related photos/video frames. Face embeddings are biometric features used to suggest repeated-person groups. Neither output is a confirmed label or identity until the user reviews and saves a group.
 
-Aura's initial face-feature extractor uses the OpenCV Zoo SFace quantized ONNX model:
+## 1. Scene embedding model
 
-- Model: `face_recognition_sface_2021dec_int8.onnx`
-- Repository: `opencv/opencv_zoo`, `models/face_recognition_sface`
-- Download size: approximately 9.9 MB
-- SHA-256: `2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a`
-- Runtime: `com.microsoft.onnxruntime:onnxruntime-android:1.32.0` (MIT)
+| Property | Value |
+|---|---|
+| Model | MediaPipe Image Embedder — MobileNet V3 Small float32 |
+| Runtime | MediaPipe Tasks Vision 1.1.1 |
+| Model version in persisted features | mediapipe-mobilenet-v3-small-float32-1 |
+| Asset | mobilenet_v3_small.tflite |
+| Source | https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite |
+| SHA-256 | bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40 |
 
-The model directory contains an Apache License 2.0 notice and states that all files in that directory are licensed under Apache 2.0. The exact quantized file hash is pinned in Gradle, and the download task verifies it before moving the file into the app assets directory. The model itself is not committed as a binary to this repository.
+The Gradle build downloads the model when it is absent or fails its pinned hash check. The verified model is copied into app assets; the binary is not committed to Git.
 
-**Provenance caveat:** OpenCV Zoo issue #313 (opened July 22, 2026 and still open on November 19, 2026) asks about training-data provenance and commercial redistribution for the non-quantized `face_recognition_sface_2021dec.onnx` checkpoint (SHA-256 `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`). It does not explicitly identify or resolve the quantized int8 file used by Aura. The directory's Apache notice is recorded here, but the underlying training-data question may also matter for the derived int8 checkpoint. This is not a legal determination; obtain rights-holder clarification before commercial distribution or redistribution of the model weights.
+Photos are analyzed locally. Videos are sampled at 18%, 50% and 82% of duration; available frame vectors are averaged and L2-normalized before persistence. Scene embeddings are stored separately from face detections and face-identity embeddings. The current scene-similarity clusterer uses a configured similarity threshold of 0.90; this is an implementation default, not a measured accuracy guarantee.
 
-The model README reports 0.9932 as the quantized-model evaluation accuracy. That is the model project's reported benchmark, not a measured accuracy result for Aura or the user's own library. OpenCV's sample threshold is not used as a production grouping threshold.
+MobileNet V3 is a broad visual feature extractor. Similarity can reflect shared visual content without proving the same room, outfit, event, camera setup or recurring scene. Generated clusters are suggestions. A labelled-library precision/recall evaluation remains required before describing this as validated scene recognition.
 
-## Inference contract
+## 2. Face detection and identity embedding model
 
-- ML Kit face detection is configured to return all available landmarks.
+Aura's face-feature extractor uses the OpenCV Zoo SFace quantized ONNX model.
+
+| Property | Value |
+|---|---|
+| Model | face_recognition_sface_2021dec_int8.onnx |
+| Runtime | ONNX Runtime Android 1.32.0 |
+| Local asset | sface_2021dec_int8.onnx |
+| Approximate model size | 9.9 MB |
+| Model version stored with embeddings | opencv-sface-2021dec-int8-v1 |
+| SHA-256 | 2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a |
+| Model repository | https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface |
+| Exact quantized asset | https://huggingface.co/opencv/opencv_zoo/blob/main/models/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx |
+
+The build downloads the exact quantized file and verifies its SHA-256 before copying it to the app assets. The model binary is not committed to the repository.
+
+### Inference contract
+
+- ML Kit Face Detection supplies face boxes and available landmarks. Detection alone does not identify a person.
 - Faces smaller than 48 pixels on either bounding-box edge are not embedded.
-- Five landmarks are similarity-aligned to the SFace 112x112 reference template.
-- Aligned pixels are converted to RGB NCHW float values in the 0..255 range, matching OpenCV's SFace preprocessing.
-- ONNX output is L2-normalized before persistence.
-- Embeddings live in a dedicated Room table linked by face-row ID, and are deleted automatically when the face row is removed.
-- The SFace model version is included in the media-analysis fingerprint so older face-only analysis records are reprocessed after upgrade.
-- Model pixels, face crops and embeddings are handled locally. No cloud recognition endpoint is used.
+- Five facial landmarks are similarity-aligned to the SFace 112×112 reference template.
+- Aligned pixels are passed as RGB NCHW float values in the 0..255 range, matching OpenCV's SFace preprocessing.
+- ONNX output is L2-normalized before it is persisted.
+- Face embeddings are stored in a dedicated Room table linked to the detected-face row. Removing a face removes its dependent embedding.
+- The SFace model version participates in the analysis fingerprint so outdated face-analysis records can be refreshed after model changes.
+- Image pixels, face crops and embeddings are processed locally. No cloud recognition endpoint is used.
 
-## Product behavior and privacy
+### Repeated-person suggestions
 
-An embedding is a biometric feature, not a name or confirmed identity. This stage stores local face features only; it does not yet generate person albums or automatically merge identities.
+FaceIdentityClusterer groups compatible embeddings using deterministic random-hyperplane LSH candidate discovery followed by cosine-similarity checks. The current configured cosine threshold is 0.45. Clusters are separated by model version and vector dimension, and a suggested cluster cannot contain two face observations from the same media item. Groups need observations across at least two media items to be suggested.
 
-The next milestone is a scalable, reviewable People-clustering layer with conservative suggestions and explicit user merge/split/rename actions. Person identity, recurring couple combinations and scene/setup similarity remain separate signals. A user should be able to correct false matches without changing or moving the original media.
+The People screen presents suggested repeated-person groups separately from saved People. The user can save a suggestion, then rename, merge, split or remove saved groups. The threshold is an engineering default and has not been calibrated against a labelled, diverse library. Do not treat a suggested group or embedding as a verified identity.
 
-## Source and compliance links
+## 3. Room persistence
+
+The current Room schema is version 11. Recognition data is stored in distinct tables:
+
+- scene_embeddings — scene model version, source fingerprint, vector bytes and dimensions.
+- detected_faces — media URI, frame timestamp, face index, normalized bounds and face angles.
+- face_embeddings — detected-face row ID, face model version, vector bytes and dimensions.
+- person_clusters — saved user-managed People group identity and summary fields.
+- ai_sets and ai_set_memberships — user-managed visual/scene groups and their media members.
+- recognition_progress — resumable/progress state for library analysis.
+
+The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json. The authentic v7 export is retained for migration tests.
+
+## 4. Licensing and provenance notes
+
+The OpenCV Zoo SFace model directory contains an Apache License 2.0 notice and states that files in the directory are licensed under Apache 2.0. Aura records the upstream notice and attribution in the bundled model-license assets. This directory notice does not by itself resolve every question about the underlying training data or every downstream redistribution scenario.
+
+OpenCV Zoo issue #313 asks about training-data provenance and commercial redistribution for the non-quantized SFace checkpoint. At the last project review on 19 November 2026, that question had not been resolved in the reviewed materials. Confirm the current upstream position and obtain appropriate rights-holder clarification before commercial distribution or redistribution of model weights. This note is not a legal determination.
+
+The model project's reported evaluation accuracy (0.9932 in its README) is an upstream benchmark, not an Aura result and not accuracy measured on the user's library. Aura has not published validated face-identification precision/recall. Do not reuse the model benchmark as a product claim.
+
+## 5. Source and compliance links
 
 - OpenCV Zoo SFace model README and directory license: https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
-- Exact quantized model and SHA-256: https://huggingface.co/opencv/opencv_zoo/blob/main/models/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx
+- Exact quantized model and checksum: https://huggingface.co/opencv/opencv_zoo/blob/main/models/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx
 - OpenCV SFace alignment and preprocessing: https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_recognize.cpp
 - ONNX Runtime Android package and MIT license: https://central.sonatype.com/artifact/com.microsoft.onnxruntime/onnxruntime-android
-- Open model provenance/license clarification issue: https://github.com/opencv/opencv_zoo/issues/313
+- Open model provenance question: https://github.com/opencv/opencv_zoo/issues/313

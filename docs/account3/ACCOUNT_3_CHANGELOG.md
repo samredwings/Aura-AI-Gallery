@@ -1,6 +1,8 @@
 # Account 3 — Historical Change Log (Dedup, Edit History, Cloud)
 
-> Historical archive/change log. The `android/rebuild-m1` base named below was the branch snapshot used when Account 3 prepared this work; it is not a live remote branch now. Use repository `main` for current source and verify current implementation before relying on this file-level inventory.
+> **Historical archive/change log — superseded.** The android/rebuild-m1 base, Room v7 assumptions, “not compiled” state and file inventory below describe the original Account 3 handoff snapshot only. That branch is not a live remote ref; GitHub's live branch inventory was checked on 1 December 2026 and main is the current source of truth.
+>
+> **Current disposition (1 December 2026):** duplicate detection/review and non-destructive tone editing/export are integrated on main, with Room schema v11 and migrations from the authentic v7 baseline. Exact SHA-256 duplicates, perceptual-hash similarity candidates, review actions and recoverable Trash are in the active application. The older Account 3 cloud-provider implementation inventory is not part of the current source tree; cloud backup remains parked and its feature flags are disabled. Do not use this historical task list as a current to-do list. See ../../README.md, ../../ROADMAP.md and ../PROJECT_PLAN.md.
 
 Base: `android/rebuild-m1` snapshot (Room v7, package `ai.sakana.aura.gallery`). Paths below are under
 `app/src/main/java/ai/sakana/aura/gallery/` unless marked TEST. Rule: every file Account 3 creates or modifies is listed here.

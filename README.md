@@ -1,95 +1,57 @@
 # Aura AI Gallery — Android
 
-Aura AI Gallery is a phone-first Android gallery. The app indexes device media through MediaStore or media selected with Android Photo Picker. Its primary product direction is private, on-device media recognition and organization.
+Aura AI Gallery is a phone-first Android gallery for device photos and videos. The Android app is the product and the source of truth for the media catalogue. Media is read through MediaStore or selected with Android Photo Picker; recognition and editing workflows are designed to keep source media on the device.
 
-- **Application ID:** `ai.sakana.aura.gallery`
-- **Default branch:** `main`
+- Application ID: ai.sakana.aura.gallery
+- Repository: samredwings/Aura-AI-Gallery
+- Active branch: main
+- Minimum Android: API 26
+- Compile SDK / target SDK: 36 / 36
+- Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository state — 1 December 2026
+## Repository status — 1 December 2026
 
-`main` is the only live remote branch reported by GitHub at audit commit `a2ae5317209e2804e72a48ae33df58255ec41da6`. Earlier names such as `android/rebuild-m1`, `android/account-1-m1-hardening` and `legacy-reference/ai-studio-web` are historical branch names, not live refs; start new work from `main`.
-- **Minimum Android:** API 26
-- **Compile / target SDK:** 36 / 36
+GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-## Current implementation
+The latest verified GitHub Actions run is [#259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376) for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f` on `main`. It passed compile/check, unit tests, lint, debug and minified release APK builds, generated-version validation, Room v7/v11 checks, schema-drift validation and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-259` (152,005,721 bytes; expires 14 December 2026 at 20:30 UTC).
 
-- Real photo and video gallery with Library, Albums, People, AI Sets, Edit, Optimize and Settings destinations.
-- Room-backed favourites, reviewed AI Sets, recognition data, edit history, agent skills and non-destructive media-version metadata.
-- On-device scene feature extraction and face-location detection. Face boxes are not person identities; person identity grouping still requires validated model and acceptance work.
-- Exact and visually similar duplicate scanning with review before destructive actions.
-- Local tone adjustments and non-destructive export.
-- **Aura Local Agent** for natural-language chat, supported gallery actions, local recognition and duplicate scans. See [the Local Agent guide](docs/LOCAL_AGENT.md).
-- **AI Erase** for brush- or OCR-selected object/text/watermark removal using local LaMa inpainting. Agent requests mentioning text or watermarks trigger on-device OCR preselection for user review; the original is retained and the edited output is saved as a separate copy.
+## What is implemented
 
-## Aura Local Agent
+- Real photo and video library backed by MediaStore, with Android Photo Picker import, albums, favourites, media viewing and recently deleted/recovery flows.
+- Permission-aware media access, including Android 14+ partial photo/video selection and hiding cached media when all media permissions are revoked.
+- On-device scene feature extraction for photos and sampled video frames; visual similarity clusters are presented as suggestions and can be reviewed into user-managed AI Sets.
+- On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
+- Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
+- Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
+- Aura Local Agent with a local Qwen3 0.6B model, bounded structured actions, locally stored chat history and Markdown/text skill guidance.
+- AI Erase with manual masks, on-device OCR-assisted text/watermark region selection and local LaMa inpainting. Results are saved as new media versions, not written over the source.
+- Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
 
-Open **Explore → Aura Agent** (or the Agent entry in the More menu).
+These capabilities do not mean that every acceptance gate is closed. Scene/person clustering accuracy, AI Erase quality on a labelled real-photo set, the full export/revert workflow, API 33/34/36 permission acceptance and representative physical-device performance remain open. Cloud backup is intentionally parked; cloud provider flags remain disabled and local gallery/recognition must not depend on accounts.
 
-The agent runs Qwen3 0.6B through LiteRT-LM on the device. Its structured response is parsed against an explicit tool allowlist; generated text is never evaluated as code. It can navigate screens, search/open media, refresh and analyze the library, scan duplicates, open AI Erase or the tone editor, suggest continuation-shot groups, save a reviewed group, move explicitly selected media to recoverable trash, restore items, open Settings and launch a web search when needed.
+## Build and verify
 
-Import Markdown/text skill files from the Agent screen. Imported instructions are stored locally and added as model guidance. They are not executable plugins: Aura does not run downloaded scripts, shell commands or arbitrary code.
+Use JDK 17 and the checked-in Gradle wrapper from the repository root:
 
-The local chat model is approximately **614 MB**. Download it once from the Agent screen. Model downloads require network access; inference runs locally after installation.
+    ./gradlew --no-daemon :app:check :app:testDebugUnitTest :app:lint
+    ./gradlew --no-daemon :app:assembleDebug
+    ./gradlew --no-daemon :app:assembleRelease
 
-## AI Erase and versions
+The debug APK is written to app/build/outputs/apk/debug/app-debug.apk. The release build is minified; it is unsigned unless all four local release-signing environment values are configured as described in [Release signing](docs/RELEASE_SIGNING.md).
 
-AI Erase supports a manual brush mask and on-device ML Kit text detection. The selected region is passed to the local LaMa ONNX model. The generated fill is composited into a new bitmap only within the selected mask and exported as a separate media item. Version metadata records the source URI, output URI, operation, prompt, model ID and timestamp in Room.
+GitHub Actions runs the same compile/test/lint and APK builds, checks the generated Android version, verifies checked-in Room schemas v11 and v7, rejects schema drift, runs Room migration instrumentation on an API 35 emulator, and uploads the debug APK on pushes to main. The artifact name pattern is aura-gallery-debug-apk-<run-number> and retention is 14 days. Download it from the Actions run's Artifacts section; the APK is inside the downloaded ZIP.
 
-The LaMa model is approximately **208 MB** and is downloaded once. Erase inference runs on-device after download. The current editor is a mask-and-confirm inpainting workflow; a general prompt-driven generative image editor is not yet implemented.
+The current Room database version is 11. The authoritative exports are app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json and 11.json. Do not replace the repository's v7 export with the separately uploaded placeholder schema file; the CI check validates the real tracked snapshot and the v11 schema generated from current source.
 
-## Privacy and safety boundaries
+## Documentation
 
-- Gallery recognition, local chat and inpainting are designed to run on-device.
-- Web search opens an external browser/search destination; private photos, content URIs and gallery contents must not be sent as search queries.
-- Model downloads and web search require a network connection.
-- Media removal commands are intended for explicit user requests and move items to recoverable trash; permanent deletion is not exposed by the agent.
-- Imported skills are untrusted text guidance. They cannot expand the tool allowlist or execute code.
-- AI Erase does not overwrite the original.
+- [Project plan](docs/PROJECT_PLAN.md) — architecture, baseline, milestones and release gates.
+- [Roadmap](ROADMAP.md) — implementation checklist, benchmark data and status.
+- [Physical-device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md) — repeatable ADB benchmark procedure and evidence requirements.
+- [Local Agent and AI Erase](docs/LOCAL_AGENT.md) — model setup, supported actions, safety boundaries and workflows.
+- [Recognition models](docs/RECOGNITION_MODEL.md) — scene and face model provenance, preprocessing and validation limits.
+- [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the current unsigned CI behavior.
+- [Historical build review](docs/BUILD_REVIEW_2026-11-19.md) — the 19 November snapshot only.
+- [Account 1 change ledger](ACCOUNT_1_CHANGE_LEDGER.md) and [Account 3 archive](docs/account3/ACCOUNT_3_CHANGELOG.md) — historical handoffs, not current ownership maps or implementation checklists.
 
-## Build requirements
-
-- JDK 17+
-- Android SDK platform 36
-- Gradle wrapper 8.13 (committed)
-- Android Gradle Plugin 8.13.2
-- Kotlin 2.3.20 / KSP 2.3.12
-
-## Build and test
-
-```bash
-./gradlew --no-daemon :app:check
-./gradlew --no-daemon :app:testDebugUnitTest
-./gradlew --no-daemon :app:assembleDebug
-```
-
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The latest verified GitHub Actions run at the audit baseline is [run #255](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46466096625) on `main` (`a2ae5317209e2804e72a48ae33df58255ec41da6`); its compile/lint/unit-test, debug and minified release builds, schema checks, API 35 Room migration instrumentation and debug artifact upload all passed. It published `aura-gallery-debug-apk-255` (152,009,849 bytes; expires 14 December 2026). Future successful runs use the `aura-gallery-debug-apk-<run-number>` naming pattern and 14-day retention. The release APK is currently unsigned unless the documented release-signing environment variables are supplied.
-
-Room 2.8.5 schema processing currently uses KSP. The app adds `kotlin-metadata-jvm:2.4.21` to the KSP processor path for Kotlin 2.4 metadata carried by LiteRT-LM 0.19.1. Revalidate this compatibility bridge when upgrading LiteRT-LM, Kotlin or KSP.
-
-## UI design system
-
-The Compose UI follows the supplied Aura design system:
-
-- Graphite surfaces (#0A0A0B, #101011, #171719) and warm paper text.
-- Safelight amber (#E0A24A) for user action and selection; spectral blue-violet for real model inference.
-- Instrument Serif for editorial headings, Manrope for controls/body, and JetBrains Mono for counts and machine metadata.
-- Square image frames, 1dp contact-sheet gutters, hairline separators and 10dp control corners.
-
-The fonts are bundled under `app/src/main/res/font`; their OFL license texts are included in `app/src/main/assets/font-licenses`. Fonts do not load from the network.
-
-## M1 media access
-
-- Photo Picker is available without broad media permissions.
-- Full device-image access requests version-appropriate Android permissions.
-- Android 14+ partial selection is supported and shown explicitly.
-- Favourites are stored in Room and survive process restarts.
-- The gallery displays device content URIs, not bundled sample images.
-
-## Project documentation
-
-- [Local Agent and AI Erase guide](docs/LOCAL_AGENT.md)
-- [Project plan](docs/PROJECT_PLAN.md)
-- [Roadmap](ROADMAP.md)
-- [M1 physical-device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md)
-
-See the roadmap for milestone scope, acceptance gates, measured performance and outstanding validation.
+Model binaries are downloaded or generated during the build/runtime flow and verified against pinned SHA-256 values where configured; they are not committed as large binaries. The bundled font and model license notices remain under app/src/main/assets.
