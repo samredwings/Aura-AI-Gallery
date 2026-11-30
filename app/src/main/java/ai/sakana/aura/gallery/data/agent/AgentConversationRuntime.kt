@@ -7,6 +7,8 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import ai.sakana.aura.gallery.domain.agent.AgentInferenceRetryPolicy
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -81,6 +83,27 @@ internal class AgentConversationGateway(
 
     suspend fun sendMessage(prompt: String): String =
         requireNotNull(session) { "The local conversation is not ready." }.sendMessage(prompt)
+
+    /**
+     * Retries exactly once after a recoverable LiteRT state error. Cancellation and ordinary
+     * request/session failures are propagated without rebuilding the native runtime.
+     */
+    suspend fun sendMessageWithRecovery(
+        prompt: String,
+        recover: suspend (Exception) -> Unit,
+    ): String {
+        try {
+            return sendMessage(prompt)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
+            close()
+            recover(error)
+            if (!isReady) throw error
+            return sendMessage(prompt)
+        }
+    }
 
     fun close() {
         session?.let { runCatching { it.close() } }

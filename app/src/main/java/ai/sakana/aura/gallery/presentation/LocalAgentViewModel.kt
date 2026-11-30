@@ -19,7 +19,6 @@ import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentSkillContext
 import ai.sakana.aura.gallery.domain.agent.AgentResponseParser
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
-import ai.sakana.aura.gallery.domain.agent.AgentInferenceRetryPolicy
 import com.google.gson.JsonPrimitive
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -214,22 +213,16 @@ class LocalAgentViewModel @Inject constructor(
      */
     private suspend fun sendModelMessage(prompt: String): String {
         if (!conversationGateway.isReady) error("The local conversation is not ready.")
+        var retryStarted = false
         return try {
-            conversationGateway.sendMessage(prompt)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
-            Timber.w(error, "Local model inference failed; rebuilding the on-device conversation once")
-            _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
-            try {
-                conversationGateway.close()
+            conversationGateway.sendMessageWithRecovery(prompt) { error ->
+                retryStarted = true
+                Timber.w(error, "Local model inference failed; rebuilding the on-device conversation once")
+                _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
                 loadModel()
-                if (!conversationGateway.isReady) throw error
-                conversationGateway.sendMessage(prompt)
-            } finally {
-                _state.update { it.copy(isRetrying = false) }
             }
+        } finally {
+            if (retryStarted) _state.update { it.copy(isRetrying = false) }
         }
     }
 

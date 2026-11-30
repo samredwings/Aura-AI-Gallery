@@ -84,11 +84,78 @@ class AgentConversationGatewayTest {
         assertFalse(gateway.isReady)
     }
 
+
+    @Test
+    fun recoversOneTransientModelFailureAndResendsTheIdenticalPromptOnce() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/first.task", "/cache", "system")
+        val firstSession = runtime.sessions.single()
+        runtime.failNextSend = IllegalStateException("stale native conversation")
+        var recoveryCalls = 0
+
+        val response = gateway.sendMessageWithRecovery("original user prompt") {
+            recoveryCalls++
+            gateway.initialize("/models/recovered.task", "/cache", "system")
+        }
+
+        assertEquals(1, recoveryCalls)
+        assertTrue(firstSession.closed)
+        assertEquals(2, runtime.sessions.size)
+        assertEquals(
+            listOf("original user prompt", "original user prompt"),
+            runtime.prompts,
+        )
+        assertEquals("response: original user prompt", response)
+        assertTrue(gateway.isReady)
+    }
+
+    @Test
+    fun doesNotRecoverForOrdinaryRequestErrors() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        runtime.failNextSend = IllegalArgumentException("invalid request")
+        var recoveryCalls = 0
+
+        val error = runCatching {
+            gateway.sendMessageWithRecovery("bad prompt") { recoveryCalls++ }
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(0, recoveryCalls)
+        assertTrue(gateway.isReady)
+    }
+
+    @Test
+    fun doesNotRetryWhenRecoveryFailsToCreateAReadySession() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        runtime.failNextSend = IllegalStateException("stale native conversation")
+        runtime.failNextCreate = true
+        var recoveryCalls = 0
+
+        val error = runCatching {
+            gateway.sendMessageWithRecovery("original prompt") {
+                recoveryCalls++
+                gateway.initialize("/models/retry.task", "/cache", "system")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertEquals(1, recoveryCalls)
+        assertFalse(gateway.isReady)
+        assertEquals(1, runtime.prompts.size)
+    }
+
     private class FakeRuntime : AgentConversationRuntime {
         val sessions = mutableListOf<FakeSession>()
+        val prompts = mutableListOf<String>()
         var lastArguments: List<String>? = null
         var lastPrompt: String? = null
         var failNextCreate: Boolean = false
+        var failNextSend: Exception? = null
 
         override fun create(modelPath: String, cacheDir: String, systemPrompt: String): AgentConversationSession {
             if (failNextCreate) {
@@ -97,7 +164,12 @@ class AgentConversationGatewayTest {
             }
             lastArguments = listOf(modelPath, cacheDir, systemPrompt)
             return FakeSession { prompt ->
+                prompts += prompt
                 lastPrompt = prompt
+                failNextSend?.let { failure ->
+                    failNextSend = null
+                    throw failure
+                }
                 "response: $prompt"
             }.also(sessions::add)
         }
