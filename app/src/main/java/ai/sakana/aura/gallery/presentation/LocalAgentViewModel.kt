@@ -10,6 +10,7 @@ import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.AgentModelDownloadWorker
 import ai.sakana.aura.gallery.data.agent.AgentConversationGateway
+import ai.sakana.aura.gallery.data.agent.AgentConversationOrchestrator
 import ai.sakana.aura.gallery.data.agent.AgentConversationRuntime
 import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentSkillEntity
