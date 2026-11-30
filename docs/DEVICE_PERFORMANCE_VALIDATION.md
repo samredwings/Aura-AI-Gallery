@@ -10,7 +10,7 @@ The M1 roadmap target is **at least 95% of sampled Library-grid frames completed
 
 - A representative Android phone with USB debugging enabled and the screen unlocked.
 - Android Platform Tools (adb) installed and available on PATH.
-- Aura's debug APK downloaded from the successful [Android verification run #247](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46457554614) artifact named "aura-gallery-debug-apk-247".
+successful [Android verification run #249](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46460137286) artifact named "aura-gallery-debug-apk-249".
 - At least 1,000 indexed media items on the test device. Grant full photo/video access when prompted; limited Photo Picker selection is not a full-library scale test. Keep the Library filter on **All media** during the benchmark.
 
 ## Run
