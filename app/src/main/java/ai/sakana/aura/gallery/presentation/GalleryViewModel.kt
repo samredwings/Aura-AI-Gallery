@@ -20,6 +20,7 @@ import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.data.export.ExportOptions
 import ai.sakana.aura.gallery.data.export.ExportSettingsStore
 import ai.sakana.aura.gallery.data.export.MediaEditorExporter
+import ai.sakana.aura.gallery.data.export.ToneEditVersionMetadata
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.repository.EditHistoryRepository
 import kotlinx.coroutines.flow.Flow
@@ -596,22 +597,41 @@ class GalleryViewModel @Inject constructor(
                     rotationDegrees = rotationDegrees,
                     cropAspectRatio = cropAspectRatio,
                 )
-                MediaEditorExporter.saveToneEdit(
+                val exportedUri = MediaEditorExporter.saveToneEdit(
                     context = applicationContext,
                     item = item,
                     matrixValues = matrixValues,
                     options = options,
                     onProgress = { percent ->
-                        // Reserve 100% for the point after the output and edit-history row are both committed.
+                        // Reserve 100% for the output and both local history records.
                         _exportProgress.value = ExportProgressUiState(percent = percent.coerceIn(0, 99), isExporting = true)
                     },
                     onComplete = { uri -> Timber.i("Edited copy exported to %s", uri) },
                 )
+                val historyWarnings = mutableListOf<String>()
+                try {
+                    mediaVersionDao.insertVersion(
+                        ToneEditVersionMetadata.create(
+                            sourceContentUri = item.contentUri,
+                            versionContentUri = exportedUri.toString(),
+                            params = params,
+                            rotationDegrees = rotationDegrees,
+                            cropAspectRatio = cropAspectRatio,
+                            createdAtEpochMillis = System.currentTimeMillis(),
+                        ),
+                    )
+                } catch (versionError: Exception) {
+                    Timber.e(versionError, "Edited copy was saved, but version metadata could not be recorded")
+                    historyWarnings += "version history"
+                }
                 try {
                     editHistoryRepository.recordExportedEdit(item.contentUri, params, System.currentTimeMillis())
                 } catch (historyError: Exception) {
-                    Timber.w(historyError, "Edited copy was saved, but its history entry could not be recorded")
-                    _errorMessage.value = "Edited copy saved, but its edit-history entry couldn't be saved."
+                    Timber.w(historyError, "Edited copy was saved, but its edit-history entry could not be recorded")
+                    historyWarnings += "edit history"
+                }
+                if (historyWarnings.isNotEmpty()) {
+                    _errorMessage.value = "Edited copy saved, but Aura couldn't save its " + historyWarnings.joinToString(" and ") + "."
                 }
                 _exportProgress.value = ExportProgressUiState(percent = 100, isExporting = false)
                 refresh()
