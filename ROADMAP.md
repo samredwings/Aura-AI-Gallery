@@ -9,9 +9,9 @@
 - [x] Preserve the previous AI Studio/web repository state on `legacy-reference/ai-studio-web`.
 - [x] Commit the approved implementation plan to `main`.
 - [x] Recreate the clean Android foundation inside the Android rebuild branch; added a launcher Activity and Compose gallery entry point.
-- [ ] Complete M0 and make the clean Android branch build from a fresh checkout.
+- [x] Complete M0 and make the clean Android branch build from a fresh checkout.
 
-**Important:** A clean Android foundation was previously built in an isolated ParallelSandbox workspace on 18 November 2026 (`assembleDebug`, `check` and `assembleRelease` succeeded there). That source was not pushed to GitHub. It is prior test evidence only; it does not count as M0 complete until the source is committed and the GitHub build is verified.
+**Evidence note:** The isolated ParallelSandbox build on 18 November 2026 is historical only. M0 completion is based on the committed Android source and successful GitHub Actions run #247; physical-device installation remains a separate open acceptance item.
 
 ## Priority correction — primary intelligence feature
 
@@ -34,7 +34,7 @@
 - [x] Persist AI Set memberships independently of scene embeddings; add Room v4→v5 migration.
 - [x] Support manual AI Set rename, merge, delete and removal of individual members (split/correction).
 - [ ] Evaluate scene-similarity precision/recall against a labelled on-device set of recurring rooms, outfits, backgrounds and compositions; tune the threshold before treating suggestions as final AI Sets.
-- [ ] Add user-confirmed AI Sets with persistent names and manual merge, split, rename and membership editing.
+- [x] Add user-confirmed AI Sets with persistent names and manual merge, split, rename and membership editing.
 - [x] Bundle the OpenCV Zoo SFace 2021 Dec INT8 model-directory Apache-2.0 license and attribution notice in `app/src/main/assets/model-licenses/`; expose the full license in Settings.
 - [x] Implement per-face embeddings, normalization, similarity clustering and manually editable person identities with the bundled SFace model; keep the model revision explicit in persisted metadata.
 - [ ] Complete independent review of SFace training-data provenance and any model-weight restrictions beyond the upstream model-directory Apache-2.0 license.
@@ -46,7 +46,7 @@
 
 ## M0 — Android build foundation
 
-**Status: In progress — GitHub Actions run #171 passed compile, lint, unit tests, debug APK build, Room schema v10/v7 checks and API 35 migration tests. The `aura-gallery-debug-apk` artifact was published (152,095,589 bytes; expires 12 December 2026). A local emulator install/launch was exercised; representative physical-device installation remains pending.**
+**Status: Done with evidence — GitHub Actions run #247 passed compile, lint, unit tests, debug and minified release APK builds, Room schema v11/v7 checks and API 35 emulator migration tests. The `aura-gallery-debug-apk-247` artifact was published (152,004,144 bytes; expires 14 December 2026). Representative physical-device installation remains a separate open acceptance item.**
 
 - [x] Create the clean Android implementation branch `android/rebuild-m1`; keep the legacy web source on its reference branch.
 - [x] Set root project name to `AuraGallery` and application ID/namespace to `ai.sakana.aura.gallery`.
@@ -56,10 +56,10 @@
 - [x] Add the single `:app` module, `@HiltAndroidApp` Application, and working Hilt/KSP wiring. Room 2.8.5 schema processing uses KSP; `kotlin-metadata-jvm:2.4.21` is added to the KSP processor path for LiteRT-LM metadata compatibility.
 - [x] Add all referenced manifest resources: theme, backup rules, data-extraction rules, adaptive launcher icons and ProGuard rules.
 - [x] Configure Timber and baseline unit/instrumentation test dependencies.
-- [x] Add GitHub Actions workflow for wrapper validation, `:app:check`, `:app:testDebugUnitTest`, `:app:assembleDebug`, `:app:lint` and Room v10 schema verification.
-- [x] Add a required debug APK existence check and GitHub Actions artifact upload with 14-day retention; verified `aura-gallery-debug-apk` in workflow run [#171](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46171977322), expiring 12 December 2026.
+- [x] Add GitHub Actions workflow for wrapper validation, benchmark-analyzer fixture tests, `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, debug and minified release APK builds, Room v11/v7 schema verification and API 35 emulator migration tests.
+- [x] Add a required debug APK existence check and GitHub Actions artifact upload with 14-day retention; verified `aura-gallery-debug-apk-247` in workflow run [#247](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46457554614), expiring 14 December 2026.
 - [x] Build the Android checkout with the committed Gradle wrapper; GitHub Actions JDK 17 checks passed on the reviewed main commit.
-- [x] Verify GitHub Actions run #171 publishes the debug APK artifact and passes the configured verification workflow.
+- [x] Verify GitHub Actions run #247 publishes the debug APK artifact and passes the complete configured verification workflow.
 - [ ] Install the #171 APK artifact on a representative physical Android device and verify first launch and install/update behavior.
 
 **M0 exit criteria:** GitHub Actions completes successfully from a fresh checkout and publishes an installable debug APK artifact. No missing resource, manifest, wrapper or dependency-injection errors.
@@ -71,12 +71,12 @@
 - [x] Implement MediaStore discovery for real device images; do not use drawable/sample media as gallery content.
 - [x] Store real `content://` URIs and stable MediaStore IDs.
 - [x] Add Room entities, DAO and database with one-shot reads, observation Flows and M1 URI/date/favourite indices. Hash/tag indices arrive with their later feature data.
-- [x] Export Room schema version 1 through KAPT and keep destructive migration fallback disabled; add explicit migrations with each schema change.
-- [x] Add instrumented MigrationTestHelper coverage for the checked-in v8→v10 and v9→v10 upgrade paths, including media-row preservation and v10 schema validation.
-- [x] Execute the API 35 emulator-backed v8→v10 and v9→v10 migration tests in CI; both passed in Android verification run #171.
+- [x] Export Room schemas through KSP and keep destructive migration fallback disabled; add explicit migrations with each schema change.
+- [x] Add instrumented MigrationTestHelper coverage for v1→v11, v6→v7, v6→v10, v7→v8, v8→v10, v9→v10 and v10→v11 upgrade paths, including media-row preservation and schema validation.
+- [x] Execute the API 35 emulator-backed Room migration suite in CI; the historical upgrade paths and local-agent schema v11 migration passed in run #247.
 - [x] Restore the repository's authentic Room v7 schema export (`app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json`) in commit `c24a961`; it has a generated 32-character identity hash and is guarded against placeholder identity values in CI.
 - [x] Add a focused `MigrationTestHelper` test for v7→v8 that validates the exported v8 schema, preserves a media row and checks the new hash/face/video columns and person/edit tables.
-- [ ] Execute the focused v7→v8 migration test in the current API 35 CI run.
+- [x] Execute the focused v7→v8 migration test in the API 35 CI run; media-row preservation and historical schema validation passed in run #247.
 - [x] Use persisted epoch-millisecond `Long` timestamps.
 - [x] Add repository interface/implementation and `ObserveMediaUseCase`; feature/UI code depends on domain models/contracts.
 - [x] Build a Compose gallery grid with Coil 3 and a configured `SingletonImageLoader`.
@@ -86,7 +86,7 @@
 - [x] Add favourite toggle and persist its state in Room.
 - [x] Add loading, empty, permission-required, partial-access and recoverable-error UI states.
 - [x] Apply the supplied five-screen UI design system: graphite/safelight palette, bundled licensed typefaces, square contact-sheet grid, hairline controls, localized metadata and the Library / People / Edit / Optimize / Settings destinations.
-- [ ] Add focused tests for media mapping, repository refresh behavior and favourite persistence. Six permission-policy unit tests currently pass.
+- [x] Add focused tests for persistence-to-domain media mapping, MediaStore refresh state preservation/hash invalidation, favourite toggling, and Trash/restore visibility in Room.
 - [x] Exercise Android 15 / API 35 on a Pixel 9 emulator: limited photo selection, full photo/video grants, denial, repeated denial to app settings, full revocation and re-grant.
 - [ ] Verify on API 33, 34 and 36, including API 34 multi-select/revoke and API 36 background revocation.
 - [x] Run a 1,001-item scrolling/memory benchmark on the API 35 emulator; the latest release result is recorded below and is labelled emulator-only.
@@ -153,7 +153,7 @@
 - [ ] Add safe bulk actions with undo.
 - [ ] Extract stable code into modules only when an actual seam and measurable benefit exist.
 - [ ] Expand unit, integration, UI and screenshot tests.
-- [ ] Enable and validate R8/minification and release configuration.
+- [x] Enable and validate R8/minification and release configuration; CI builds and verifies a non-empty minified release APK.
 - [x] Add the on-device Aura Agent using LiteRT-LM/Qwen3 0.6B with structured JSON responses, an explicit action allowlist and bounded arguments.
 - [x] Add local skill import from Markdown/text; imported instructions are guidance only and downloaded code is never executed.
 - [x] Bound skill-file reads at the UI boundary to 20,000 characters; reject oversized imports before they reach the Room-backed skill parser.
@@ -162,7 +162,7 @@
 - [x] Propagate coroutine cancellation from gallery tool execution instead of converting cancellation into a recoverable tool-result error.
 - [x] Rebuild the local LiteRT conversation and retry one time for recoverable model/conversation-state failures; ignore overlapping chat requests.
 - [x] Add local-agent quick actions for library analysis, duplicate scanning and Settings.
-- [x] Add focused regression tests for tool-result validation, payload limits, skill import bounds and the one-retry policy.
+- [x] Add focused regression tests for tool-result validation, payload limits, skill import bounds, native conversation recovery/retry and prompt/tool-result turn orchestration.
 - [x] Add continuation-shot suggestions using capture time, aspect ratio and perceptual hash; keep suggestions distinct from verified groups and require an explicit save action.
 - [x] Add recoverable trash and restore agent actions; permanent deletion is not exposed by the agent and trash requires explicit user intent.
 - [x] Add AI Erase with manual brush masks, ML Kit text detection and local LaMa ONNX inpainting; save a separate derivative and persist version metadata in Room v10.
@@ -205,7 +205,7 @@ The app logs local Timber events prefixed with `PERF metric=`. These are measure
 | Heap at rest | under 128 MB | Runtime heap after first gallery content and scan | 14.1 MB used heap — **within target** |
 | Peak heap during scroll | under 256 MB | Runtime heap samples while Library grid scrolls | 9.56 MB peak used heap — **within target** |
 
-Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connected device; see [M1 device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md). The script aggregates `PERF metric=scroll_jank` samples and checks the 95% within-16-ms target. Keep full logs and repeat at least three times after warm-up. API 33/34/36 runtime permission acceptance and the 1,000+ item benchmark still require physical devices or representative emulators; no measurements are inferred from CI.
+Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connected device; see [M1 device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md). The script passes log samples to `tools/analyze-gallery-scroll.awk`; CI runs five fixtures covering a valid pass and four failure gates. It validates the active grid count (1,000 minimum by default), sample presence and the 95% within-16-ms target. Keep full logs and repeat at least three times after warm-up. API 33/34/36 runtime permission acceptance and real-device performance still require physical devices; no measurements are inferred from CI.
 
 - 2026-11-20: Account 1 hardening follow-up — repository Room operations now report SQLiteException to a shared safe UI error state; media observation errors no longer crash the collector; repeated permission denial routes to Android app settings; fatal crashes persist a minimal marker and show a generic recovery dialog on next launch.
 - 2026-11-20: Android 15/API35 Pixel 9 emulator smoke test found and fixed duplicate virtual-album LazyGrid keys and stale cached media rendered after all permissions were revoked. Partial access, full access, denial/settings routing, revocation and re-grant passed. Added regression tests. 1,001-photo benchmark: 2,025 ms cold start, 1,063 ms refresh to load 1,001 rows, 14.1 MB used heap after scan, 9.56 MB peak used heap during scroll; legacy Choreographer interval metric 0.0% within 16 ms (superseded; it measured vsync cadence rather than render duration); cold start missed target. API 33/34/36 remain pending.
@@ -233,6 +233,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 | 2026-11-19 | Applied the uploaded Aura UI design system to Compose, bundled Instrument Serif/Manrope/JetBrains Mono with OFL licences, added all five destinations and a non-destructive tone preview. Unimplemented M2–M4 data is clearly labelled rather than shown as mock metrics. |
 | 2026-11-19 | Created android/rebuild-m1; added launcher app, MediaStore/Photo Picker repository, Room favourites, permission-aware Compose grid, schema v1, six permission tests and Android CI workflow. Local debug/release/check/unit-test build passed on JDK 21. Device/API and JDK 17 CI gates remain pending. |
 | 2026-11-27 | Added required debug APK artifact publication and Android API 35 emulator-backed Room migration tests for authentic schema v8→v10 and v9→v10 paths. The v7 schema remains unavailable and v7→v8 acceptance stays open until the original snapshot is recovered. |
+| 2026-11-30 | Completed local-agent runtime injection and turn orchestration tests; added media mapping/refresh/favourite/Trash regression coverage; fixed repository integration; extracted the physical scroll-log analyzer with five fixture tests and a 1,000-item count gate. GitHub Actions run #247 passed the full build, tests, release packaging, Room schemas/migrations and artifact upload. |
 
 ## Status vocabulary
 

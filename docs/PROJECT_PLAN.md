@@ -53,12 +53,13 @@ Use stable dependency releases only; pin versions centrally in the version catal
 
 The Android UI implementation follows the user-supplied Aura_AI_Gallery_UI_Design_System.html. Preserve the design's semantic colour rule (amber means user action; spectral means model inference), square image geometry, hairline contact-sheet grid, three bundled typefaces, tabular mono metadata and five screen destinations. When a feature is not built, show a truthful empty/planned state instead of the reference mockup's illustrative sample metrics.
 
-### Verified implementation notes (19 November 2026)
+### Verified implementation notes (30 November 2026)
 
-- Coil is pinned at 3.0.4 with Kotlin 2.0.21. Coil 3.3.0 resolved to Kotlin 2.2 metadata and did not compile with the approved Kotlin 2.0.21 compiler.
-- Hilt 2.52 continues to use KSP 2.0.21-1.0.28. Room 2.8.5 schema processing is routed through KAPT for now: Room's release KSP task failed with an AbstractMethodError in the Room schema serializer/classloader path under the pinned Kotlin compiler. KAPT successfully generates both Room implementation classes and the version 1 schema while Hilt stays on KSP.
-- The Kotlin KAPT plugin warns that it falls back to language version 1.9 while generating Room stubs from Kotlin 2.0 sources. Current Room entity/DAO declarations use syntax supported by that stub path; re-evaluate this exception during the next Kotlin/KSP toolchain upgrade. Do not claim schema export is verified from KSP.
-- The first integrated build passed :app:testDebugUnitTest, :app:check, :app:assembleDebug and :app:assembleRelease locally. The build host currently reports JDK 21; JDK 17 GitHub Actions validation and Android device/API-level runtime tests remain outstanding.
+- The committed version catalog pins AGP 8.13.2, Kotlin 2.3.20, KSP 2.3.12, Hilt 2.58, Room 2.8.5, Compose BOM 2026.06.00 and Coil 3.0.4. The app targets Java 17 with compile/target SDK 36 and min SDK 26.
+- Room schema processing uses KSP. Debug and release KSP tasks are explicitly ordered because both variants export into the same Room schema directory; CI verifies the v11 export and the authentic historical v7 snapshot.
+- LiteRT-LM 0.19.1 carries Kotlin 2.4 metadata; `kotlin-metadata-jvm:2.4.21` is supplied on the KSP processor path for the Hilt/LiteRT metadata compatibility bridge.
+- GitHub Actions run [#247](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46457554614) passed JDK 17 compile/check, unit tests, lint, debug and minified release APK builds, Room v11/v7 schema checks, API 35 emulator migration tests and debug APK artifact upload.
+- The emulator-backed workflow does not close representative physical-device installation, Android API 33/34/36 permission acceptance or the 1,000+ item hardware scroll benchmark; those remain device acceptance work.
 
 ## 4. Architecture and data rules
 
