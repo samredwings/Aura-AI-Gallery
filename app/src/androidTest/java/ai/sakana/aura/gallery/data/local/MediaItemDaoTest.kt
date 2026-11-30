@@ -1,0 +1,78 @@
+package ai.sakana.aura.gallery.data.local
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MediaItemDaoTest {
+    private lateinit var database: AuraGalleryDatabase
+    private lateinit var dao: MediaItemDao
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            AuraGalleryDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        dao = database.mediaItemDao()
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun favoriteToggleIsPersistedAndEmittedByAvailableMediaFlow() = runBlocking {
+        val media = mediaItem()
+        dao.upsertAll(listOf(media))
+
+        dao.toggleFavorite(media.contentUri)
+
+        assertTrue(dao.getAvailableNotTrashed().single().isFavorite)
+        assertTrue(dao.observeAvailable().first().single().isFavorite)
+
+        dao.toggleFavorite(media.contentUri)
+
+        assertFalse(dao.getAvailableNotTrashed().single().isFavorite)
+        assertFalse(dao.observeAvailable().first().single().isFavorite)
+    }
+
+    @Test
+    fun trashRemovesMediaFromLibraryAndRestoreMakesItAvailableAgain() = runBlocking {
+        val media = mediaItem()
+        dao.upsertAll(listOf(media))
+
+        dao.moveToTrash(media.contentUri, trashedAt = 5_000L)
+
+        assertTrue(dao.observeAvailable().first().isEmpty())
+        assertTrue(dao.observeTrashed().first().single().isTrashed)
+
+        dao.restoreFromTrash(media.contentUri)
+
+        assertTrue(dao.observeTrashed().first().isEmpty())
+        assertTrue(dao.observeAvailable().first().single().isAvailable)
+    }
+
+    private fun mediaItem() = MediaItemEntity(
+        volumeName = "external",
+        mediaStoreId = 12L,
+        contentUri = "content://media/external/images/media/12",
+        displayName = "favourite.jpg",
+        mimeType = "image/jpeg",
+        sizeBytes = 4_096L,
+        dateTakenEpochMillis = 1_700_000_000_000L,
+        width = 1_600,
+        height = 1_200,
+        sourceType = "MEDIA_STORE",
+    )
+}

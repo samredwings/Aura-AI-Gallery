@@ -9,7 +9,6 @@ import androidx.room.withTransaction
 import ai.sakana.aura.gallery.data.local.AuraGalleryDatabase
 import ai.sakana.aura.gallery.data.local.MediaItemDao
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
-import ai.sakana.aura.gallery.data.local.MediaItemRefreshState
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreDataSource
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreReconciliationPolicy
 import ai.sakana.aura.gallery.data.picker.PickerMediaMetadataReader
@@ -40,7 +39,7 @@ class RoomMediaRepository @Inject constructor(
 ) : MediaRepository {
     override fun observeMedia(): Flow<List<MediaItem>> =
         dao.observeAvailable()
-            .map { entities -> entities.map(MediaItemEntity::toDomain) }
+            .map { entities -> entities.map(MediaItemEntity::toDomainMediaItem) }
             .retryWhen { error, _ ->
                 if (error is SQLiteException) {
                     errorReporter.report("observe available media", error)
@@ -59,20 +58,9 @@ class RoomMediaRepository @Inject constructor(
                 for (mediaType in plan.mediaTypesToReconcile) {
                     dao.markMediaStoreUnavailable(mediaType)
                 }
-                val updated = plan.itemsToUpsert.map { fresh ->
-                    val existing = existingByUri[fresh.contentUri]
-                    fresh.copy(
-                        id = existing?.id ?: 0L,
-                        isFavorite = existing?.isFavorite ?: false,
-                        isAvailable = true,
-                        isTrashed = existing?.isTrashed ?: false,
-                        trashedAtEpochMillis = existing?.trashedAtEpochMillis ?: 0L,
-                        sha256Hash = existing?.takeIf { it.sizeBytes == fresh.sizeBytes && it.dateModifiedEpochMillis == fresh.dateModifiedEpochMillis }?.sha256Hash,
-                        perceptualHash = existing?.takeIf { it.sizeBytes == fresh.sizeBytes && it.dateModifiedEpochMillis == fresh.dateModifiedEpochMillis }?.perceptualHash,
-                    )
-                }
+                val updated = MediaStoreRefreshMerger.merge(plan.itemsToUpsert, existingByUri)
                 if (updated.isNotEmpty()) dao.upsertAll(updated)
-                updated.count { it.contentUri !in existingByUri }
+                MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingByUri)
             }
             RecognitionWorker.enqueueIfNeeded(context, newlyDiscovered)
             if (newlyDiscovered > 0) DedupWorker.schedule(context)
@@ -171,21 +159,3 @@ class RoomMediaRepository @Inject constructor(
 
 }
 
-private fun MediaItemEntity.toDomain() = MediaItem(
-    id = id,
-    contentUri = contentUri,
-    displayName = displayName,
-    mimeType = mimeType,
-    sizeBytes = sizeBytes,
-    dateTakenEpochMillis = dateTakenEpochMillis,
-    width = width,
-    height = height,
-    isFavorite = isFavorite,
-    mediaType = mediaType,
-    bucketName = bucketName,
-    relativePath = relativePath,
-    durationMillis = durationMillis,
-    isTrashed = isTrashed,
-    trashedAtEpochMillis = trashedAtEpochMillis,
-    dateModifiedEpochMillis = dateModifiedEpochMillis,
-)
