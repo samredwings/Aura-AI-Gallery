@@ -4,12 +4,18 @@
 **Plan:** [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)  
 **Authoritative product/build spec:** Aura AI Gallery Spec v2.1 — Audit Reconciliation
 
-## Status at baseline
+## Current repository and CI state — 1 December 2026
 
-- [x] Preserve the previous AI Studio/web repository state on `legacy-reference/ai-studio-web`.
+- GitHub reports `main` at `a2ae5317209e2804e72a48ae33df58255ec41da6` as the only live remote branch. `android/rebuild-m1` and `legacy-reference/ai-studio-web` are historical names, not currently available refs.
+- The latest verified Android workflow is [run #255](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46466096625) on `main`; compile/lint/unit tests, debug and minified release APK builds, Room v11/v7 checks, API 35 Room migration instrumentation and artifact upload passed.
+- Artifact: `aura-gallery-debug-apk-255` (152,009,849 bytes; expires 14 December 2026). CI success does not close physical-device, API 33/34/36, recognition-quality or full MediaStore export/revert acceptance.
+
+## Status at baseline (historical — 19 November 2026)
+
+- [x] Treat the previous AI Studio/web repository as a historical read-only reference; the formerly named `legacy-reference/ai-studio-web` remote branch is not live as of 1 December 2026.
 - [x] Commit the approved implementation plan to `main`.
-- [x] Recreate the clean Android foundation inside the Android rebuild branch; added a launcher Activity and Compose gallery entry point.
-- [x] Complete M0 and make the clean Android branch build from a fresh checkout.
+- [x] Recreate the clean Android foundation in the earlier Android rebuild branch; added a launcher Activity and Compose gallery entry point. That historical branch is no longer live; current development is on `main`.
+- [x] Complete M0 and make the Android `main` branch build from a fresh checkout.
 
 **Evidence note:** The isolated ParallelSandbox build on 18 November 2026 is historical only. M0 completion is based on the committed Android source and successful GitHub Actions run #247; physical-device installation remains a separate open acceptance item.
 
@@ -46,9 +52,9 @@
 
 ## M0 — Android build foundation
 
-**Status: Done with evidence — GitHub Actions run #249 passed compile, lint, unit tests, debug and minified release APK builds, Room schema v11/v7 checks and API 35 emulator migration/instrumentation tests. The `aura-gallery-debug-apk-249` artifact was published (152,004,519 bytes; expires 14 December 2026). Representative physical-device installation remains a separate open acceptance item.**
+**Status: Done with evidence — latest verified GitHub Actions run [#255](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46466096625) passed compile, lint, unit tests, debug and minified release APK builds, Room schema v11/v7 checks and API 35 emulator migration/instrumentation tests. The `aura-gallery-debug-apk-255` artifact was published (152,009,849 bytes; expires 14 December 2026). Representative physical-device installation remains a separate open acceptance item.**
 
-- [x] Create the clean Android implementation branch `android/rebuild-m1`; keep the legacy web source on its reference branch.
+- [x] Create the clean Android implementation on the historical `android/rebuild-m1` branch; the former branch and the previously named legacy reference branch are not live remote refs now. Current work continues on `main`.
 - [x] Set root project name to `AuraGallery` and application ID/namespace to `ai.sakana.aura.gallery`.
 - [x] Add the complete Gradle 8.13 wrapper and pin AGP 8.13.2 / JDK 17 target / compileSdk 36 / targetSdk 36 / minSdk 26.
 - [x] Pin Kotlin 2.3.20 with KSP 2.3.12; the complete JDK 17 toolchain combination passed the Android verification workflow.
@@ -57,10 +63,10 @@
 - [x] Add all referenced manifest resources: theme, backup rules, data-extraction rules, adaptive launcher icons and ProGuard rules.
 - [x] Configure Timber and baseline unit/instrumentation test dependencies.
 - [x] Add GitHub Actions workflow for wrapper validation, benchmark-analyzer fixture tests, `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, debug and minified release APK builds, Room v11/v7 schema verification and API 35 emulator migration tests.
-- [x] Add a required debug APK existence check and GitHub Actions artifact upload with 14-day retention; verified `aura-gallery-debug-apk-249` in workflow run [#249](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46460137286), expiring 14 December 2026.
-- [x] Build the Android checkout with the committed Gradle wrapper; GitHub Actions JDK 17 checks passed on the reviewed main commit.
-- [x] Verify GitHub Actions run #249 publishes the debug APK artifact and passes the complete configured verification workflow.
-- [ ] Install the #171 APK artifact on a representative physical Android device and verify first launch and install/update behavior.
+- [x] Add a required debug APK existence check and GitHub Actions artifact upload with 14-day retention; the latest verified artifact is `aura-gallery-debug-apk-255` from [run #255](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46466096625), expiring 14 December 2026.
+- [x] Build the Android checkout with the committed Gradle wrapper; the JDK 17 GitHub Actions workflow passed on the reviewed `main` commit.
+- [x] Verify GitHub Actions run #255 publishes the debug APK artifact and passes the complete configured verification workflow.
+- [ ] Install the #255 APK artifact on a representative physical Android device and verify first launch and install/update behavior.
 
 **M0 exit criteria:** GitHub Actions completes successfully from a fresh checkout and publishes an installable debug APK artifact. No missing resource, manifest, wrapper or dependency-injection errors.
 
@@ -73,10 +79,10 @@
 - [x] Add Room entities, DAO and database with one-shot reads, observation Flows and M1 URI/date/favourite indices. Hash/tag indices arrive with their later feature data.
 - [x] Export Room schemas through KSP and keep destructive migration fallback disabled; add explicit migrations with each schema change.
 - [x] Add instrumented MigrationTestHelper coverage for v1→v11, v6→v7, v6→v10, v7→v8, v8→v10, v9→v10 and v10→v11 upgrade paths, including media-row preservation and schema validation.
-- [x] Execute the API 35 emulator-backed Room migration suite in CI; the historical upgrade paths and local-agent schema v11 migration passed in run #249.
+- [x] Execute the API 35 emulator-backed Room migration suite in CI; the historical upgrade paths and local-agent schema v11 migration passed in latest verified run #255.
 - [x] Restore the repository's authentic Room v7 schema export (`app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json`) in commit `c24a961`; it has a generated 32-character identity hash and is guarded against placeholder identity values in CI.
 - [x] Add a focused `MigrationTestHelper` test for v7→v8 that validates the exported v8 schema, preserves a media row and checks the new hash/face/video columns and person/edit tables.
-- [x] Execute the focused v7→v8 migration test in the API 35 CI run; media-row preservation and historical schema validation passed in run #249.
+- [x] Execute the focused v7→v8 migration test in the API 35 CI run; media-row preservation and historical schema validation passed in latest verified run #255.
 - [x] Use persisted epoch-millisecond `Long` timestamps.
 - [x] Add repository interface/implementation and `ObserveMediaUseCase`; feature/UI code depends on domain models/contracts.
 - [x] Build a Compose gallery grid with Coil 3 and a configured `SingletonImageLoader`.
@@ -236,6 +242,7 @@ Run `bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk` on a connect
 | 2026-11-27 | Added required debug APK artifact publication and Android API 35 emulator-backed Room migration tests for authentic schema v8→v10 and v9→v10 paths. The v7 schema remains unavailable and v7→v8 acceptance stays open until the original snapshot is recovered. |
 | 2026-11-30 | Verified ToneBitmapRenderer with API 35 Android instrumentation tests for independent identity copies, source-pixel preservation and saturation-only derivative changes in GitHub Actions run [#249](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46460137286); full export/revert remains open. |
 | 2026-11-30 | Completed local-agent runtime injection
+| 2026-12-01 | Reconciled the roadmap to live GitHub refs: `main` is the only live branch. Verified Android workflow run [#255](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46466096625) passed the configured build, tests, Room schema checks and API 35 migration instrumentation; physical-device, API matrix, recognition-quality and full export/revert gates remain open.
 
 ## Status vocabulary
 

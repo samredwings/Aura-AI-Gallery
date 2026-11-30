@@ -1,8 +1,10 @@
-# Account 1 — Change Ledger
+# Account 1 — Historical Change Ledger
+
+> Historical handoff record from November 2026. Its working-branch/base-branch references below describe the original Account 1 isolation workflow only. Those branch refs are no longer live on GitHub as of 1 December 2026; current source of truth is `main` at `a2ae5317209e2804e72a48ae33df58255ec41da6`. The historical “untouched” and validation notes are not a current tree audit.
 
 - Repository: `samredwings/Aura-AI-Gallery`
-- Working branch: `android/account-1-m1-hardening`
-- Base commit: `88bac935e92a9620373917430dbeebb70acd1c4c` on `android/rebuild-m1`
+- Historical working branch (no longer live): `android/account-1-m1-hardening`
+- Historical base commit: `88bac935e92a9620373917430dbeebb70acd1c4c` (then on `android/rebuild-m1`; neither branch is a live remote ref now)
 - Scope: Account 1 — Gallery Core Hardening.
 
 ## Changed files
@@ -45,7 +47,7 @@
 - Account 2 recognition implementation: `data/recognition/**`, `OnDeviceMediaAnalyzer.kt`, `FaceIdentityClusterer.kt`.
 - Account 3 dedup/cloud implementation: `data/deduplication/**`, `ExactDuplicateDetector.kt`, `data/cloud/**`, `GoogleDriveBackupManager.kt`.
 - Room schema, DAO and migration registration: `AuraGalleryDatabase.kt`, `MediaItemDao.kt`, `DatabaseModule.kt`, and `app/schemas/**`. Baseline is Room v7; no schema change was necessary.
-- `main` and `android/rebuild-m1`; all changes are on the Account 1 branch.
+- At the original handoff, `main` and `android/rebuild-m1` were not modified by this isolated patch; the Account 1 branch later became a historical ref and is no longer live. This is not a statement about current `main`.
 
 ## Validation status
 

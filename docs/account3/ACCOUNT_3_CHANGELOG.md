@@ -1,4 +1,6 @@
-# Account 3 — Change Log (Dedup, Edit History, Cloud)
+# Account 3 — Historical Change Log (Dedup, Edit History, Cloud)
+
+> Historical archive/change log. The `android/rebuild-m1` base named below was the branch snapshot used when Account 3 prepared this work; it is not a live remote branch now. Use repository `main` for current source and verify current implementation before relying on this file-level inventory.
 
 Base: `android/rebuild-m1` snapshot (Room v7, package `ai.sakana.aura.gallery`). Paths below are under
 `app/src/main/java/ai/sakana/aura/gallery/` unless marked TEST. Rule: every file Account 3 creates or modifies is listed here.

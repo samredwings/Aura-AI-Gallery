@@ -4,6 +4,10 @@ Aura AI Gallery is a phone-first Android gallery. The app indexes device media t
 
 - **Application ID:** `ai.sakana.aura.gallery`
 - **Default branch:** `main`
+
+## Repository state — 1 December 2026
+
+`main` is the only live remote branch reported by GitHub at audit commit `a2ae5317209e2804e72a48ae33df58255ec41da6`. Earlier names such as `android/rebuild-m1`, `android/account-1-m1-hardening` and `legacy-reference/ai-studio-web` are historical branch names, not live refs; start new work from `main`.
 - **Minimum Android:** API 26
 - **Compile / target SDK:** 36 / 36
 
@@ -58,7 +62,7 @@ The LaMa model is approximately **208 MB** and is downloaded once. Erase inferen
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Successful GitHub Actions verification runs also execute Room migration tests on an Android API 35 emulator and publish the APK as the `aura-gallery-debug-apk-<run-number>` artifact (14-day retention); open the run under Actions → Android verification and download it from Artifacts. The release APK is currently unsigned unless the documented release-signing environment variables are supplied.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The latest verified GitHub Actions run at the audit baseline is [run #255](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46466096625) on `main` (`a2ae5317209e2804e72a48ae33df58255ec41da6`); its compile/lint/unit-test, debug and minified release builds, schema checks, API 35 Room migration instrumentation and debug artifact upload all passed. It published `aura-gallery-debug-apk-255` (152,009,849 bytes; expires 14 December 2026). Future successful runs use the `aura-gallery-debug-apk-<run-number>` naming pattern and 14-day retention. The release APK is currently unsigned unless the documented release-signing environment variables are supplied.
 
 Room 2.8.5 schema processing currently uses KSP. The app adds `kotlin-metadata-jvm:2.4.21` to the KSP processor path for Kotlin 2.4 metadata carried by LiteRT-LM 0.19.1. Revalidate this compatibility bridge when upgrading LiteRT-LM, Kotlin or KSP.
 

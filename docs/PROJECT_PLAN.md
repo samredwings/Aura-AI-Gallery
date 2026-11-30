@@ -5,6 +5,8 @@
 **Supporting product brief:** `Aura_AI_Gallery_Rebuild_Specification.html`  
 **Implementation target:** Android, package/application ID `ai.sakana.aura.gallery`
 
+**Current repository state (1 December 2026):** work from `main` at audit baseline `a2ae5317209e2804e72a48ae33df58255ec41da6`. GitHub reports `main` as the only live remote branch; historical branch names below are retained only to explain prior milestones.
+
 ## User-priority override (19 November 2026)
 
 Aura's primary product purpose is on-device intelligent grouping of photos and videos into recurring scene/AI Sets and People groups. This takes precedence over cloud work. Recognition must keep scene vectors separate from face-identity embeddings; face detection is not identity recognition. Google Drive, MEGA, TeraBox and other providers are optional integrations and cannot be a dependency of the local gallery or local recognition.
@@ -15,7 +17,7 @@ The implementation order is therefore: M1 real gallery → M2 on-device recognit
 
 Aura AI Gallery is a phone-first Android gallery. The Android app is the product and the authoritative owner of the media catalogue. It must display real photos and videos from the device, preserve user actions, and make editing, duplicate detection and backup verifiably real.
 
-The existing web/AI Studio implementation is retained as a read-only reference, not used as the Android foundation. It has a separate data model and web runtime; carrying it into the Android rebuild would preserve the wrong assumptions. The `legacy-reference/ai-studio-web` branch records that source snapshot.
+The existing web/AI Studio implementation was treated as a read-only reference, not used as the Android foundation. It has a separate data model and web runtime; carrying it into the Android rebuild would preserve the wrong assumptions. Earlier project notes named `legacy-reference/ai-studio-web` as the reference branch, but that ref is not present on GitHub at the current audit; do not assume it is a live or retrievable branch.
 
 There must be one source of truth for each device photo. Do not build a second Express-backed gallery or leave an unauthenticated endpoint serving a Gemini key. Any previously exposed Gemini credential must be rotated and must never be shipped in the app or repository.
 
@@ -23,7 +25,7 @@ There must be one source of truth for each device photo. Do not build a second E
 
 The v2.1 reconciliation supersedes the earlier phase ordering. Real media ingestion is the first product milestone, not a late integration task.
 
-- Start from a clean Android source tree on `android/rebuild-m1`; do not copy the old web data model, resource-name identifiers, simulated cloud loop, fake face grouping, or destructive database migration logic.
+- Start from the current Android source tree on `main`; `android/rebuild-m1` was an earlier implementation branch and is no longer a live remote ref. Do not copy the old web data model, resource-name identifiers, simulated cloud loop, fake face grouping, or destructive database migration logic.
 - Keep a single Gradle `:app` module through M1–M3. Extract modules only in M4, after the code has stable seams and tests.
 - Build installable increments. Every milestone has an explicit acceptance gate and must pass its build/tests before the next milestone begins.
 - Use tests to prove behavior. New logic follows red → green → refactor; UI changes also receive runtime/device-size verification.
@@ -36,12 +38,12 @@ The v2.1 reconciliation supersedes the earlier phase ordering. Real media ingest
 | Application ID / namespace | `ai.sakana.aura.gallery` |
 | Module layout through M3 | One `:app` module |
 | Android SDK | compileSdk 36; targetSdk 36; minSdk 26 |
-| Build toolchain | AGP 8.13.0, Gradle wrapper 8.13, JDK 17 |
-| Language | Kotlin 2.0.21 |
+| Build toolchain | AGP 8.13.2, Gradle wrapper 8.13, JDK 17 |
+| Language | Kotlin 2.3.20 with KSP 2.3.12 |
 | UI | Jetpack Compose + Material 3 |
-| Dependency injection | Hilt 2.52 + KSP, isolated behind app-level wiring |
-| Persistence | Room with exported schemas and explicit migrations |
-| Image loading | Coil 3 with a configured `SingletonImageLoader`; add video thumbnail support when needed |
+| Dependency injection | Hilt 2.58 + KSP, isolated behind app-level wiring |
+| Persistence | Room 2.8.5 with exported schemas and explicit migrations |
+| Image loading | Coil 3.0.4 with a configured `SingletonImageLoader`; add video thumbnail support when needed |
 | Async/background work | Coroutines for foreground work; WorkManager only for durable background jobs (M3) |
 | Logging | Timber |
 | CI | GitHub Actions; use the committed wrapper, never generate it during CI |
@@ -141,10 +143,10 @@ Out of scope for the first three milestones: a web gallery, a second backend-own
 
 ## 9. Working agreement
 
-1. Keep this plan and [ROADMAP.md](../ROADMAP.md) current in the same branch as implementation changes.
+1. Keep this plan and [ROADMAP.md](../ROADMAP.md) current with implementation changes on `main`.
 2. Before each milestone, inspect the current code and tests; do not assume old prototype behavior is correct.
 3. Add regression tests with each behavior change and run the repository's documented checks.
-4. Push completed changes to the relevant Git branch and verify the resulting GitHub commit before reporting them as pushed.
+4. Commit and push completed changes directly to the existing `main` branch; do not create feature branches for this repository. Verify the resulting GitHub commit before reporting changes as pushed.
 5. Report milestone status as **not started**, **in progress**, **blocked**, or **done with evidence**. Do not mark unverified work complete.
 
 ---

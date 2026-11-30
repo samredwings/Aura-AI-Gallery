@@ -1,5 +1,7 @@
 # Android Build Review — 19 November 2026
 
+> Historical build review of the 19 November branch snapshot. The branch name below is no longer a live remote ref; this report is not the current build/CI status. See the repository state and latest CI evidence in `README.md` and `ROADMAP.md`.
+
 ## Scope
 
 - Repository: `samredwings/Aura-AI-Gallery`
