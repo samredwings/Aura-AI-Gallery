@@ -20,6 +20,7 @@ internal object PerformanceMetrics {
     private var withinDeadlineCount = 0
     private var droppedFrameReports = 0
     private var peakScrollHeapBytes = 0L
+    private var scrollMediaItemCount = 0
 
     @Synchronized
     fun markProcessStart() {
@@ -51,7 +52,7 @@ internal object PerformanceMetrics {
     }
 
     @Synchronized
-    fun startScrollFrameMonitor(window: Window) {
+    fun startScrollFrameMonitor(window: Window, mediaItemCount: Int) {
         if (frameMetricsListener != null) return
         frameCount = 0
         within16MsCount = 0
@@ -59,6 +60,7 @@ internal object PerformanceMetrics {
         withinDeadlineCount = 0
         droppedFrameReports = 0
         peakScrollHeapBytes = usedHeapBytes()
+        scrollMediaItemCount = mediaItemCount.coerceAtLeast(0)
 
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
             droppedFrameReports += droppedReports
@@ -96,7 +98,8 @@ internal object PerformanceMetrics {
         val within16MsPercent = percentage(within16MsCount, frameCount)
         val withinDeadlinePercent = percentage(withinDeadlineCount, deadlineFrameCount)
         Timber.i(
-            "PERF metric=scroll_jank frame_count=%d within_16ms=%d within_16ms_percent=%.1f deadline_frame_count=%d within_deadline=%d within_deadline_percent=%.1f dropped_reports=%d",
+            "PERF metric=scroll_jank media_items=%d frame_count=%d within_16ms=%d within_16ms_percent=%.1f deadline_frame_count=%d within_deadline=%d within_deadline_percent=%.1f dropped_reports=%d",
+            scrollMediaItemCount,
             frameCount,
             within16MsCount,
             within16MsPercent,

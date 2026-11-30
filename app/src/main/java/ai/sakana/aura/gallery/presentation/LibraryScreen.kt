@@ -287,7 +287,7 @@ internal fun DateGroupedMediaGrid(
     }
     LaunchedEffect(gridState.isScrollInProgress, window) {
         val activeWindow = window ?: return@LaunchedEffect
-        if (gridState.isScrollInProgress) PerformanceMetrics.startScrollFrameMonitor(activeWindow)
+        if (gridState.isScrollInProgress) PerformanceMetrics.startScrollFrameMonitor(activeWindow, items.size)
         else PerformanceMetrics.stopScrollFrameMonitor(activeWindow)
     }
     DisposableEffect(window) {
