@@ -13,6 +13,7 @@ import java.io.OutputStream
 class MediaEditorExporterTest {
     private class FakeSink(
         private val failOpen: Boolean = false,
+        private val failFinalize: Boolean = false,
         private val returnedHandle: String = "h1",
     ) : PendingMediaSink {
         val events = mutableListOf<String>()
@@ -21,7 +22,10 @@ class MediaEditorExporterTest {
             events += "pending:$relativePath"; return returnedHandle
         }
         override fun openOutput(handle: String): OutputStream? = if (failOpen) null else bytes
-        override fun finalize(handle: String) { events += "finalize" }
+        override fun finalize(handle: String) {
+            events += "finalize"
+            if (failFinalize) error("MediaStore did not publish the pending item.")
+        }
         override fun discard(handle: String) { events += "discard" }
     }
 
@@ -73,6 +77,25 @@ class MediaEditorExporterTest {
         assertEquals(3, sink.bytes.size())
         assertEquals(100, progress.last())
         assertEquals(progress.sorted(), progress)
+    }
+
+    @Test fun finalizeFailureDiscardsPendingOutputInsteadOfReportingSuccess() {
+        val sink = FakeSink(failFinalize = true)
+
+        val error = assertThrows(IllegalStateException::class.java) {
+            AtomicMediaWriter.write(
+                sink = sink,
+                displayName = "edited.jpg",
+                mimeType = "image/jpeg",
+                relativePath = "Pictures/Aura Edits",
+                writer = { it.write(byteArrayOf(1, 2, 3)) },
+                sourceHandle = "content://media/original",
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("did not publish"))
+        assertEquals(listOf("pending:Pictures/Aura Edits", "finalize", "discard"), sink.events)
+        assertEquals(3, sink.bytes.size())
     }
 
     @Test fun writerFailureDeletesPendingRecordAndNeverFinalizes() {

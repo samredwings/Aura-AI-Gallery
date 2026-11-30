@@ -74,7 +74,13 @@ class ResolverPendingSink(private val resolver: ContentResolver) : PendingMediaS
 
     override fun finalize(handle: String) {
         if (Build.VERSION.SDK_INT >= 29) {
-            resolver.update(Uri.parse(handle), ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            val publishedRows = resolver.update(
+                Uri.parse(handle),
+                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                null,
+                null,
+            )
+            check(publishedRows > 0) { "The edited copy could not be made visible in the system gallery." }
         }
     }
 
