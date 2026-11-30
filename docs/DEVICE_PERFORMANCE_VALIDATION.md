@@ -19,7 +19,7 @@ From the repository root, connect one device and run:
 
     bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk
 
-The script installs the APK without clearing app data, opens Aura, pauses for permission/library setup, performs 100 downward and 100 upward grid swipes, saves the complete log to the system temporary directory and aggregates PERF metric=scroll_jank samples. Each sample carries the active grid item count, so the script fails when any recorded sample lacks a count or the minimum observed grid count is below 1,000. It also exits non-zero when no frame samples are found or fewer than 95% of frames are within 16 ms.
+The script installs the APK without clearing app data, opens Aura, pauses for permission/library setup, performs 100 downward and 100 upward grid swipes, saves the complete log to the system temporary directory and passes it to the separately tested AWK analyzer (`tools/analyze-gallery-scroll.awk`). Each sample carries the active grid item count, so the script fails when any recorded sample lacks a count or the minimum observed grid count is below 1,000. It also exits non-zero when no frame samples are found or fewer than 95% of frames are within 16 ms.
 
 For multiple connected devices, select one explicitly:
 
