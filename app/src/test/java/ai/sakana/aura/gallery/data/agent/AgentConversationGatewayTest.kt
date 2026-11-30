@@ -53,6 +53,7 @@ class AgentConversationGatewayTest {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { gateway.sendMessage("not ready") }
         }
+        Unit
     }
 
 
