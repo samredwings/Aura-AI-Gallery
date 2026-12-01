@@ -699,6 +699,22 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     }
 
     val agentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+
+    // The launcher is the collapsed peek detent. Opening always lands at the middle detent.
+    LaunchedEffect(agentSheetVisible) {
+        if (agentSheetVisible) agentSheetState.partialExpand()
+    }
+
+    // Back collapses a full sheet first; a second Back dismisses to the gallery launcher.
+    BackHandler(enabled = agentSheetVisible) {
+        coroutineScope.launch {
+            when (agentSheetState.currentValue) {
+                SheetValue.Expanded -> agentSheetState.partialExpand()
+                SheetValue.PartiallyExpanded, SheetValue.Hidden -> agentSheetVisible = false
+            }
+        }
+    }
+
     if (agentSheetVisible) {
         ModalBottomSheet(
             onDismissRequest = { agentSheetVisible = false },
