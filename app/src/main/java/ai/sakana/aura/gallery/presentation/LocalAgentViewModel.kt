@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
 
@@ -44,9 +45,21 @@ private const val MAX_RESTORED_AGENT_MESSAGES = 100
 private const val MAX_STORED_AGENT_MESSAGES = 500
 private const val KEY_COLAB_URL = "colab_url"
 private const val KEY_COLAB_TOKEN = "colab_token"
+private val nextEphemeralAgentMessageId = AtomicLong(-1L)
 private const val AGENT_WELCOME_MESSAGE = "Hi, I’m Aura. The Qwen chat model powers private on-device conversations and gallery actions. Object, text and watermark removal uses the separate LaMa image model in AI Erase; it works with a reviewed mask and saves a new copy."
+data class AgentChatEntry(
+    val fromUser: Boolean,
+    val text: String,
+    val id: Long = nextEphemeralAgentMessageId.getAndDecrement(),
+    val createdAtEpochMillis: Long = System.currentTimeMillis(),
+)
 
-data class AgentChatEntry(val fromUser: Boolean, val text: String)
+internal fun AgentMessageEntity.toAgentChatEntry(): AgentChatEntry = AgentChatEntry(
+    id = id,
+    fromUser = fromUser,
+    text = text,
+    createdAtEpochMillis = createdAtEpochMillis,
+)
 data class PendingAgentAction(
     val id: Int,
     val tool: String,
@@ -340,10 +353,11 @@ class LocalAgentViewModel @Inject constructor(
             val saved = messageDao.getLatestMessages(MAX_RESTORED_AGENT_MESSAGES).asReversed()
             if (saved.isNotEmpty()) {
                 _state.update { current ->
-                    current.copy(messages = saved.map { AgentChatEntry(it.fromUser, it.text) })
+                    current.copy(messages = saved.map(AgentMessageEntity::toAgentChatEntry))
                 }
             } else {
-                persistChatMessage(AgentChatEntry(false, AGENT_WELCOME_MESSAGE))
+                val welcome = persistChatMessage(AgentChatEntry(false, AGENT_WELCOME_MESSAGE))
+                _state.update { current -> current.copy(messages = listOf(welcome)) }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -354,27 +368,29 @@ class LocalAgentViewModel @Inject constructor(
 
     private suspend fun appendChatMessage(message: AgentChatEntry) {
         // Complete the local Room write before exposing the message in UI state.
-        persistChatMessage(message)
+        val savedMessage = persistChatMessage(message)
         _state.update { current ->
-            current.copy(messages = (current.messages + message).takeLast(MAX_RESTORED_AGENT_MESSAGES))
+            current.copy(messages = (current.messages + savedMessage).takeLast(MAX_RESTORED_AGENT_MESSAGES))
         }
     }
 
-    private suspend fun persistChatMessage(message: AgentChatEntry) {
-        try {
-            messageDao.appendMessage(
+    private suspend fun persistChatMessage(message: AgentChatEntry): AgentChatEntry {
+        return try {
+            val insertedId = messageDao.appendMessage(
                 AgentMessageEntity(
                     fromUser = message.fromUser,
                     text = message.text.take(2_000),
-                    createdAtEpochMillis = System.currentTimeMillis(),
+                    createdAtEpochMillis = message.createdAtEpochMillis,
                 ),
                 MAX_STORED_AGENT_MESSAGES,
             )
+            message.copy(id = insertedId, text = message.text.take(2_000))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            // Chat stays usable if local persistence is temporarily unavailable.
+            // Keep chat usable with a process-stable ephemeral key if Room is unavailable.
             Timber.w(error, "Unable to persist local Aura chat message")
+            message
         }
     }
 

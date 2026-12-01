@@ -6,7 +6,7 @@ This guide describes the Android implementation on main as reconciled on 1 Decem
 
 ### Entry point
 
-Open Explore → Aura Agent. The Agent screen provides local message-bubble chat, model-download status, skill import, quick actions and a review/execute step for supported gallery actions. The chat model and image-edit model are independent downloads: Qwen3 powers conversation and tool planning; LaMa powers local inpainting in AI Erase.
+Open the persistent **Ask Aura** pill above the gallery navigation, or choose Aura Agent from Explore or the More sheet. The chat opens over the current gallery destination and can be dismissed, partially expanded or expanded. The thread uses persisted message IDs as stable list keys, retains local timestamps, and does not yank the reader to the bottom after they scroll away; a Jump to Latest control appears for unseen messages. The composer stays anchored above the keyboard. Model-download status, skill import, quick actions and a review/execute step for supported gallery actions remain available. The chat model and image-edit model are independent downloads: Qwen3 powers conversation and tool planning; LaMa powers local inpainting in AI Erase.
 
 ### Language model
 
@@ -103,7 +103,7 @@ The current Room database is version 11.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
-- agent_messages stores local chat messages and their timestamps.
+- agent_messages stores local chat messages, generated row IDs and timestamps. UI rows retain these values rather than deriving keys from position or message text.
 
 Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
@@ -114,7 +114,7 @@ The original media row remains the source of truth. Inpainted output is a separa
 | Area | Source |
 |---|---|
 | Agent chat, model lifecycle and local message persistence | presentation/LocalAgentViewModel.kt |
-| Agent screen and skill import UI | presentation/LocalAgentScreen.kt |
+| Agent launcher, overlay host and gallery navigation | presentation/GalleryScreen.kt |\n| Agent screen, keyed lazy thread, scroll policy and skill import UI | presentation/LocalAgentScreen.kt, presentation/AgentThreadScrollPolicy.kt |
 | Tool response parser and allowlist | domain/agent/AgentResponseParser.kt |
 | Continuation-shot grouping and action policy | domain/agent/LocalAgentRules.kt |
 | Model IDs, URLs and checksums | data/agent/AgentModelCatalog.kt |

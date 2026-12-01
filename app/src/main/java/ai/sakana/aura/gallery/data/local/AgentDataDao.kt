@@ -44,16 +44,17 @@ interface AgentMessageDao {
     suspend fun getLatestMessages(limit: Int): List<AgentMessageEntity>
 
     @Insert
-    suspend fun insertMessage(message: AgentMessageEntity)
+    suspend fun insertMessage(message: AgentMessageEntity): Long
 
     @Query("DELETE FROM agent_messages WHERE id NOT IN (SELECT id FROM agent_messages ORDER BY id DESC LIMIT :maxMessages)")
     suspend fun trimToLatest(maxMessages: Int)
 
     @Transaction
-    suspend fun appendMessage(message: AgentMessageEntity, maxMessages: Int) {
+    suspend fun appendMessage(message: AgentMessageEntity, maxMessages: Int): Long {
         require(maxMessages > 0) { "Message history limit must be positive." }
-        insertMessage(message)
+        val insertedId = insertMessage(message)
         trimToLatest(maxMessages)
+        return insertedId
     }
 
     @Query("DELETE FROM agent_messages")

@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +28,25 @@ class AgentMessageDaoTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+
+    @Test
+    fun appendReturnsStableGeneratedIdAndKeepsOriginalTimestamp() = runBlocking {
+        val createdAt = 1_801_234_567_890L
+        val insertedId = dao.appendMessage(
+            AgentMessageEntity(
+                fromUser = true,
+                text = "Find the pier photos",
+                createdAtEpochMillis = createdAt,
+            ),
+            maxMessages = 100,
+        )
+
+        val restored = dao.getLatestMessages(1).single()
+        assertTrue(insertedId > 0L)
+        assertEquals(insertedId, restored.id)
+        assertEquals(createdAt, restored.createdAtEpochMillis)
     }
 
     @Test

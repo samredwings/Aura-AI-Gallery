@@ -9,19 +9,27 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -45,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -57,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.rememberCoroutineScope
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.InstrumentSerif
@@ -65,6 +75,8 @@ import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import java.io.Reader
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -84,7 +96,24 @@ internal fun LocalAgentScreen(
     var draft by remember { mutableStateOf("") }
     var colabUrl by remember(state.colabUrl) { mutableStateOf(state.colabUrl) }
     var colabToken by remember { mutableStateOf("") }
-    val scrollState = rememberScrollState()
+    val threadListState = rememberLazyListState()
+    var threadScrollState by remember { mutableStateOf(AgentThreadScrollState()) }
+    val userScrollConnection = remember(threadListState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    val layout = threadListState.layoutInfo
+                    val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    threadScrollState = AgentThreadScrollPolicy.onScroll(
+                        lastVisibleIndex = lastVisible,
+                        totalItems = layout.totalItemsCount,
+                        current = threadScrollState,
+                    )
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val context = LocalContext.current
     val colabViewModel: LocalAgentViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
@@ -133,8 +162,17 @@ internal fun LocalAgentScreen(
         }
     }
 
-    LaunchedEffect(state.messages.size, state.isThinking, state.isLoadingModel) {
-        scrollState.animateScrollTo(scrollState.maxValue)
+    LaunchedEffect(state.messages.lastOrNull()?.id, state.isThinking, state.isLoadingModel, state.modelError) {
+        val isBusy = state.isThinking || state.isLoadingModel
+        val hasError = !state.modelError.isNullOrBlank()
+        val expectedItems = 1 + state.messages.size + (if (isBusy) 1 else 0) + (if (hasError) 1 else 0)
+        val lastItem = snapshotFlow { threadListState.layoutInfo.totalItemsCount }
+            .first { it >= expectedItems } - 1
+        if (threadScrollState.isPinned) {
+            if (lastItem >= 0) threadListState.animateScrollToItem(lastItem)
+        } else {
+            threadScrollState = AgentThreadScrollPolicy.onAppend(threadScrollState)
+        }
     }
     LaunchedEffect(state.pendingActions) {
         if (state.pendingActions.isNotEmpty()) onRunActions(state.pendingActions)
@@ -177,11 +215,15 @@ internal fun LocalAgentScreen(
             }
         }
 
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = threadListState,
+                modifier = Modifier.fillMaxSize().nestedScroll(userScrollConnection),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "colab-settings") {
+                    Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = AuraTokens.Surface1,
                 shape = RoundedCornerShape(18.dp),
@@ -237,23 +279,51 @@ internal fun LocalAgentScreen(
                     }
                     Text("The bridge connection is verified here. Image upload from the editor is the next integration step. Disconnect or stop the Colab runtime to end access. The token is stored encrypted on this device.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp)
                 }
+                }
+            } // Colab settings item
+                items(items = state.messages, key = { message -> message.id }) { message ->
+                    AgentMessageBubble(message)
+                }
+                if (state.isThinking || state.isLoadingModel) {
+                    item(key = "typing") {
+                        AgentTypingBubble(
+                            label = when {
+                                state.isRetrying -> "Retrying on this device…"
+                                state.isLoadingModel -> "Loading the local chat model…"
+                                else -> "Aura is thinking…"
+                            },
+                        )
+                    }
+                }
+                state.modelError?.takeIf { it.isNotBlank() }?.let { error ->
+                    item(key = "model-error") {
+                        Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(start = 38.dp))
+                    }
+                }
             }
-            state.messages.forEach { message -> AgentMessageBubble(message) }
-            if (state.isThinking || state.isLoadingModel) {
-                AgentTypingBubble(
-                    label = when {
-                        state.isRetrying -> "Retrying on this device…"
-                        state.isLoadingModel -> "Loading the local chat model…"
-                        else -> "Aura is thinking…"
+            if (threadScrollState.unseenCount > 0) {
+                TextButton(
+                    onClick = {
+                        threadScrollState = AgentThreadScrollPolicy.onJumpToLatest()
+                        scope.launch {
+                            val last = (threadListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                            threadListState.animateScrollToItem(last)
+                        }
                     },
-                )
-            }
-            state.modelError?.takeIf { it.isNotBlank() }?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(start = 38.dp))
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                ) {
+                    Text(
+                        "↓ JUMP TO LATEST · " + threadScrollState.unseenCount,
+                        color = AuraTokens.Void,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 8.sp,
+                        modifier = Modifier.background(AuraTokens.Safelight, RoundedCornerShape(999.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
             }
         }
 
-        Column(Modifier.fillMaxWidth().background(AuraTokens.Surface1).padding(horizontal = 13.dp, vertical = 9.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().background(AuraTokens.Surface1).padding(horizontal = 13.dp, vertical = 9.dp)) {
             if (state.messages.size <= 1) {
                 Text("SUGGESTED ACTIONS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 5.dp, bottom = 7.dp)) {
@@ -382,6 +452,7 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
                 Text("YOU", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
+                Text(agentMessageTimestamp(message.createdAtEpochMillis), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
             }
         }
     } else {
@@ -399,10 +470,14 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
                 Text("AURA · ON DEVICE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
+                Text(agentMessageTimestamp(message.createdAtEpochMillis), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
             }
         }
     }
 }
+
+private fun agentMessageTimestamp(epochMillis: Long): String =
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMillis))
 
 @Composable
 private fun AgentTypingBubble(label: String) {

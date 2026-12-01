@@ -133,6 +133,10 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Add Qwen3 0.6B local chat through LiteRT-LM on CPU.
 - [x] Parse model responses through a strict tool allowlist with bounded fields and payload sizes.
 - [x] Persist the latest chat history in Room; restore the latest 100 messages and cap stored history.
+- [x] Preserve Room-generated message IDs and timestamps in chat rows; key the LazyColumn by stable IDs.
+- [x] Add pinned/free thread scrolling with an unseen-message count and Jump to Latest control.
+- [x] Add a persistent Ask Aura launcher and a collapsed/partial/expanded gallery chat surface.
+- [x] Add a Kotlin truncation/integrity guard and regression tests before Android compilation in CI.
 - [x] Import Markdown/text skills as untrusted guidance; do not execute downloaded scripts or arbitrary code.
 - [x] Limit skill reads and enabled skill context.
 - [x] Add local search/open/navigate/analyze/duplicate/edit/continuation/trash/restore/settings actions.

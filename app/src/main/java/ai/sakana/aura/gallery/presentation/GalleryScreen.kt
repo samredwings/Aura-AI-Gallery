@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -156,6 +157,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+    var agentSheetVisible by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 50),
@@ -269,7 +271,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             "optimize", "duplicates" -> destination = Destination.OPTIMIZE
                             "settings" -> destination = Destination.SETTINGS
                             "recently_deleted", "trash", "recycle_bin" -> showRecentlyDeleted = true
-                            "agent" -> destination = Destination.AGENT
+                            "agent" -> { agentSheetVisible = true; moreOpen = false }
                             else -> error("Aura doesn't have a screen named ${args["screen"].orEmpty()}.")
                         }
                         "Opened ${args["screen"] ?: "the requested Aura screen"}."
@@ -575,9 +577,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     Scaffold(
         containerColor = AuraTokens.Void,
         bottomBar = {
-            AuraBottomBar(destination) {
-                destination = it
-                selected = emptySet()
+            Column(Modifier.fillMaxWidth().background(AuraTokens.Void)) {
+                AgentLaunchPill(agentState, onClick = { agentSheetVisible = true })
+                AuraBottomBar(destination) {
+                    destination = it
+                    selected = emptySet()
+                }
             }
         },
     ) { contentPadding ->
@@ -621,7 +626,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 }
                 Destination.EXPLORE -> ScreenErrorBoundary(screenName = "Explore", errorMessage = error, onRetry = viewModel::refresh) {
                     ExploreScreen(
-                    onAgent = { destination = Destination.AGENT },
+                    onAgent = { agentSheetVisible = true },
                     onPeople = { destination = Destination.PEOPLE },
                     onAiSets = { destination = Destination.AI_SETS },
                     onOptimize = { destination = Destination.OPTIMIZE },
@@ -692,6 +697,32 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         }
     }
 
+    val agentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    if (agentSheetVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { agentSheetVisible = false },
+            sheetState = agentSheetState,
+            containerColor = AuraTokens.Void,
+            contentColor = AuraTokens.Paper,
+        ) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 420.dp, max = 780.dp)) {
+                LocalAgentScreen(
+                    state = agentState,
+                    itemCount = visibleItems.size,
+                    hasMediaAccess = access != MediaAccessLevel.DENIED,
+                    recognitionRunning = recognitionProgress.isRunning,
+                    duplicateScanRunning = duplicateReviewState.isScanning,
+                    onSendMessage = agentViewModel::sendMessage,
+                    onClearHistory = agentViewModel::clearChatHistory,
+                    onDownloadTextModel = agentViewModel::downloadTextModel,
+                    onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
+                    onImportSkill = agentViewModel::importSkill,
+                    onRunActions = { actions -> coroutineScope.launch { executeAgentActions(actions) } },
+                )
+            }
+        }
+    }
+
     if (moreOpen) {
         ModalBottomSheet(
             onDismissRequest = { moreOpen = false },
@@ -700,7 +731,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         ) {
             Text("Aura", Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontFamily = InstrumentSerif, fontSize = 25.sp)
             SheetNavigationRow("Explore", "People and AI Sets", Icons.Outlined.Explore) { destination = Destination.EXPLORE; moreOpen = false }
-            SheetNavigationRow("Aura Agent", "Operate Aura with local commands", Icons.Outlined.AutoAwesome) { destination = Destination.AGENT; moreOpen = false }
+            SheetNavigationRow("Aura Agent", "Operate Aura with local commands", Icons.Outlined.AutoAwesome) { agentSheetVisible = true; moreOpen = false }
             SheetNavigationRow("Optimize", "Storage and duplicate analysis", Icons.Outlined.Tune) { destination = Destination.OPTIMIZE; moreOpen = false }
             SheetNavigationRow("Settings", "Backup, privacy and app settings", Icons.Outlined.Settings) { destination = Destination.SETTINGS; moreOpen = false }
             Spacer(Modifier.height(18.dp))
@@ -1181,6 +1212,59 @@ internal fun HairlineButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = AuraTokens.Paper.copy(alpha = if (enabled) 1f else 0.38f), fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AgentLaunchPill(state: LocalAgentUiState, onClick: () -> Unit) {
+    val statusColor = when {
+        state.modelError != null -> Color(0xFFDB665E)
+        state.isModelReady -> AuraTokens.Safelight
+        state.colabConnected -> Color(0xFF8FB9D4)
+        else -> AuraTokens.PaperFaint
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 7.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(AuraTokens.Surface1)
+            .border(1.dp, AuraTokens.Hairline, RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(statusColor))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "ASK AURA",
+                color = AuraTokens.Paper,
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 9.sp,
+                letterSpacing = 0.9.sp,
+            )
+            val latestPreview = state.messages.lastOrNull()
+                ?.takeIf { state.messages.size > 1 }
+                ?.text
+                ?.replace('\n', ' ')
+                ?.let { if (it.length > 64) it.take(61) + "…" else it }
+            Text(
+                latestPreview?.takeIf(String::isNotBlank) ?: when {
+                    state.isLoadingModel -> "Loading local model…"
+                    state.isModelReady -> "Find, group or edit your gallery"
+                    state.colabConnected -> "Personal Colab GPU linked"
+                    else -> "Open your private gallery assistant"
+                },
+                color = AuraTokens.PaperMuted,
+                fontFamily = Manrope,
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(Icons.Outlined.AutoAwesome, contentDescription = "Open Aura Agent", tint = AuraTokens.Safelight, modifier = Modifier.size(17.dp))
     }
 }
 
