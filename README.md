@@ -24,6 +24,7 @@ The latest verified GitHub Actions run is [#259](https://github.com/samredwings/
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance.
+- Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, and a user-owned SDXL inpainting notebook. Editor image upload to the Colab endpoint remains the next integration milestone.
 - AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. The Editor's AI Tools hand off object/text removal to this flow; canvas extension still requires a separate generative image model.
 - Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
 
@@ -51,6 +52,7 @@ The current Room database version is 11. The authoritative exports are app/schem
 - [Roadmap](ROADMAP.md) — implementation checklist, benchmark data and status.
 - [Physical-device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md) — repeatable ADB benchmark procedure and evidence requirements.
 - [Local Agent and AI Erase](docs/LOCAL_AGENT.md) — model setup, supported actions, safety boundaries and workflows.
+- [Google Colab GPU Bridge](docs/GOOGLE_COLAB_GPU_BRIDGE.md) — personal Colab setup, API contract, connection security and current integration scope.
 - [Recognition models](docs/RECOGNITION_MODEL.md) — scene and face model provenance, preprocessing and validation limits.
 - [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the current unsigned CI behavior.
 - [Historical build review](docs/BUILD_REVIEW_2026-11-19.md) — the 19 November snapshot only.

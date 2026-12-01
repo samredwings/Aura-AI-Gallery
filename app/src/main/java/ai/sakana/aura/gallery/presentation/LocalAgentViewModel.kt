@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
+import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
+import ai.sakana.aura.gallery.data.agent.ColabEndpointRules
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.AgentModelDownloadWorker
 import ai.sakana.aura.gallery.data.agent.AgentConversationGateway
@@ -38,6 +42,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 
 private const val MAX_RESTORED_AGENT_MESSAGES = 100
 private const val MAX_STORED_AGENT_MESSAGES = 500
+private const val KEY_COLAB_URL = "colab_url"
+private const val KEY_COLAB_TOKEN = "colab_token"
 private const val AGENT_WELCOME_MESSAGE = "Hi, I’m Aura. The Qwen chat model powers private on-device conversations and gallery actions. Object, text and watermark removal uses the separate LaMa image model in AI Erase; it works with a reviewed mask and saves a new copy."
 
 data class AgentChatEntry(val fromUser: Boolean, val text: String)
@@ -61,6 +67,12 @@ data class LocalAgentUiState(
     val inpaintDownload: AgentDownloadState = AgentDownloadState(),
     val pendingActions: List<PendingAgentAction> = emptyList(),
     val installedSkills: Int = 0,
+    val colabUrl: String = "",
+    val colabConfigured: Boolean = false,
+    val colabConnected: Boolean = false,
+    val colabChecking: Boolean = false,
+    val colabStatus: String = "Not connected",
+    val colabError: String? = null,
 )
 
 @HiltViewModel
@@ -79,6 +91,17 @@ class LocalAgentViewModel @Inject constructor(
     private val modelDispatcher: ExecutorCoroutineDispatcher = executor.asCoroutineDispatcher()
     private val modelScope = CoroutineScope(SupervisorJob() + modelDispatcher)
     private val workManager = WorkManager.getInstance(context)
+    private val colabBridgeClient = ColabBridgeClient()
+    private val colabPreferences = runCatching {
+        val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            context,
+            "aura_colab_bridge",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }.getOrNull()
 
     private var nextActionId = 1
     private val _state = MutableStateFlow(LocalAgentUiState())
@@ -111,6 +134,9 @@ class LocalAgentViewModel @Inject constructor(
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
             .observeForever(inpaintDownloadObserver)
         updateInitialModelState()
+        colabPreferences?.getString(KEY_COLAB_URL, null)?.let { savedUrl ->
+            _state.update { it.copy(colabUrl = savedUrl, colabConfigured = true, colabStatus = "Saved · reconnect to check") }
+        }
         modelScope.launch {
             skillDao.observeSkills().collect { skills -> _state.update { it.copy(installedSkills = skills.size) } }
         }
@@ -129,6 +155,49 @@ class LocalAgentViewModel @Inject constructor(
         runCatching { modelManager.startDownload(AgentModelCatalog.INPAINTING.id) }
             .onFailure { error -> _state.update { it.copy(inpaintDownload = AgentDownloadState("Unable to start", 0, error.message)) } }
             .onSuccess { _state.update { it.copy(inpaintDownload = AgentDownloadState("Queued", 0)) } }
+    }
+
+    fun connectColab(url: String, token: String) {
+        if (_state.value.colabChecking) return
+        _state.update { it.copy(colabChecking = true, colabError = null, colabStatus = "Checking Colab tunnel…") }
+        modelScope.launch {
+            runCatching {
+                val normalizedUrl = ColabEndpointRules.normalizeBaseUrl(url)
+                val normalizedToken = if (token.isBlank() && colabPreferences?.getString(KEY_COLAB_URL, null) == normalizedUrl) {
+                    colabPreferences.getString(KEY_COLAB_TOKEN, null)
+                        ?: error("Paste the access token from your running Colab notebook.")
+                } else ColabEndpointRules.validateToken(token)
+                val health = colabBridgeClient.checkConnection(normalizedUrl, normalizedToken)
+                val preferences = requireNotNull(colabPreferences) { "Secure credential storage is unavailable on this device." }
+                preferences.edit()
+                    .putString(KEY_COLAB_URL, normalizedUrl)
+                    .putString(KEY_COLAB_TOKEN, normalizedToken)
+                    .apply()
+                normalizedUrl to health
+            }.onSuccess { (normalizedUrl, health) ->
+                _state.update {
+                    it.copy(
+                        colabUrl = normalizedUrl,
+                        colabConfigured = true,
+                        colabConnected = true,
+                        colabChecking = false,
+                        colabStatus = "Connected · ${health.gpu} · ${if (health.modelLoaded) "model ready" else "model loading on Colab"}",
+                        colabError = null,
+                    )
+                }
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(colabChecking = false, colabConnected = false, colabStatus = "Not connected", colabError = error.message ?: "Unable to connect to Colab.")
+                }
+            }
+        }
+    }
+
+    fun disconnectColab() {
+        colabPreferences?.edit()?.remove(KEY_COLAB_URL)?.remove(KEY_COLAB_TOKEN)?.apply()
+        _state.update {
+            it.copy(colabUrl = "", colabConfigured = false, colabConnected = false, colabChecking = false, colabStatus = "Not connected", colabError = null)
+        }
     }
 
     fun sendMessage(prompt: String) {
