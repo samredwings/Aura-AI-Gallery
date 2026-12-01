@@ -96,7 +96,13 @@ class AgentModelDownloadWorker(
             .setProgress(100, progress, false)
             .setOngoing(true)
             .build()
-        return ForegroundInfo(NOTIFICATION_ID + if (spec.id == AgentModelCatalog.INPAINTING.id) 1 else 0, notification)
+        val notificationId = NOTIFICATION_ID + if (spec.id == AgentModelCatalog.INPAINTING.id) 1 else 0
+        val serviceType = AgentModelForegroundServicePolicy.serviceTypeForSdk(Build.VERSION.SDK_INT)
+        return if (serviceType != 0) {
+            ForegroundInfo(notificationId, notification, serviceType)
+        } else {
+            ForegroundInfo(notificationId, notification)
+        }
     }
 
     companion object {

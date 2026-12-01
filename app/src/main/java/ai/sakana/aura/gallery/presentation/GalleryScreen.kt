@@ -487,6 +487,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 requestPrompt = aiErasePrompt,
                 onBack = { aiErasing = null },
                 onDownloadModel = agentViewModel::downloadInpaintingModel,
+                onSaved = viewModel::refresh,
             )
         }
         return

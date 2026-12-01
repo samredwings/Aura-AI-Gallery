@@ -90,7 +90,7 @@ internal fun AgentThread(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
             ) {
                 Text(
-                    "↓ JUMP TO LATEST · \${scrollState.unseenCount}",
+                    "↓ JUMP TO LATEST · ${scrollState.unseenCount}",
                     color = AuraTokens.Void,
                     fontFamily = JetBrainsMono,
                     fontSize = 8.sp,

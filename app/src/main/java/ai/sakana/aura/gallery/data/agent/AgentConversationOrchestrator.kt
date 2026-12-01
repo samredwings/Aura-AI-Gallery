@@ -29,7 +29,7 @@ internal class AgentConversationOrchestrator(
             userRequest = userPrompt,
             skills = skills,
         )
-        return AgentResponseParser.parse(send(modelPrompt, onMessageDelta))
+        return AgentResponseParser.parse(send(withQwenNonThinkingMode(modelPrompt), onMessageDelta))
     }
 
     suspend fun continueAfterToolResults(
@@ -47,6 +47,10 @@ internal class AgentConversationOrchestrator(
             appendLine("Original user request (quoted as JSON): " + JsonPrimitive(originalUserPrompt))
             appendLine("Continue from these real results. Do not claim unperformed actions. Reply in the required JSON format and request more tools only when needed.")
         }
-        return AgentResponseParser.parse(send(continuationPrompt, onMessageDelta))
+        return AgentResponseParser.parse(send(withQwenNonThinkingMode(continuationPrompt), onMessageDelta))
     }
 }
+
+
+/** Qwen3 thinks by default; disable its hidden reasoning preamble for low-latency JSON turns. */
+private fun withQwenNonThinkingMode(prompt: String): String = prompt.trimEnd() + "\n/no_think"

@@ -77,12 +77,16 @@ internal fun AiEraseScreen(
     requestPrompt: String,
     onBack: () -> Unit,
     onDownloadModel: () -> Unit,
+    onSaved: () -> Unit,
 ) {
     val context = LocalContext.current
     val autoDetectText = remember(item.contentUri, requestPrompt) {
         AiEraseRequestRules.shouldAutoDetectText(requestPrompt)
     }
     val eraseState by viewModel.state.collectAsState()
+    LaunchedEffect(eraseState.savedVersionUri) {
+        if (!eraseState.savedVersionUri.isNullOrBlank()) onSaved()
+    }
     var bitmap by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
     var loadError by remember(item.contentUri) { mutableStateOf<String?>(null) }
     var isDetectingText by remember { mutableStateOf(false) }

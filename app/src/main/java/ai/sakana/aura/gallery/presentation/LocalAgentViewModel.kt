@@ -21,6 +21,7 @@ import ai.sakana.aura.gallery.data.local.AgentSkillEntity
 import ai.sakana.aura.gallery.data.local.AgentMessageDao
 import ai.sakana.aura.gallery.data.local.AgentMessageEntity
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import ai.sakana.aura.gallery.domain.agent.AgentLocalCommandRouter
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -221,6 +222,43 @@ class LocalAgentViewModel @Inject constructor(
     fun sendMessage(prompt: String) {
         val trimmed = prompt.trim().take(1_000)
         if (trimmed.isBlank() || _state.value.isThinking) return
+        val deterministicAction = AgentLocalCommandRouter.resolve(trimmed)
+        if (deterministicAction != null) {
+            _state.update { current ->
+                current.copy(pendingActions = emptyList(), isThinking = true, isGeneratingResponse = false, streamingMessage = null, modelError = null)
+            }
+            activeTurnJob = modelScope.launch {
+                try {
+                    chatHistoryReady.await()
+                    appendChatMessage(AgentChatEntry(true, trimmed))
+                    _state.update { current ->
+                        current.copy(
+                            pendingActions = listOf(
+                                PendingAgentAction(
+                                    id = nextActionId++,
+                                    tool = deterministicAction.tool,
+                                    arguments = deterministicAction.arguments,
+                                    originalUserPrompt = trimmed,
+                                ),
+                            ),
+                            isThinking = true,
+                            isGeneratingResponse = false,
+                            streamingMessage = null,
+                        )
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.e(error, "Local Aura navigation command failed")
+                    _state.update { current ->
+                        current.copy(isThinking = false, isGeneratingResponse = false, modelError = error.message ?: "The navigation command failed.")
+                    }
+                } finally {
+                    activeTurnJob = null
+                }
+            }
+            return
+        }
         _state.update { current ->
             current.copy(pendingActions = emptyList(), isThinking = true, isGeneratingResponse = true, streamingMessage = null, modelError = null)
         }

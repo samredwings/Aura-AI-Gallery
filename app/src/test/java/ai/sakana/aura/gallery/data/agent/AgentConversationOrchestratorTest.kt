@@ -81,6 +81,29 @@ class AgentConversationOrchestratorTest {
         assertEquals(responseJson, deltas.joinToString(""))
     }
 
+
+    @Test
+    fun disablesQwenThinkingForEveryUserAndToolContinuationTurn() = runBlocking {
+        val prompts = mutableListOf<String>()
+        val response = """{"message":"Done.","actions":[]}"""
+        val orchestrator = AgentConversationOrchestrator(
+            streamPrompt = { prompt, _ ->
+                prompts += prompt
+                response
+            },
+            sendPrompt = { error("Streaming sender should be used") },
+        )
+
+        orchestrator.respondToUserPrompt("Hi", emptyList())
+        orchestrator.continueAfterToolResults(
+            results = listOf("search_media" to """{"ok":true,"count":0}"""),
+            originalUserPrompt = "Find a photo",
+        )
+
+        assertEquals(2, prompts.size)
+        assertTrue("Qwen non-thinking suffix must end normal turns", prompts.all { it.trimEnd().endsWith("/no_think") })
+    }
+
     @Test
     fun rejectsToolContinuationWithoutResultsOrOriginalUserIntent() = runBlocking {
         val orchestrator = AgentConversationOrchestrator { """{"message":"unused","actions":[]}""" }

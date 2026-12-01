@@ -53,7 +53,7 @@ class LiteRtAgentConversationRuntime @Inject constructor() : AgentConversationRu
             val conversation = engine.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(systemPrompt),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.4),
+                    samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7),
                     automaticToolCalling = false,
                 ),
             )

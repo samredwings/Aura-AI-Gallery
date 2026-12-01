@@ -144,7 +144,11 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Keep continuation-shot groups as suggestions and require explicit save.
 - [x] Use a confirmation step for trash; do not expose permanent deletion through the agent.
 - [x] Add local LaMa ONNX inpainting with brush-selected masks.
+- [x] Declare the required Android dataSync foreground-service type for WorkManager model downloads; verify both LaMa and Qwen downloads on Android 15.
+- [x] Refresh the Room-backed gallery index immediately after AI Erase publishes a derivative.
 - [x] Use on-device OCR to suggest text/watermark regions for review.
+- [x] Run Qwen3 with its documented non-thinking mode and sampling settings for responsive structured chat.
+- [x] Route explicit Settings commands deterministically so the app performs navigation rather than relying on small-model tool selection.
 - [x] Bound AI Erase bitmap decode size and clean temporary masks on success, failure and cancellation.
 - [x] Save edited media as a separate derivative and persist operation/prompt/model/version metadata in Room.
 - [ ] Evaluate AI Erase quality for objects, text and watermarks on a labelled real-photo set.

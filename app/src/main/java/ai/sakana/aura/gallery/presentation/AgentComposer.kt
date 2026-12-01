@@ -105,7 +105,7 @@ internal fun AgentComposer(
             Text(error, color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("\${state.installedSkills} learned skill(s)", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
+            Text("${state.installedSkills} learned skill(s)", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
             TextButton(onClick = { onClearSkillImportError(); onPickSkill() }) {
                 Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
                 Text("LEARN SKILL", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
@@ -124,7 +124,7 @@ internal fun AgentComposer(
                 Text(
                     when (state.inpaintDownload.status) {
                         "Downloaded", "Ready" -> "READY"
-                        "Downloading" -> "\${state.inpaintDownload.progress}%"
+                        "Downloading" -> "${state.inpaintDownload.progress}%"
                         "Not downloaded" -> "DOWNLOAD"
                         else -> state.inpaintDownload.status.uppercase()
                     },
