@@ -103,4 +103,46 @@ The local agent uses Qwen3 0.6B through LiteRT-LM on CPU. Its JSON-like output i
 **Acceptance:** open until scene/person suggestions have precision/recall evaluation on a labelled real library and behavior is verified across supported device classes.
 
 ### M3 — Duplicates, editing and export
-**Implementation:** exact/similar duplicate scans, reversible review actions, Room edit history and non-destruct
+**Implementation:** exact/similar duplicate scans, reversible review actions, Room edit history and non-destructive export are implemented. Pixel-level instrumentation proves the tone renderer creates a derivative and does not mutate its source.
+**Acceptance:** open until the complete MediaStore export/revert workflow proves the derivative is visible and the original bytes/pixels remain unchanged.
+
+### M4 — Optional cloud
+**Status:** parked / not started. Cloud provider integrations must not delay M1–M3 or be implied by UI placeholders. Real OAuth, provider upload/download and account-level tests are required before this milestone can be marked in progress.
+
+### M5 — Local agent and production hardening
+**Implementation:** local agent, skill guidance, continuation suggestions, recoverable trash/restore, AI Erase and Room-backed media/chat versioning are present.
+**Acceptance:** open for model quality, accessibility, security, dependency, performance, memory and install/update reviews.
+
+A screen, progress indicator or successful compile is not by itself milestone acceptance. Every exit criterion must have concrete evidence.
+
+## 7. Build, CI and delivery
+
+Local verification from the repository root:
+
+    ./gradlew --no-daemon :app:check :app:testDebugUnitTest :app:lint
+    ./gradlew --no-daemon :app:assembleDebug
+    ./gradlew --no-daemon :app:assembleRelease
+
+GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v11 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
+
+The latest verified run is [#259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376), for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-259` (152,005,721 bytes; expires 14 December 2026 at 20:30 UTC).
+
+Release builds are unsigned unless all four release-signing environment variables are present in the local Gradle process. The current GitHub workflow does not inject release keystore secrets or publish a signed release artifact. See docs/RELEASE_SIGNING.md.
+
+## 8. Privacy, safety and non-goals
+
+- Keep source media and recognition embeddings on-device.
+- Never log or commit private media, model tokens, OAuth credentials, API keys or release keystores.
+- External search sends only a user-approved query, never an image or local file reference.
+- Agent trash actions require explicit user intent; the agent does not expose permanent deletion.
+- Skills are parsed as reference text, not executed as code.
+- Cloud backup, automatic identity naming, general prompt-driven image generation and unvalidated claims of recognition accuracy are not current product capabilities.
+
+## 9. Working agreement
+
+1. Inspect main source and tests before changing behavior.
+2. Add focused regression tests for behavior changes and run the relevant Gradle checks.
+3. Update this plan, README and ROADMAP when implementation status changes.
+4. Commit and push completed work directly to main; do not create a feature branch for routine work.
+5. Verify the published commit and workflow status before reporting completion.
+6. Use status labels consistently: not started, in progress, blocked, or done with evidence.

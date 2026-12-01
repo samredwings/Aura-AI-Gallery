@@ -20,7 +20,7 @@ Open Explore → Aura Agent. The Agent screen provides local message-bubble chat
 | Source | https://huggingface.co/litert-community/Qwen3-0.6B |
 | SHA-256 | c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108 |
 
-The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. Downloading Qwen3 alone does not configure object removal or text/watermark erasing; those use the separate LaMa image model below.
+The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. The configured Qwen3 0.6B is the standard LiteRT community chat/instruct conversion; it is not an NSFW-specific or explicitly uncensored model. No alternate NSFW/LoRA adapter is currently installed.
 
 ### Supported agent actions
 
@@ -143,3 +143,9 @@ Run from the repository root:
     ./gradlew --no-daemon :app:assembleDebug
 
 See docs/PROJECT_PLAN.md and ROADMAP.md for milestone acceptance status.
+
+## 4. Optional uncensored model research status
+
+The currently installed Qwen3 0.6B LiteRT model is not an NSFW fine-tune. Small community Qwen3 decensored checkpoints exist, but an uncensored/refusal-reduced model is not the same as a model trained for adult roleplay. A separately published Qwen3.5 4B adult-roleplay LoRA requires its matching Qwen3.5 4B base model. It is not interchangeable with the current Qwen3 0.6B `.litertlm` file.
+
+LiteRT-LM 0.19.1 exposes a conversation-level LoRA configuration, but the current model bundle has not been verified as LoRA-enabled and the candidate adapter/base pair has not been exported and tested in Aura's Android runtime. Do not download a `.gguf` or PEFT `.safetensors` adapter into the `.litertlm` model path; these are different model formats. Before offering an alternate model in Settings, verify the exact base/adapter pairing, export format, runtime compatibility, on-device memory, output quality, license and explicit age/content restrictions.

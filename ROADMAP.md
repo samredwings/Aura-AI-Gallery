@@ -130,4 +130,68 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 
 **Status: Local-agent and AI Erase vertical slices are implemented; quality and production acceptance remain open.**
 
-- [x] Add Qwen3 0.6B local cha
+- [x] Add Qwen3 0.6B local chat through LiteRT-LM on CPU.
+- [x] Parse model responses through a strict tool allowlist with bounded fields and payload sizes.
+- [x] Persist the latest chat history in Room; restore the latest 100 messages and cap stored history.
+- [x] Import Markdown/text skills as untrusted guidance; do not execute downloaded scripts or arbitrary code.
+- [x] Limit skill reads and enabled skill context.
+- [x] Add local search/open/navigate/analyze/duplicate/edit/continuation/trash/restore/settings actions.
+- [x] Keep continuation-shot groups as suggestions and require explicit save.
+- [x] Use a confirmation step for trash; do not expose permanent deletion through the agent.
+- [x] Add local LaMa ONNX inpainting with brush-selected masks.
+- [x] Use on-device OCR to suggest text/watermark regions for review.
+- [x] Bound AI Erase bitmap decode size and clean temporary masks on success, failure and cancellation.
+- [x] Save edited media as a separate derivative and persist operation/prompt/model/version metadata in Room.
+- [ ] Evaluate AI Erase quality for objects, text and watermarks on a labelled real-photo set.
+- [ ] Validate model download and inference across supported device/memory classes.
+- [ ] Add accessibility and localization reviews.
+- [ ] Complete dependency, security, privacy, memory, performance and install/update reviews.
+- [ ] Implement general prompt-driven generative image editing only as a separately scoped feature; the existing agent and AI Erase are not a general image generator.
+
+## Cross-milestone quality gates
+
+- [ ] Add a focused regression test for every new behavior; start bug fixes with a failing reproduction when behavior is broken.
+- [ ] Use the committed Gradle wrapper and documented checks.
+- [ ] Never claim fake IDs, mock media, simulated backup or untested success as working product behavior.
+- [ ] Keep Room migrations explicit; no destructive migration fallback.
+- [ ] Never commit credentials, signing keys, private media or user tokens.
+- [ ] Keep README, this roadmap and docs/PROJECT_PLAN.md aligned.
+- [ ] Commit and push completed work to main and verify the remote commit.
+
+## M1 — Performance benchmark record
+
+The app emits local Timber events prefixed with PERF metric=. These are measurement points, not proof of acceptance. The following historical emulator measurements were taken with SwiftShader software rendering and must not be described as physical-hardware results.
+
+| Measure | Target | Recorded result | Status |
+|---|---:|---|---|
+| Cold start to first visible gallery content | Under 2 s | Earlier: 2,025 ms (missed by 25 ms); later single observation: about 1,910 ms | Repeatability pending |
+| MediaStore load for 1,001 images | Under 5 s | 1,063 ms for item-count delta 0→1,001; first query was 703 ms but returned 0 rows | Within target on that emulator run |
+| Incremental refresh for 10 new items | Under 500 ms | Not isolated in the recorded run | Not measured |
+| Scroll frame timing | At least 95% within 16 ms | Optimized: 54.4% janky frames / 46 ms median; baseline about 55% / 46 ms median | Failed on SwiftShader; not a hardware pass |
+| Heap after initial gallery/scan | Under 128 MB | 14.1 MB used heap | Within target on that run |
+| Peak heap during scroll | Under 256 MB | 9.56 MB peak used heap | Within target on that run |
+
+Use the repeatable device script after warm-up and keep full logs:
+
+    bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk
+
+The script checks the active grid count (1,000 minimum by default), sample presence and the 95% within-16-ms target. Run at least three warm physical-device passes and record manufacturer/model, Android version/API, build variant, item count, cold-start time, MediaStore refresh, frame count, within-16-ms percentage and peak heap. CI fixture tests validate the script; they do not measure a phone.
+
+## Implementation and verification history
+
+| Date | Update |
+|---|---|
+| 2026-11-19 | Established the Android build foundation, MediaStore/Photo Picker gallery, Compose design system and initial roadmap. |
+| 2026-11-19 | Added scene feature extraction, video-frame sampling, AI Set persistence and user management. Initial runtime smoke tests were synthetic/emulator tests, not labelled accuracy evaluations. |
+| 2026-11-20 | Hardened Room error handling, permission denial/settings routing and stale-cache visibility after permission revocation; API 35 emulator permission transitions passed. |
+| 2026-11-27 | Added Android API 35 Room migration instrumentation and debug APK artifact publication. |
+| 2026-11-29 | Added SFace face embeddings, saved People-group review actions, duplicate review hardening, local agent chat persistence, skill/action bounds and AI Erase/OCR selection refinements. |
+| 2026-11-30 | Added API 35 tone bitmap instrumentation proving independent output bitmap and source-pixel preservation; full export/revert remains open. |
+| 2026-12-01 | Reconciled repository docs to main, committed Room schema v11, added CI schema-drift guard and removed an unreferenced legacy OptimizeScreen composable. GitHub Actions run #259 passed all configured steps, including API 35 Room migration instrumentation, and uploaded aura-gallery-debug-apk-259. |
+
+## Status vocabulary
+
+- **Not started:** no implementation exists in active main.
+- **In progress:** implementation exists but exit criteria are not met.
+- **Blocked:** an identified external input, decision or platform constraint prevents progress.
+- **Done with evidence:** implementation is committed and the relevant acceptance criteria are supported by reproducible evidence.

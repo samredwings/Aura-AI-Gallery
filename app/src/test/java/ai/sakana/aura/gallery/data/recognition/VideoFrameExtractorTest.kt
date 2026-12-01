@@ -24,7 +24,6 @@ class VideoFrameExtractorTest {
         assertEquals(listOf(100_000L, 300_000L, 500_000L), timestamps)
     }
 
-
     @Test
     fun `skips videos longer than the initial analysis duration limit`() {
         val longVideo = MediaItem(
