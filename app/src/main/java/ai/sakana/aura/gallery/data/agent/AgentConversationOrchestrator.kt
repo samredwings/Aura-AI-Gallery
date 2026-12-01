@@ -11,23 +11,31 @@ import com.google.gson.JsonPrimitive
  * It keeps skill and tool-result prompt construction testable without Android, Room or JNI.
  */
 internal class AgentConversationOrchestrator(
+    private val streamPrompt: (suspend (String, (String) -> Unit) -> String)? = null,
     private val sendPrompt: suspend (String) -> String,
 ) {
+    private suspend fun send(prompt: String, onMessageDelta: (String) -> Unit): String {
+        val stream = streamPrompt
+        if (stream != null) return stream(prompt, onMessageDelta)
+        return sendPrompt(prompt).also { complete -> if (complete.isNotEmpty()) onMessageDelta(complete) }
+    }
     suspend fun respondToUserPrompt(
         userPrompt: String,
         skills: List<Pair<String, String>>,
+        onMessageDelta: (String) -> Unit = {},
     ): AgentResponse {
         require(userPrompt.isNotBlank()) { "A user prompt is required." }
         val modelPrompt = AgentSkillContext.composeUserMessage(
             userRequest = userPrompt,
             skills = skills,
         )
-        return AgentResponseParser.parse(sendPrompt(modelPrompt))
+        return AgentResponseParser.parse(send(modelPrompt, onMessageDelta))
     }
 
     suspend fun continueAfterToolResults(
         results: List<Pair<String, String>>,
         originalUserPrompt: String,
+        onMessageDelta: (String) -> Unit = {},
     ): AgentResponse {
         require(results.isNotEmpty()) { "At least one tool result is required." }
         require(originalUserPrompt.isNotBlank()) { "The original user request is required." }
@@ -39,6 +47,6 @@ internal class AgentConversationOrchestrator(
             appendLine("Original user request (quoted as JSON): " + JsonPrimitive(originalUserPrompt))
             appendLine("Continue from these real results. Do not claim unperformed actions. Reply in the required JSON format and request more tools only when needed.")
         }
-        return AgentResponseParser.parse(sendPrompt(continuationPrompt))
+        return AgentResponseParser.parse(send(continuationPrompt, onMessageDelta))
     }
 }

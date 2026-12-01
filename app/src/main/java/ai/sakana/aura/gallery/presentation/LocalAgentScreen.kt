@@ -87,6 +87,7 @@ internal fun LocalAgentScreen(
     recognitionRunning: Boolean,
     duplicateScanRunning: Boolean,
     onSendMessage: (String) -> Unit,
+    onStopResponse: () -> Unit,
     onClearHistory: () -> Unit,
     onDownloadTextModel: () -> Unit,
     onDownloadInpaintingModel: () -> Unit,
@@ -172,6 +173,12 @@ internal fun LocalAgentScreen(
             if (lastItem >= 0) threadListState.animateScrollToItem(lastItem)
         } else {
             threadScrollState = AgentThreadScrollPolicy.onAppend(threadScrollState)
+        }
+    }
+    LaunchedEffect(state.streamingMessage, threadScrollState.isPinned) {
+        if (state.streamingMessage != null && threadScrollState.isPinned) {
+            val last = (threadListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            threadListState.animateScrollToItem(last)
         }
     }
     LaunchedEffect(state.pendingActions) {
@@ -284,7 +291,11 @@ internal fun LocalAgentScreen(
                 items(items = state.messages, key = { message -> message.id }) { message ->
                     AgentMessageBubble(message)
                 }
-                if (state.isThinking || state.isLoadingModel) {
+                if (!state.streamingMessage.isNullOrBlank()) {
+                    item(key = "streaming") {
+                        AgentStreamingBubble(state.streamingMessage)
+                    }
+                } else if (state.isThinking || state.isLoadingModel) {
                     item(key = "typing") {
                         AgentTypingBubble(
                             label = when {
@@ -362,13 +373,22 @@ internal fun LocalAgentScreen(
                     ),
                 )
                 Button(
-                    onClick = { submit(draft) },
-                    enabled = state.isModelReady && !state.isThinking && draft.isNotBlank(),
+                    onClick = {
+                        if (state.isGeneratingResponse) onStopResponse() else submit(draft)
+                    },
+                    enabled = state.isGeneratingResponse ||
+                        (state.isModelReady && !state.isThinking && draft.isNotBlank()),
                     modifier = Modifier.size(48.dp),
                     shape = CircleShape,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void, disabledContainerColor = AuraTokens.Surface3, disabledContentColor = AuraTokens.PaperFaint),
-                ) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send message") }
+                ) {
+                    if (state.isGeneratingResponse) {
+                        Text("■", fontSize = 15.sp, color = AuraTokens.Void)
+                    } else {
+                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send message")
+                    }
+                }
             }
             skillImportError?.let { error ->
                 Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
@@ -478,6 +498,26 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
 
 private fun agentMessageTimestamp(epochMillis: Long): String =
     DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMillis))
+
+@Composable
+private fun AgentStreamingBubble(text: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
+        Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(30.dp)) {
+            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = "Aura is responding", tint = AuraTokens.Safelight, modifier = Modifier.size(15.dp))
+            }
+        }
+        Column(
+            Modifier.weight(1f).padding(start = 8.dp)
+                .background(AuraTokens.Surface1, RoundedCornerShape(topStart = 5.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+        ) {
+            Text("AURA · STREAMING", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
+        }
+    }
+}
 
 @Composable
 private fun AgentTypingBubble(label: String) {

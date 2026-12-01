@@ -9,12 +9,23 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import ai.sakana.aura.gallery.domain.agent.AgentInferenceRetryPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Narrow seam around LiteRT-LM so the local conversation lifecycle can be tested without JNI. */
 interface AgentConversationSession {
     suspend fun sendMessage(prompt: String): String
+
+    /** Streams text deltas; test sessions may use this default whole-response implementation. */
+    suspend fun streamMessage(prompt: String, onText: (String) -> Unit): String {
+        val response = sendMessage(prompt)
+        if (response.isNotEmpty()) onText(response)
+        return response
+    }
+
+    /** A cancelled native generation is not reused; implementations should release its session. */
+    fun cancel() = close()
     fun close()
 }
 
@@ -63,6 +74,25 @@ private class LiteRtAgentConversationSession(
             .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
             .joinToString("") { it.text }
 
+    override suspend fun streamMessage(prompt: String, onText: (String) -> Unit): String {
+        val response = StringBuilder()
+        conversation.sendMessageAsync(prompt).collect { message ->
+            val delta = message.contents.contents
+                .filterIsInstance<com.google.ai.edge.litertlm.Content.Text>()
+                .joinToString("") { it.text }
+            if (delta.isNotEmpty()) {
+                response.append(delta)
+                onText(delta)
+            }
+        }
+        return response.toString()
+    }
+
+    override fun cancel() {
+        runCatching { conversation.cancelProcess() }
+        close()
+    }
+
     override fun close() {
         runCatching { conversation.close() }
         runCatching { engine.close() }
@@ -84,6 +114,9 @@ internal class AgentConversationGateway(
     suspend fun sendMessage(prompt: String): String =
         requireNotNull(session) { "The local conversation is not ready." }.sendMessage(prompt)
 
+    suspend fun streamMessage(prompt: String, onText: (String) -> Unit): String =
+        requireNotNull(session) { "The local conversation is not ready." }.streamMessage(prompt, onText)
+
     /**
      * Retries exactly once after a recoverable LiteRT state error. Cancellation and ordinary
      * request/session failures are propagated without rebuilding the native runtime.
@@ -103,6 +136,38 @@ internal class AgentConversationGateway(
             if (!isReady) throw error
             return sendMessage(prompt)
         }
+    }
+
+    suspend fun streamMessageWithRecovery(
+        prompt: String,
+        onText: (String) -> Unit,
+        recover: suspend (Exception) -> Unit,
+    ): String {
+        var emittedChunks = false
+        val guardedOnText: (String) -> Unit = { delta ->
+            emittedChunks = true
+            onText(delta)
+        }
+        try {
+            return streamMessage(prompt, guardedOnText)
+        } catch (cancelled: CancellationException) {
+            cancel()
+            throw cancelled
+        } catch (error: Exception) {
+            // Do not concatenate two partial JSON responses; a retry is safe only before the
+            // first token has escaped the failed generation.
+            if (emittedChunks || !AgentInferenceRetryPolicy.shouldRetry(error)) throw error
+            close()
+            recover(error)
+            if (!isReady) throw error
+            return streamMessage(prompt, onText)
+        }
+    }
+
+    /** Interrupts native decoding and discards the cancelled conversation session. */
+    fun cancel() {
+        session?.let { runCatching { it.cancel() } }
+        session = null
     }
 
     fun close() {

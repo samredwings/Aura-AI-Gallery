@@ -57,6 +57,30 @@ class AgentConversationOrchestratorTest {
         assertTrue(prompt.contains("\\\"summer\\\""))
     }
 
+
+    @Test
+    fun streamsDeltasWhileStillParsingTheCompleteValidatedResponse() = runBlocking {
+        val deltas = mutableListOf<String>()
+        val responseJson = """{"message":"I found three photos.","actions":[]}"""
+        val orchestrator = AgentConversationOrchestrator(
+            streamPrompt = { _, onDelta ->
+                responseJson.chunked(7).forEach(onDelta)
+                responseJson
+            },
+            sendPrompt = { error("Streaming sender should be used") },
+        )
+
+        val response = orchestrator.respondToUserPrompt(
+            userPrompt = "Find the photos",
+            skills = emptyList(),
+            onMessageDelta = deltas::add,
+        )
+
+        assertEquals("I found three photos.", response.message)
+        assertTrue(deltas.size > 1)
+        assertEquals(responseJson, deltas.joinToString(""))
+    }
+
     @Test
     fun rejectsToolContinuationWithoutResultsOrOriginalUserIntent() = runBlocking {
         val orchestrator = AgentConversationOrchestrator { """{"message":"unused","actions":[]}""" }

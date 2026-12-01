@@ -21,9 +21,11 @@ import ai.sakana.aura.gallery.data.local.AgentSkillEntity
 import ai.sakana.aura.gallery.data.local.AgentMessageDao
 import ai.sakana.aura.gallery.data.local.AgentMessageEntity
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +76,8 @@ data class LocalAgentUiState(
     val isModelReady: Boolean = false,
     val isLoadingModel: Boolean = false,
     val isThinking: Boolean = false,
+    val isGeneratingResponse: Boolean = false,
+    val streamingMessage: String? = null,
     val isRetrying: Boolean = false,
     val modelError: String? = null,
     val llmDownload: AgentDownloadState = AgentDownloadState(),
@@ -97,7 +101,8 @@ class LocalAgentViewModel @Inject constructor(
     conversationRuntime: AgentConversationRuntime,
 ) : ViewModel() {
     private val conversationGateway = AgentConversationGateway(conversationRuntime)
-    private val conversationOrchestrator = AgentConversationOrchestrator(::sendModelMessage)
+    private val conversationOrchestrator = AgentConversationOrchestrator(streamPrompt = ::streamModelMessage, sendPrompt = ::sendModelMessage)
+    private var activeTurnJob: Job? = null
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "aura-local-llm").apply { priority = Thread.NORM_PRIORITY - 1 }
     }
@@ -217,9 +222,9 @@ class LocalAgentViewModel @Inject constructor(
         val trimmed = prompt.trim().take(1_000)
         if (trimmed.isBlank() || _state.value.isThinking) return
         _state.update { current ->
-            current.copy(pendingActions = emptyList(), isThinking = true, modelError = null)
+            current.copy(pendingActions = emptyList(), isThinking = true, isGeneratingResponse = true, streamingMessage = null, modelError = null)
         }
-        modelScope.launch {
+        activeTurnJob = modelScope.launch {
             try {
                 chatHistoryReady.await()
                 appendChatMessage(AgentChatEntry(true, trimmed))
@@ -228,16 +233,18 @@ class LocalAgentViewModel @Inject constructor(
                     error("Download the local text model before starting a conversation.")
                 }
                 val enabledSkills = skillDao.getEnabledSkills()
+                val streamDecoder = AgentMessageStreamDecoder()
                 val parsed = conversationOrchestrator.respondToUserPrompt(
                     userPrompt = trimmed,
                     skills = enabledSkills.map { it.name to it.instructions },
+                    onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(nextActionId++, action.tool, action.arguments, trimmed)
                 }
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
-                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty())
+                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -245,39 +252,89 @@ class LocalAgentViewModel @Inject constructor(
                 Timber.e(error, "Local Aura agent request failed")
                 appendChatMessage(AgentChatEntry(false, error.message ?: "The local model could not answer this request."))
                 _state.update { current ->
-                    current.copy(isThinking = false, modelError = error.message ?: "Local model error")
+                    current.copy(isThinking = false, isGeneratingResponse = false, streamingMessage = null, modelError = error.message ?: "Local model error")
                 }
+            } finally {
+                activeTurnJob = null
             }
         }
     }
 
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
         if (results.isEmpty() || (_state.value.isThinking && _state.value.pendingActions.isEmpty())) return
-        _state.update { it.copy(isThinking = true, pendingActions = emptyList()) }
-        modelScope.launch {
+        _state.update { it.copy(isThinking = true, isGeneratingResponse = true, streamingMessage = null, pendingActions = emptyList()) }
+        activeTurnJob = modelScope.launch {
             try {
                 chatHistoryReady.await()
+                val streamDecoder = AgentMessageStreamDecoder()
                 val parsed = conversationOrchestrator.continueAfterToolResults(
                     results = results,
                     originalUserPrompt = originalPrompt,
+                    onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(nextActionId++, action.tool, action.arguments, originalPrompt)
                 }
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
-                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty())
+                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "Local Aura tool-result continuation failed")
                 appendChatMessage(AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result."))
-                _state.update { current -> current.copy(isThinking = false) }
+                _state.update { current ->
+                    current.copy(isThinking = false, isGeneratingResponse = false, streamingMessage = null)
+                }
+            } finally {
+                activeTurnJob = null
             }
         }
     }
 
+
+    private fun publishStreamingDelta(decoder: AgentMessageStreamDecoder, delta: String) {
+        val partial = decoder.append(delta) ?: return
+        _state.update { current ->
+            current.copy(streamingMessage = partial.take(1_200))
+        }
+    }
+
+    private suspend fun streamModelMessage(prompt: String, onText: (String) -> Unit): String {
+        if (!conversationGateway.isReady) error("The local conversation is not ready.")
+        var retryStarted = false
+        return try {
+            conversationGateway.streamMessageWithRecovery(prompt, onText) { error ->
+                retryStarted = true
+                Timber.w(error, "Local model stream failed; rebuilding the on-device conversation once")
+                _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
+                loadModel()
+            }
+        } finally {
+            if (retryStarted) _state.update { it.copy(isRetrying = false) }
+        }
+    }
+
+    /** Stops the active native generation and recreates the local session for the next turn. */
+    fun stopGeneration() {
+        val job = activeTurnJob ?: return
+        activeTurnJob = null
+        conversationGateway.cancel()
+        job.cancel()
+        _state.update { current ->
+            current.copy(
+                isThinking = false,
+                isGeneratingResponse = false,
+                isModelReady = false,
+                isLoadingModel = false,
+                isRetrying = false,
+                streamingMessage = null,
+                pendingActions = emptyList(),
+            )
+        }
+        modelScope.launch { loadModel() }
+    }
 
     /**
      * Retries once after rebuilding a failed LiteRT conversation. User/tool messages are kept
@@ -429,7 +486,7 @@ class LocalAgentViewModel @Inject constructor(
     private fun buildSystemPrompt(): String = buildString {
         appendLine("You are Aura, a direct local assistant inside a private Android photo gallery. Be helpful and practical. You are running entirely on this device.")
         appendLine("You can operate only the named Aura tools. Never invent success, file names, image contents, or media actions. Tool execution happens in the app, not in you.")
-        appendLine("For every turn output one JSON object: {\"message\":\"brief natural language answer\",\"actions\":[{\"tool\":\"tool_name\",\"arguments\":{\"key\":\"value\"}}]}. Use an empty actions array when no tool is needed. Do not include markdown fences.")
+        appendLine("For every turn output one JSON object with the message property FIRST: {\"message\":\"brief natural language answer\",\"actions\":[{\"tool\":\"tool_name\",\"arguments\":{\"key\":\"value\"}}]}. Keep message first so Aura can stream the visible answer while it validates the complete tool list. Use an empty actions array when no tool is needed. Do not include markdown fences.")
         appendLine("Allowed tools: navigate(screen); search_media(query, media_type); open_latest_media(media_type); refresh_library(); analyze_library(); scan_duplicates(mode); open_ai_erase(query, operation); open_tone_editor(query); find_continuation_shots(); save_continuation_set(group_index, name); move_media_to_trash(query); restore_from_trash(query); open_settings(); search_web(query).")
         appendLine("Before move_media_to_trash, make sure the user explicitly asked to delete, trash, or move the matching media to Recently Deleted. A request to remove text or a watermark means edit pixels, never trash the photo. Permanent deletion is not available.")
         appendLine("Image editing must never overwrite the original. Start AI erase or chat edit by opening the selected photo in Aura's editor; show the mask/preview and save a new version only after user confirmation.")

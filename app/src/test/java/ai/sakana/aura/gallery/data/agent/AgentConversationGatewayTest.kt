@@ -150,6 +150,34 @@ class AgentConversationGatewayTest {
         assertEquals(1, runtime.prompts.size)
     }
 
+
+    @Test
+    fun streamsResponseDeltasFromTheActiveSession() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val chunks = mutableListOf<String>()
+
+        val response = gateway.streamMessage("stream this", chunks::add)
+
+        assertEquals("response: stream this", response)
+        assertEquals(listOf("response: stream this"), chunks)
+    }
+
+    @Test
+    fun cancellingGenerationCancelsAndDiscardsTheActiveSession() {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val session = runtime.sessions.single()
+
+        gateway.cancel()
+
+        assertTrue(session.cancelled)
+        assertTrue(session.closed)
+        assertFalse(gateway.isReady)
+    }
+
     private class FakeRuntime : AgentConversationRuntime {
         val sessions = mutableListOf<FakeSession>()
         val prompts = mutableListOf<String>()
@@ -180,9 +208,14 @@ class AgentConversationGatewayTest {
         private val responder: (String) -> String,
     ) : AgentConversationSession {
         var closed = false
+        var cancelled = false
         override suspend fun sendMessage(prompt: String): String {
             check(!closed) { "Session is closed" }
             return responder(prompt)
+        }
+        override fun cancel() {
+            cancelled = true
+            close()
         }
         override fun close() {
             closed = true

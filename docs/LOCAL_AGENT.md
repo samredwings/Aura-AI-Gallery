@@ -6,7 +6,7 @@ This guide describes the Android implementation on main as reconciled on 1 Decem
 
 ### Entry point
 
-Open the persistent **Ask Aura** pill above the gallery navigation, or choose Aura Agent from Explore or the More sheet. The chat opens over the current gallery destination and can be dismissed, partially expanded or expanded. The thread uses persisted message IDs as stable list keys, retains local timestamps, and does not yank the reader to the bottom after they scroll away; a Jump to Latest control appears for unseen messages. The composer stays anchored above the keyboard. Model-download status, skill import, quick actions and a review/execute step for supported gallery actions remain available. The chat model and image-edit model are independent downloads: Qwen3 powers conversation and tool planning; LaMa powers local inpainting in AI Erase.
+Open the persistent **Ask Aura** pill above the gallery navigation, or choose Aura Agent from Explore or the More sheet. The chat opens over the current gallery destination and can be dismissed, partially expanded or expanded. The thread uses persisted message IDs as stable list keys, retains local timestamps, and does not yank the reader to the bottom after they scroll away; a Jump to Latest control appears for unseen messages. On-device LiteRT-LM output streams into a temporary assistant bubble while only the top-level JSON message is exposed; tool arguments remain hidden until the complete response passes the existing parser and allowlist. Stop interrupts native generation and recreates the local conversation session. The composer stays anchored above the keyboard. Model-download status, skill import, quick actions and a review/execute step for supported gallery actions remain available. The chat model and image-edit model are independent downloads: Qwen3 powers conversation and tool planning; LaMa powers local inpainting in AI Erase.
 
 ### Language model
 
@@ -114,12 +114,13 @@ The original media row remains the source of truth. Inpainted output is a separa
 | Area | Source |
 |---|---|
 | Agent chat, model lifecycle and local message persistence | presentation/LocalAgentViewModel.kt |
-| Agent launcher, overlay host and gallery navigation | presentation/GalleryScreen.kt |\n| Agent screen, keyed lazy thread, scroll policy and skill import UI | presentation/LocalAgentScreen.kt, presentation/AgentThreadScrollPolicy.kt |
+| Agent launcher, overlay host and gallery navigation | presentation/GalleryScreen.kt
+| Agent screen, keyed lazy thread, scroll policy and skill import UI | presentation/LocalAgentScreen.kt, presentation/AgentThreadScrollPolicy.kt |
 | Tool response parser and allowlist | domain/agent/AgentResponseParser.kt |
 | Continuation-shot grouping and action policy | domain/agent/LocalAgentRules.kt |
 | Model IDs, URLs and checksums | data/agent/AgentModelCatalog.kt |
 | Model download and storage | data/agent/AgentModelManager.kt, data/agent/AgentModelDownloadWorker.kt |
-| LiteRT conversation runtime and recovery seam | data/agent/AgentConversationRuntime.kt, data/agent/AgentConversationOrchestrator.kt |
+| LiteRT conversation runtime, native streaming/cancellation and turn orchestration | data/agent/AgentConversationRuntime.kt, data/agent/AgentConversationOrchestrator.kt, domain/agent/AgentMessageStreamDecoder.kt |
 | AI Erase UI, prompt handoff and masks | presentation/AiEraseScreen.kt, presentation/GalleryScreen.kt |
 | Prompt-to-OCR selection rules | domain/editing/AiEraseRequestRules.kt |
 | Inpainting inference | data/agent/AiEraseProcessor.kt |
