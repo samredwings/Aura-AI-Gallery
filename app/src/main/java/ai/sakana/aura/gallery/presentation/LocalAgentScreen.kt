@@ -20,14 +20,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,8 +71,6 @@ import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import java.io.Reader
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -222,14 +216,25 @@ internal fun LocalAgentScreen(
             }
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(
-                state = threadListState,
-                modifier = Modifier.fillMaxSize().nestedScroll(userScrollConnection),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "colab-settings") {
+        AgentThread(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            listState = threadListState,
+            scrollConnection = userScrollConnection,
+            messages = state.messages,
+            streamingMessage = state.streamingMessage,
+            isThinking = state.isThinking,
+            isLoadingModel = state.isLoadingModel,
+            isRetrying = state.isRetrying,
+            errorMessage = state.modelError,
+            scrollState = threadScrollState,
+            onJumpToLatest = {
+                threadScrollState = AgentThreadScrollPolicy.onJumpToLatest()
+                scope.launch {
+                    val last = (threadListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                    threadListState.animateScrollToItem(last)
+                }
+            },
+            headerContent = {
                     Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = AuraTokens.Surface1,
@@ -287,142 +292,20 @@ internal fun LocalAgentScreen(
                     Text("The bridge connection is verified here. Image upload from the editor is the next integration step. Disconnect or stop the Colab runtime to end access. The token is stored encrypted on this device.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp)
                 }
                 }
-            } // Colab settings item
-                items(items = state.messages, key = { message -> message.id }) { message ->
-                    AgentMessageBubble(message)
-                }
-                if (!state.streamingMessage.isNullOrBlank()) {
-                    item(key = "streaming") {
-                        AgentStreamingBubble(state.streamingMessage)
-                    }
-                } else if (state.isThinking || state.isLoadingModel) {
-                    item(key = "typing") {
-                        AgentTypingBubble(
-                            label = when {
-                                state.isRetrying -> "Retrying on this device…"
-                                state.isLoadingModel -> "Loading the local chat model…"
-                                else -> "Aura is thinking…"
-                            },
-                        )
-                    }
-                }
-                state.modelError?.takeIf { it.isNotBlank() }?.let { error ->
-                    item(key = "model-error") {
-                        Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(start = 38.dp))
-                    }
-                }
-            }
-            if (threadScrollState.unseenCount > 0) {
-                TextButton(
-                    onClick = {
-                        threadScrollState = AgentThreadScrollPolicy.onJumpToLatest()
-                        scope.launch {
-                            val last = (threadListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                            threadListState.animateScrollToItem(last)
-                        }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
-                ) {
-                    Text(
-                        "↓ JUMP TO LATEST · " + threadScrollState.unseenCount,
-                        color = AuraTokens.Void,
-                        fontFamily = JetBrainsMono,
-                        fontSize = 8.sp,
-                        modifier = Modifier.background(AuraTokens.Safelight, RoundedCornerShape(999.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
+            },
+        )
 
-        Column(Modifier.fillMaxWidth().imePadding().background(AuraTokens.Surface1).padding(horizontal = 13.dp, vertical = 9.dp)) {
-            if (state.messages.size <= 1) {
-                Text("SUGGESTED ACTIONS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 5.dp, bottom = 7.dp)) {
-                    AgentQuickCommand("AI erase") { submit("Open my latest photo for AI erase and text removal") }
-                    AgentQuickCommand("Continue shots") { submit("Find continuation shots in my library") }
-                    AgentQuickCommand("Favorites") { submit("Open my favorites") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 7.dp)) {
-                    AgentQuickCommand("Analyze library") { submit("Analyze my library and suggest People and AI Sets") }
-                    AgentQuickCommand("Duplicates") { submit("Scan my library for exact duplicates") }
-                    AgentQuickCommand("Settings") { submit("Open settings") }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(AuraTokens.Surface2).padding(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it.take(1_000) },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(if (state.isModelReady) "Message Aura…" else "Download Qwen3 to start chatting…", fontSize = 11.sp) },
-                    singleLine = false,
-                    maxLines = 4,
-                    enabled = state.isModelReady && !state.isThinking,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = AuraTokens.Paper,
-                        unfocusedTextColor = AuraTokens.Paper,
-                        focusedBorderColor = AuraTokens.Safelight,
-                        unfocusedBorderColor = AuraTokens.Hairline,
-                        cursorColor = AuraTokens.Safelight,
-                        focusedContainerColor = AuraTokens.Surface1,
-                        unfocusedContainerColor = AuraTokens.Surface1,
-                    ),
-                )
-                Button(
-                    onClick = {
-                        if (state.isGeneratingResponse) onStopResponse() else submit(draft)
-                    },
-                    enabled = state.isGeneratingResponse ||
-                        (state.isModelReady && !state.isThinking && draft.isNotBlank()),
-                    modifier = Modifier.size(48.dp),
-                    shape = CircleShape,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void, disabledContainerColor = AuraTokens.Surface3, disabledContentColor = AuraTokens.PaperFaint),
-                ) {
-                    if (state.isGeneratingResponse) {
-                        Text("■", fontSize = 15.sp, color = AuraTokens.Void)
-                    } else {
-                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send message")
-                    }
-                }
-            }
-            skillImportError?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${state.installedSkills} learned skill(s)", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                androidx.compose.material3.TextButton(onClick = { skillImportError = null; skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*")) }) {
-                    Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
-                    Text("LEARN SKILL", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("IMAGE EDIT MODEL · LaMa", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    Text("Separate from the Qwen chat model", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp)
-                }
-                TextButton(onClick = onDownloadInpaintingModel, enabled = state.inpaintDownload.status != "Downloading" && state.inpaintDownload.status != "Downloaded" && state.inpaintDownload.status != "Ready") {
-                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
-                    Text(
-                        when (state.inpaintDownload.status) {
-                            "Downloaded", "Ready" -> "READY"
-                            "Downloading" -> "${state.inpaintDownload.progress}%"
-                            "Not downloaded" -> "DOWNLOAD"
-                            else -> state.inpaintDownload.status.uppercase()
-                        },
-                        color = AuraTokens.Safelight,
-                        fontFamily = JetBrainsMono,
-                        fontSize = 8.sp,
-                    )
-                }
-            }
-            if (state.inpaintDownload.status == "Downloading") LinearProgressIndicator(progress = { state.inpaintDownload.progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AuraTokens.Safelight, trackColor = AuraTokens.Surface3)
-            state.inpaintDownload.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 9.sp) }
-        }
+        AgentComposer(
+            state = state,
+            draft = draft,
+            onDraftChange = { draft = it },
+            onSubmit = ::submit,
+            onStopResponse = onStopResponse,
+            skillImportError = skillImportError,
+            onClearSkillImportError = { skillImportError = null },
+            onPickSkill = { skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*")) },
+            onDownloadInpaintingModel = onDownloadInpaintingModel,
+        )
     }
     if (pendingLargeSkillUri != null) {
         androidx.compose.material3.AlertDialog(
@@ -461,84 +344,6 @@ internal fun LocalAgentScreen(
 }
 
 @Composable
-private fun AgentMessageBubble(message: AgentChatEntry) {
-    if (message.fromUser) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Column(
-                Modifier.widthIn(max = 320.dp)
-                    .background(AuraTokens.Surface2, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 5.dp))
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-            ) {
-                Text("YOU", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
-                Text(agentMessageTimestamp(message.createdAtEpochMillis), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
-            Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(30.dp)) {
-                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = "Aura", tint = AuraTokens.Safelight, modifier = Modifier.size(15.dp))
-                }
-            }
-            Column(
-                Modifier.weight(1f).padding(start = 8.dp)
-                    .background(AuraTokens.Surface1, RoundedCornerShape(topStart = 5.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-            ) {
-                Text("AURA · ON DEVICE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
-                Text(agentMessageTimestamp(message.createdAtEpochMillis), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
-            }
-        }
-    }
-}
-
-private fun agentMessageTimestamp(epochMillis: Long): String =
-    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMillis))
-
-@Composable
-private fun AgentStreamingBubble(text: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
-        Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(30.dp)) {
-            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = "Aura is responding", tint = AuraTokens.Safelight, modifier = Modifier.size(15.dp))
-            }
-        }
-        Column(
-            Modifier.weight(1f).padding(start = 8.dp)
-                .background(AuraTokens.Surface1, RoundedCornerShape(topStart = 5.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-        ) {
-            Text("AURA · STREAMING", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
-        }
-    }
-}
-
-@Composable
-private fun AgentTypingBubble(label: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(30.dp)) {
-            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(15.dp))
-            }
-        }
-        Row(
-            Modifier.padding(start = 8.dp).background(AuraTokens.Surface1, RoundedCornerShape(18.dp)).padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = AuraTokens.Safelight)
-            Text(label, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
-        }
-    }
-}
-
-@Composable
 private fun ModelStatusRow(
     name: String,
     size: String,
@@ -563,12 +368,6 @@ private fun ModelStatusRow(
         }
     }
 }
-
-@Composable
-private fun AgentQuickCommand(label: String, onClick: () -> Unit) {
-    AssistChip(onClick = onClick, label = { Text(label, fontFamily = Manrope, fontSize = 9.sp) })
-}
-
 
 /** Reads at most maxChars + 1 characters so oversized imports are rejected without loading them fully. */
 internal fun readSkillContentBounded(reader: Reader, maxChars: Int): String {

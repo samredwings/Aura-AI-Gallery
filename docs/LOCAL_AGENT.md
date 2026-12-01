@@ -114,8 +114,10 @@ The original media row remains the source of truth. Inpainted output is a separa
 | Area | Source |
 |---|---|
 | Agent chat, model lifecycle and local message persistence | presentation/LocalAgentViewModel.kt |
-| Agent launcher, overlay host and gallery navigation | presentation/GalleryScreen.kt
-| Agent screen, keyed lazy thread, scroll policy and skill import UI | presentation/LocalAgentScreen.kt, presentation/AgentThreadScrollPolicy.kt |
+| Agent launcher, overlay host and gallery navigation | presentation/GalleryScreen.kt |
+| Agent screen orchestration and model/skill state | presentation/LocalAgentScreen.kt |
+| Keyed lazy conversation thread, message/stream/typing bubbles and scroll surface | presentation/AgentThread.kt, presentation/AgentThreadScrollPolicy.kt |
+| Keyboard-safe composer, quick commands, Stop and skill entry points | presentation/AgentComposer.kt |
 | Tool response parser and allowlist | domain/agent/AgentResponseParser.kt |
 | Continuation-shot grouping and action policy | domain/agent/LocalAgentRules.kt |
 | Model IDs, URLs and checksums | data/agent/AgentModelCatalog.kt |
