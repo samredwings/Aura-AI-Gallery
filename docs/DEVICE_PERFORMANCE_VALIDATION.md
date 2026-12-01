@@ -74,3 +74,10 @@ A prior Choreographer interval metric reported 0.0% within 16 ms; it measured vs
 ## Permission coverage record
 
 Android 15 / API 35 Pixel 9 emulator smoke testing covered full access, partial selection, denial, repeated-denial routing to app settings, full revocation, re-grant and album navigation. API 33, 34 and 36 runtime acceptance remains open. Keep permission results separate from physical performance results.
+
+## Analysis hang regression notes
+
+- Initial library analysis samples at most three evenly spaced frames per eligible video; it does not extract one frame per second.
+- Videos above 500 MB or ten minutes are skipped and counted separately from inference failures, avoiding repeated worker retries for expected exclusions.
+- Room / WorkManager progress is persisted every five processed library items and at completion, rather than on every item.
+- On a physical device, profile a mixed library with large photos, short clips, 5–10 minute clips and excluded long/large videos. Record peak Java/native heap, thermal state, time per media item and whether scrolling remains responsive while analysis runs.

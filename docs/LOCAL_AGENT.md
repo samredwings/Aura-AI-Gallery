@@ -6,7 +6,7 @@ This guide describes the Android implementation on main as reconciled on 1 Decem
 
 ### Entry point
 
-Open Explore → Aura Agent. The Agent screen provides local chat, model-download status, skill import, quick actions and a review/execute step for supported gallery actions.
+Open Explore → Aura Agent. The Agent screen provides local message-bubble chat, model-download status, skill import, quick actions and a review/execute step for supported gallery actions. The chat model and image-edit model are independent downloads: Qwen3 powers conversation and tool planning; LaMa powers local inpainting in AI Erase.
 
 ### Language model
 
@@ -20,7 +20,7 @@ Open Explore → Aura Agent. The Agent screen provides local chat, model-downloa
 | Source | https://huggingface.co/litert-community/Qwen3-0.6B |
 | SHA-256 | c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108 |
 
-The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally.
+The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. Downloading Qwen3 alone does not configure object removal or text/watermark erasing; those use the separate LaMa image model below.
 
 ### Supported agent actions
 
@@ -67,7 +67,7 @@ Network access is used for model downloads and approved searches. Local chat, sc
 
 ### User workflow
 
-1. Open a photo and enter AI Erase, or ask Aura Agent to remove an object, text or watermark from a matching photo.
+1. Open a photo and enter AI Erase, choose Remove object or Remove text / watermark from the Editor's AI Tools tab, or ask Aura Agent to open AI Erase for a matching photo.
 2. For requests mentioning text, writing, captions, subtitles or a watermark, Aura runs ML Kit Text Recognition locally and highlights candidate text regions.
 3. Review the OCR suggestions and brush mask. Clear selections or undo strokes as needed; OCR is a selection aid, not an automatic destructive action.
 4. Download the inpainting model if it is not installed.
@@ -95,7 +95,7 @@ The model is downloaded through WorkManager and verified against the checksum in
 - Temporary mask ownership is explicit and resources are released on success, failure and cancellation.
 - The resulting pixels are exported as a separate media item. The prompt, operation and model identity are retained in version metadata.
 
-This is targeted inpainting, not general prompt-driven image generation. Quality depends on mask placement, context around the mask, model behavior and source-image content. A broad real-photo quality benchmark remains open.
+This is targeted inpainting, not general prompt-driven image generation. The Editor's object/text removal actions route to AI Erase and use this local model. Extend image/canvas expansion remains unavailable without a separately configured generative image model. Quality depends on mask placement, context around the mask, model behavior and source-image content. A broad real-photo quality benchmark remains open.
 
 ## 3. Chat, skills and media-version persistence
 

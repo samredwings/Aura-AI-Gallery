@@ -10,6 +10,7 @@ data class RecognitionSummary(
     val processed: Int,
     val alreadyAnalyzed: Int,
     val failed: Int,
+    val skipped: Int = 0,
 )
 
 interface MediaRecognitionRepository {

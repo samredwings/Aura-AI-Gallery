@@ -23,9 +23,11 @@ The latest verified GitHub Actions run is [#259](https://github.com/samredwings/
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
-- Aura Local Agent with a local Qwen3 0.6B model, bounded structured actions, locally stored chat history and Markdown/text skill guidance.
-- AI Erase with manual masks, on-device OCR-assisted text/watermark region selection and local LaMa inpainting. Results are saved as new media versions, not written over the source.
+- Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance.
+- AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. The Editor's AI Tools hand off object/text removal to this flow; canvas extension still requires a separate generative image model.
 - Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
+
+Initial media recognition samples at most three evenly spaced frames per eligible video, skips videos above 500 MB or ten minutes, and throttles persisted progress updates. Videos outside the initial-analysis limits are reported as skipped rather than retried as failures.
 
 These capabilities do not mean that every acceptance gate is closed. Scene/person clustering accuracy, AI Erase quality on a labelled real-photo set, the full export/revert workflow, API 33/34/36 permission acceptance and representative physical-device performance remain open. Cloud backup is intentionally parked; cloud provider flags remain disabled and local gallery/recognition must not depend on accounts.
 

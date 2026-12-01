@@ -7,6 +7,7 @@ import ai.sakana.aura.gallery.data.local.FaceEmbeddingEntity
 import ai.sakana.aura.gallery.data.local.MediaRecognitionDao
 import ai.sakana.aura.gallery.data.local.SceneEmbeddingEntity
 import ai.sakana.aura.gallery.data.recognition.OnDeviceMediaAnalyzer
+import ai.sakana.aura.gallery.data.recognition.MediaAnalysisSkippedException
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
 import ai.sakana.aura.gallery.data.recognition.SFaceFaceEmbedder
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -84,6 +85,7 @@ class RoomMediaRecognitionRepository @Inject constructor(
         var processed = 0
         var alreadyAnalyzed = 0
         var failed = 0
+        var skipped = 0
         val total = items.size
         for ((index, item) in items.withIndex()) {
             currentCoroutineContext().ensureActive()
@@ -135,6 +137,9 @@ class RoomMediaRecognitionRepository @Inject constructor(
                     processed++
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (ignored: MediaAnalysisSkippedException) {
+                    skipped++
+                    Timber.i(ignored, "Video skipped by initial-analysis limits")
                 } catch (error: Exception) {
                     failed++
                     Timber.w(error, "On-device analysis failed for one media item")
@@ -142,7 +147,7 @@ class RoomMediaRecognitionRepository @Inject constructor(
             }
             onProgress(index + 1, total)
         }
-        RecognitionSummary(processed, alreadyAnalyzed, failed)
+        RecognitionSummary(processed, alreadyAnalyzed, failed, skipped)
     }
 
     private fun MediaItem.sourceFingerprint(): String = listOf(

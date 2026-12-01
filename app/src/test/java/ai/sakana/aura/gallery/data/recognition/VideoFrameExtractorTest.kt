@@ -11,18 +11,36 @@ class VideoFrameExtractorTest {
     private val extractor = VideoFrameExtractor(Application())
 
     @Test
-    fun `short video under 10s produces 5 evenly spaced timestamps`() {
+    fun `short video under 10s produces three evenly spaced timestamps`() {
         val timestamps = extractor.computeSampleTimestampsMillis(5_000L)
-        assertEquals(5, timestamps.size)
-        assertEquals(listOf(500L, 1500L, 2500L, 3500L, 4500L), timestamps)
+        assertEquals(3, timestamps.size)
+        assertEquals(listOf(833L, 2500L, 4166L), timestamps)
     }
 
     @Test
-    fun `long video produces 1 frame per second`() {
-        val timestamps = extractor.computeSampleTimestampsMillis(15_000L)
-        assertEquals(15, timestamps.size)
-        assertEquals(0L, timestamps.first())
-        assertEquals(14_000L, timestamps.last())
+    fun `long video sampling is capped to three evenly distributed frames`() {
+        val timestamps = extractor.computeSampleTimestampsMillis(600_000L)
+        assertEquals(3, timestamps.size)
+        assertEquals(listOf(100_000L, 300_000L, 500_000L), timestamps)
+    }
+
+
+    @Test
+    fun `skips videos longer than the initial analysis duration limit`() {
+        val longVideo = MediaItem(
+            id = 2L,
+            contentUri = "content://media/external/video/media/2",
+            displayName = "long.mp4",
+            mimeType = "video/mp4",
+            sizeBytes = 100L * 1024L * 1024L,
+            dateTakenEpochMillis = 0L,
+            dateModifiedEpochMillis = 0L,
+            width = 1920,
+            height = 1080,
+            durationMillis = VideoFrameExtractor.MAX_INITIAL_VIDEO_DURATION_MS + 1L,
+            isFavorite = false,
+        )
+        assertFalse(extractor.isEligibleForInitialAnalysis(longVideo))
     }
 
     @Test

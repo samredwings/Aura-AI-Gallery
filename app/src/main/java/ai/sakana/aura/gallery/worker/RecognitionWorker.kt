@@ -28,6 +28,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
 
+internal object RecognitionProgressPolicy {
+    const val UPDATE_INTERVAL = 5
+
+    fun shouldPublish(completed: Int, total: Int): Boolean =
+        completed > 0 && (completed >= total || completed % UPDATE_INTERVAL == 0)
+}
+
 @HiltWorker
 class RecognitionWorker @AssistedInject constructor(
     @Assisted appContext: Context,
@@ -49,35 +56,37 @@ class RecognitionWorker @AssistedInject constructor(
                 personClusterRepository.saveRecognitionProgress(
                     RecognitionProgressState(0, 0, 0, System.currentTimeMillis(), false),
                 )
-                return Result.success(resultData(0, 0, 0, 0))
+                return Result.success(resultData(0, 0, 0, 0, 0))
             }
 
             setForeground(createForegroundInfo(0, items.size))
             val summary = recognitionRepository.analyze(items) { completed, total ->
-                personClusterRepository.saveRecognitionProgress(
-                    RecognitionProgressState(
-                        currentItemIndex = completed,
-                        totalItems = total,
-                        processedCount = completed,
-                        lastRunEpochMillis = System.currentTimeMillis(),
-                        isPaused = false,
-                    ),
-                )
-                setProgress(
-                    Data.Builder()
-                        .putInt(KEY_COMPLETED, completed)
-                        .putInt(KEY_TOTAL, total)
-                        .putInt(KEY_PROCESSED, completed)
-                        .build(),
-                )
-                setForeground(createForegroundInfo(completed, total))
+                if (RecognitionProgressPolicy.shouldPublish(completed, total)) {
+                    personClusterRepository.saveRecognitionProgress(
+                        RecognitionProgressState(
+                            currentItemIndex = completed,
+                            totalItems = total,
+                            processedCount = completed,
+                            lastRunEpochMillis = System.currentTimeMillis(),
+                            isPaused = false,
+                        ),
+                    )
+                    setProgress(
+                        Data.Builder()
+                            .putInt(KEY_COMPLETED, completed)
+                            .putInt(KEY_TOTAL, total)
+                            .putInt(KEY_PROCESSED, completed)
+                            .build(),
+                    )
+                    setForeground(createForegroundInfo(completed, total))
+                }
             }
 
             personClusterRepository.saveRecognitionProgress(
                 RecognitionProgressState(
                     currentItemIndex = items.size,
                     totalItems = items.size,
-                    processedCount = summary.processed + summary.alreadyAnalyzed,
+                    processedCount = summary.processed + summary.alreadyAnalyzed + summary.skipped,
                     lastRunEpochMillis = System.currentTimeMillis(),
                     isPaused = false,
                 ),
@@ -87,6 +96,7 @@ class RecognitionWorker @AssistedInject constructor(
                 summary.processed,
                 summary.alreadyAnalyzed,
                 summary.failed,
+                summary.skipped,
                 items.size,
             )
             when {
@@ -135,6 +145,7 @@ class RecognitionWorker @AssistedInject constructor(
         const val KEY_PROCESSED = "processed"
         const val KEY_CACHED = "cached"
         const val KEY_FAILED = "failed"
+        const val KEY_SKIPPED = "skipped"
         private const val CHANNEL_ID = "aura_recognition_progress"
         private const val NOTIFICATION_ID = 2002
         private const val MAX_RETRIES = 2
@@ -144,6 +155,7 @@ class RecognitionWorker @AssistedInject constructor(
             processed: Int,
             cached: Int,
             failed: Int,
+            skipped: Int,
             total: Int,
         ): Data = Data.Builder()
             .putInt(KEY_COMPLETED, total)
@@ -151,6 +163,7 @@ class RecognitionWorker @AssistedInject constructor(
             .putInt(KEY_PROCESSED, processed)
             .putInt(KEY_CACHED, cached)
             .putInt(KEY_FAILED, failed)
+            .putInt(KEY_SKIPPED, skipped)
             .build()
 
         /** Automatic import scans wait for charging, but do not require network access or expedited work. */

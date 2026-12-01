@@ -15,7 +15,7 @@ Aura maintains two separate local recognition pipelines. Scene vectors describe 
 
 The Gradle build downloads the model when it is absent or fails its pinned hash check. The verified model is copied into app assets; the binary is not committed to Git.
 
-Photos are analyzed locally. Videos are sampled at 18%, 50% and 82% of duration; available frame vectors are averaged and L2-normalized before persistence. Scene embeddings are stored separately from face detections and face-identity embeddings. The current scene-similarity clusterer uses a configured similarity threshold of 0.90; this is an implementation default, not a measured accuracy guarantee.
+Photos are analyzed locally. Videos are sampled at at most three evenly spaced timestamps; available frame vectors are averaged and L2-normalized before persistence. Initial analysis skips videos above 500 MB or ten minutes and reports them separately from inference failures. The bounded sample count avoids extracting a frame every second from long clips. Scene embeddings are stored separately from face detections and face-identity embeddings. The current scene-similarity clusterer uses a configured similarity threshold of 0.90; this is an implementation default, not a measured accuracy guarantee.
 
 MobileNet V3 is a broad visual feature extractor. Similarity can reflect shared visual content without proving the same room, outfit, event, camera setup or recurring scene. Generated clusters are suggestions. A labelled-library precision/recall evaluation remains required before describing this as validated scene recognition.
 

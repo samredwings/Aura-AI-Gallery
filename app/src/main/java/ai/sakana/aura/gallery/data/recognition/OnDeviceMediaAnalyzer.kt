@@ -32,10 +32,14 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /** All pixels and model inference stay on-device. The only returned data are numeric features and face rectangles. */
+
+internal class MediaAnalysisSkippedException(message: String) : IOException(message)
+
 @Singleton
 class OnDeviceMediaAnalyzer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val faceEmbedder: SFaceFaceEmbedder,
+    private val videoFrameExtractor: VideoFrameExtractor,
 ) {
     private val inferenceLock = Any()
     private val embedder: ImageEmbedder by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -67,8 +71,8 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         if (frames.isEmpty()) throw IOException("No decodable frames were found for this media item.")
         val vectors = ArrayList<FloatArray>(frames.size)
         val faces = ArrayList<DetectedFace>()
-        frames.forEach { (frameTimeMillis, bitmap) ->
-            try {
+        try {
+            frames.forEach { (frameTimeMillis, bitmap) ->
                 val result = synchronized(inferenceLock) {
                     embedder.embed(BitmapImageBuilder(bitmap).build())
                 }
@@ -103,9 +107,9 @@ class OnDeviceMediaAnalyzer @Inject constructor(
                         )
                     }
                 }
-            } finally {
-                bitmap.recycle()
             }
+        } finally {
+            frames.forEach { (_, bitmap) -> if (!bitmap.isRecycled) bitmap.recycle() }
         }
         return MediaAnalysisResult(sceneVector = averageAndNormalize(vectors), detectedFaces = faces)
     }
@@ -161,6 +165,9 @@ class OnDeviceMediaAnalyzer @Inject constructor(
     }
 
     private fun readVideoFrames(item: MediaItem): List<Pair<Long, Bitmap>> {
+        if (!videoFrameExtractor.isEligibleForInitialAnalysis(item)) {
+            throw MediaAnalysisSkippedException("Video exceeds Aura's initial-analysis limits (500 MB or 10 minutes). Skipped to protect device performance.")
+        }
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, Uri.parse(item.contentUri))
@@ -168,55 +175,12 @@ class OnDeviceMediaAnalyzer @Inject constructor(
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 ?: 0L
             if (durationMs <= 0L) throw IOException("The video duration could not be read.")
-            val samplePoints = listOf(0.18, 0.5, 0.82).map { fraction -> (durationMs * fraction).toLong() }
-            return samplePoints.distinct().mapNotNull { timeMs ->
-                val frame = if (Build.VERSION.SDK_INT >= 27) {
-                    retriever.getScaledFrameAtTime(timeMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MAX_FRAME_EDGE, MAX_FRAME_EDGE)
-                } else {
-                    retriever.getFrameAtTime(timeMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(::scaleFrame)
-                }
-                frame?.let { timeMs to it }
-            }.also { if (it.isEmpty()) throw IOException("No readable video frames were found.") }
-        } catch (error: SecurityException) {
-            throw IOException("Aura no longer has access to this video.", error)
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
-
-    private fun scaleFrame(frame: Bitmap): Bitmap {
-        val scale = minOf(1f, MAX_FRAME_EDGE.toFloat() / max(frame.width, frame.height))
-        if (scale >= 1f) return frame
-        return Bitmap.createScaledBitmap(
-            frame,
-            (frame.width * scale).toInt().coerceAtLeast(1),
-            (frame.height * scale).toInt().coerceAtLeast(1),
-            true,
-        ).also { frame.recycle() }
-    }
-
-    private fun averageAndNormalize(vectors: List<FloatArray>): FloatArray {
-        val dimensions = vectors.firstOrNull()?.size ?: throw IllegalStateException("No scene vectors were produced.")
-        require(vectors.all { it.size == dimensions }) { "The scene model returned inconsistent vector lengths." }
-        val average = FloatArray(dimensions)
-        vectors.forEach { vector -> vector.forEachIndexed { index, value -> average[index] += value / vectors.size } }
-        var normSquared = 0.0
-        average.forEach { value -> normSquared += value.toDouble() * value.toDouble() }
-        val norm = sqrt(normSquared).toFloat()
-        if (norm <= 1e-8f) throw IllegalStateException("The scene model returned an empty feature vector.")
-        average.indices.forEach { index -> average[index] /= norm }
-        return average
-    }
-
-    private fun calculateSampleSize(width: Int, height: Int): Int {
-        var sample = 1
-        while (max(width / (sample * 2), height / (sample * 2)) >= MAX_FRAME_EDGE) sample *= 2
-        return sample
-    }
-
-    companion object {
-        const val MODEL_VERSION = SCENE_EMBEDDING_MODEL_VERSION
-        private const val MAX_FRAME_EDGE = 768
-        private const val MIN_FACE_EDGE = 48
-    }
-}
+            if (durationMs > VideoFrameExtractor.MAX_INITIAL_VIDEO_DURATION_MS) {
+                throw MediaAnalysisSkippedException("Video is longer than 10 minutes. Skipped during initial analysis to protect device performance.")
+            }
+            val samplePoints = videoFrameExtractor.computeSampleTimestampsMillis(durationMs)
+            val frames = ArrayList<Pair<Long, Bitmap>>(samplePoints.size)
+            try {
+                samplePoints.forEach { timeMs ->
+                    val frame = if (Build.VERSION.SDK_INT >= 27) {
+                        retriever.getScaledFrameAtTime(timeMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MAX_F
