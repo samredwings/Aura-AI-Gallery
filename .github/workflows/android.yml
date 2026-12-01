@@ -37,6 +37,10 @@ jobs:
         run: |
           bash -n tools/benchmark-gallery-scroll.sh tools/test-benchmark-gallery-scroll.sh
           bash tools/test-benchmark-gallery-scroll.sh
+      - name: Check Kotlin source integrity
+        run: |
+          python3 -m unittest tools/test_kotlin_integrity.py
+          bash tools/check-kotlin-integrity.sh
       - name: Compile, lint, and test
         run: ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint
       - name: Build debug APK
