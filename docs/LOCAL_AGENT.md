@@ -1,6 +1,6 @@
 # Aura Local Agent and AI Erase
 
-This guide describes the Android implementation on main as reconciled on 1 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
+This guide describes the Android implementation on main as reconciled on 2 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
 
 ## 1. Aura Local Agent
 
@@ -20,7 +20,7 @@ Open the persistent **Ask Aura** pill above the gallery navigation, or choose Au
 | Source | https://huggingface.co/litert-community/Qwen3-0.6B |
 | SHA-256 | c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108 |
 
-The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. The configured Qwen3 0.6B is the standard LiteRT community chat/instruct conversion; it is not an NSFW-specific or explicitly uncensored model. No alternate NSFW/LoRA adapter is currently installed.
+The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. Before download or initialization, Aura requires at least 4,096 MiB reported device RAM, a 256 MiB Android app heap and either `arm64-v8a` or `x86_64`. Unsupported devices see the reason and cannot queue the Qwen download. These are conservative eligibility thresholds, not a performance guarantee; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md). The configured Qwen3 0.6B is the standard LiteRT community chat/instruct conversion; it is not an NSFW-specific or explicitly uncensored model. No alternate NSFW/LoRA adapter is currently installed.
 
 ### Supported agent actions
 
@@ -84,7 +84,7 @@ Network access is used for model downloads and approved searches. Local chat, sc
 | Source | https://huggingface.co/sapienkit/LaMa-ONNX |
 | SHA-256 | 1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6 |
 
-The model is downloaded through WorkManager and verified against the checksum in AgentModelCatalog. Download requires network access; inference runs locally after installation.
+The model is downloaded through WorkManager and verified against the checksum in AgentModelCatalog. Download requires network access; inference runs locally after installation. LaMa requires at least 3,072 MiB reported device RAM, a 192 MiB Android app heap and either `arm64-v8a` or `x86_64`. Unsupported configurations are blocked before download and native inference.
 
 ### Processing behavior
 
@@ -122,6 +122,7 @@ The original media row remains the source of truth. Inpainted output is a separa
 | Continuation-shot grouping and action policy | domain/agent/LocalAgentRules.kt |
 | Model IDs, URLs and checksums | data/agent/AgentModelCatalog.kt |
 | Model download and storage | data/agent/AgentModelManager.kt, data/agent/AgentModelDownloadWorker.kt |
+| Model RAM/heap/ABI eligibility | data/agent/AgentModelDevicePolicy.kt |
 | LiteRT conversation runtime, native streaming/cancellation and turn orchestration | data/agent/AgentConversationRuntime.kt, data/agent/AgentConversationOrchestrator.kt, domain/agent/AgentMessageStreamDecoder.kt |
 | AI Erase UI, prompt handoff and masks | presentation/AiEraseScreen.kt, presentation/GalleryScreen.kt |
 | Prompt-to-OCR selection rules | domain/editing/AiEraseRequestRules.kt |
@@ -131,7 +132,7 @@ The original media row remains the source of truth. Inpainted output is a separa
 
 ## 5. Known limitations and acceptance gates
 
-- Model downloads and initialization have not been verified across every supported Android device and memory class.
+- Model eligibility checks now reject devices below the configured RAM/app-heap floors or without a supported 64-bit ABI. This does not replace physical-device verification of downloads, initialization, inference latency, memory pressure or thermal behavior.
 - LaMa output has not yet passed a comprehensive real-photo benchmark for object, text and watermark removal.
 - OCR-driven text selection is a reviewed suggestion; general object selection remains brush-driven.
 - Free-form conversational generative image editing is not implemented.
@@ -147,7 +148,7 @@ Run from the repository root:
 
 See docs/PROJECT_PLAN.md and ROADMAP.md for milestone acceptance status.
 
-## 4. Optional uncensored model research status
+## 5. Optional alternate-model research status
 
 The currently installed Qwen3 0.6B LiteRT model is not an NSFW fine-tune. Small community Qwen3 decensored checkpoints exist, but an uncensored/refusal-reduced model is not the same as a model trained for adult roleplay. A separately published Qwen3.5 4B adult-roleplay LoRA requires its matching Qwen3.5 4B base model. It is not interchangeable with the current Qwen3 0.6B `.litertlm` file.
 

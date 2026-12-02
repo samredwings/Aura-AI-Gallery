@@ -1,6 +1,6 @@
 # Aura AI Gallery — Project Plan
 
-**Plan refreshed:** 1 December 2026
+**Plan refreshed:** 2 December 2026
 **Product:** Android phone gallery, application ID ai.sakana.aura.gallery
 **Source of truth:** the repository's main branch
 **Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
@@ -78,8 +78,8 @@ Do not hand-edit an exported schema. Generate it with the configured KSP task, i
 | People / M2 | ML Kit face detection, landmark alignment, SFace embeddings, candidate clustering; save/rename/merge/split/remove People groups | Identity clustering threshold calibration, labelled precision/recall and representative-device evaluation |
 | Deduplication / M3 | SHA-256 exact duplicates, dHash similar-photo candidates, LSH/Hamming filtering, review UI and recoverable trash actions | Real-library performance and complete review/restore acceptance |
 | Tone editor / M3 | Room edit history, named presets, preview/export ColorMatrix, rotation/crop export options, JPEG quality/folder preferences and a progress sheet | End-to-end MediaStore export/revert and metadata preservation across varied images |
-| Local Agent / M5 | Qwen3 0.6B local CPU chat, bounded action allowlist, locally persisted chat, skill import, continuation-shot suggestions, trash/restore actions | Device/memory compatibility and labelled sequence evaluation |
-| AI Erase / M5 | Manual masks, on-device OCR preselection for text/watermark prompts, local LaMa ONNX inpainting, new derivative and version metadata | Real-photo quality benchmark across objects, text, watermarks and devices |
+| Local Agent / M5 | Qwen3 0.6B local CPU chat, bounded action allowlist, locally persisted chat, skill import, continuation-shot suggestions, trash/restore actions, RAM/app-heap/64-bit-ABI model gates | Real-device inference/memory/thermal validation and labelled sequence evaluation |
+| AI Erase / M5 | Manual masks, on-device OCR preselection for text/watermark prompts, local LaMa ONNX inpainting, new derivative and version metadata, device RAM/app-heap/64-bit-ABI gate | Real-photo quality benchmark plus physical-device inference/memory/thermal validation |
 | Cloud / M4 | Dependencies and disabled UI gates exist; no provider-backed backup/sync is accepted as shipped | Provider auth, secure credential storage, idempotent upload, recovery and real-account tests |
 
 ### Recognition details
@@ -91,6 +91,8 @@ The configured similarity thresholds are engineering defaults, not validated pro
 ### Local agent and editing details
 
 The local agent uses Qwen3 0.6B through LiteRT-LM on CPU. Its JSON-like output is parsed through an explicit action allowlist and field/payload bounds; arbitrary generated code, shell execution and plugin execution are not supported. Skill files are Markdown/text guidance and are treated as untrusted reference material. For text/watermark removal prompts, on-device OCR identifies candidate regions for user review; object removal remains brush-mask driven. The Editor AI Tools tab routes object and text removal into this local AI Erase flow. LaMa inpainting creates a separate edited copy. Qwen3 chat and LaMa image editing are separate model downloads; installing the chat model does not install or configure the image-editing model. Canvas extension is not supported by LaMa and needs a separate generative model.
+
+Local model availability is screened before download and inference using device-wide RAM, Android's per-app heap class and supported ABIs. Qwen3 requires at least 4,096 MiB total RAM / 256 MiB app heap; LaMa requires 3,072 MiB / 192 MiB. Both require `arm64-v8a` or `x86_64`. Unknown RAM and devices without a matching 64-bit ABI are rejected with a user-facing explanation. These static floors are eligibility heuristics, not a device-performance certification; memory pressure, thermals, model initialization and inference still need physical-device validation. See [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
 
 ## 6. Milestones and exit gates
 
@@ -125,7 +127,7 @@ Local verification from the repository root:
 
 GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v11 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
 
-The latest verified run is [#259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376), for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-259` (152,005,721 bytes; expires 14 December 2026 at 20:30 UTC).
+The last fully verified pre-Wave-3 run is [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). The Wave 3 implementation and this documentation update are later commits; use the current main-branch Actions run for their verification.
 
 Release builds are unsigned unless all four release-signing environment variables are present in the local Gradle process. The current GitHub workflow does not inject release keystore secrets or publish a signed release artifact. See docs/RELEASE_SIGNING.md.
 

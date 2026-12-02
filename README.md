@@ -9,11 +9,11 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 1 December 2026
+## Repository status — 2 December 2026
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-The latest verified GitHub Actions run is [#259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376) for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f` on `main`. It passed compile/check, unit tests, lint, debug and minified release APK builds, generated-version validation, Room v7/v11 checks, schema-drift validation and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-259` (152,005,721 bytes; expires 14 December 2026 at 20:30 UTC).
+The latest verified pre-Wave-3 main build is [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. It passed compile/check, unit tests, lint, debug and minified release APK builds, generated-version validation, Room v7/v11 checks, schema-drift validation and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). The Wave 3 device-gating and Wave 4 documentation commits follow that baseline; use the current main-branch Actions run for their verification.
 
 ## What is implemented
 
@@ -23,9 +23,9 @@ The latest verified GitHub Actions run is [#259](https://github.com/samredwings/
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
-- Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance.
+- Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference.
 - Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, and a user-owned SDXL inpainting notebook. Editor image upload to the Colab endpoint remains the next integration milestone.
-- AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. The Editor's AI Tools hand off object/text removal to this flow; canvas extension still requires a separate generative image model.
+- AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. The Editor's AI Tools hand off object/text removal to this flow; canvas extension still requires a separate generative image model. Both local models have explicit RAM, app-heap and ABI eligibility rules.
 - Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
 
 Initial media recognition samples at most three evenly spaced frames per eligible video, skips videos above 500 MB or ten minutes, and throttles persisted progress updates. Videos outside the initial-analysis limits are reported as skipped rather than retried as failures.
@@ -52,6 +52,7 @@ The current Room database version is 11. The authoritative exports are app/schem
 - [Roadmap](ROADMAP.md) — implementation checklist, benchmark data and status.
 - [Physical-device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md) — repeatable ADB benchmark procedure and evidence requirements.
 - [Local Agent and AI Erase](docs/LOCAL_AGENT.md) — model setup, supported actions, safety boundaries and workflows.
+- [Model device compatibility](docs/MODEL_DEVICE_COMPATIBILITY.md) — RAM/heap/ABI gates and validation limits.
 - [Google Colab GPU Bridge](docs/GOOGLE_COLAB_GPU_BRIDGE.md) — personal Colab setup, API contract, connection security and current integration scope.
 - [Recognition models](docs/RECOGNITION_MODEL.md) — scene and face model provenance, preprocessing and validation limits.
 - [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the current unsigned CI behavior.

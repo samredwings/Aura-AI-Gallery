@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 1 December 2026
+**Last reconciled:** 2 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -10,7 +10,7 @@ This roadmap describes the current Android source, not the historic account bran
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
 - Room database version is 11. The checked-in v7 schema is the migration baseline; v11 is the current generated schema.
-- Latest verified CI result: [Android workflow run #259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376), for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f` on `main`. It passed all configured steps: compile/check, unit tests, lint, debug and minified release builds, generated-version check, Room v11/v7 checks, schema-drift guard and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-259` (152,005,721 bytes; expires 14 December 2026 at 20:30 UTC).
+- Last fully verified pre-Wave-3 build: [Android workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), commit `012a64f3e58baf9b5d30c07a9ebda915fde24855` on `main`. All configured checks passed, including compile/check, unit tests, lint, debug and minified release APK builds, Room v7/v11 checks, schema-drift guard and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). Wave 3 and this documentation reconciliation are later main commits; consult the corresponding current Actions run for their result.
 - CI is JDK 17. It validates benchmark script syntax and fixture tests, and uploads the debug APK artifact on pushes to main with 14-day retention. It does not prove physical-device performance.
 
 ## M0 — Android build foundation
@@ -151,11 +151,19 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Route explicit Settings commands deterministically so the app performs navigation rather than relying on small-model tool selection.
 - [x] Bound AI Erase bitmap decode size and clean temporary masks on success, failure and cancellation.
 - [x] Save edited media as a separate derivative and persist operation/prompt/model/version metadata in Room.
+- [x] Gate Qwen3 downloads and inference on at least 4,096 MiB device RAM, 256 MiB app heap and `arm64-v8a` / `x86_64` ABI support.
+- [x] Gate LaMa downloads and inference on at least 3,072 MiB device RAM, 192 MiB app heap and `arm64-v8a` / `x86_64` ABI support.
+- [x] Enforce compatibility in the model manager and again inside the WorkManager download worker; explain unsupported configurations in the UI.
+- [x] Add unit tests for RAM boundaries, app-heap boundaries, missing RAM data and 32-bit-only devices.
 - [ ] Evaluate AI Erase quality for objects, text and watermarks on a labelled real-photo set.
 - [ ] Validate model download and inference across supported device/memory classes.
 - [ ] Add accessibility and localization reviews.
 - [ ] Complete dependency, security, privacy, memory, performance and install/update reviews.
 - [ ] Implement general prompt-driven generative image editing only as a separately scoped feature; the existing agent and AI Erase are not a general image generator.
+
+### Local model device-compatibility policy
+
+The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityManager.memoryClass` and `Build.SUPPORTED_ABIS`. Qwen3 0.6B requires at least 4,096 MiB reported device RAM and a 256 MiB app heap; LaMa requires 3,072 MiB and a 192 MiB app heap. Both models require `arm64-v8a` or `x86_64`. Unknown RAM and unsupported ABIs fail closed. These are conservative eligibility heuristics, not measured inference-performance guarantees; physical-device download, initialization, memory, thermal and latency validation remains open. See [model device compatibility](docs/MODEL_DEVICE_COMPATIBILITY.md).
 
 ## Cross-milestone quality gates
 
@@ -197,6 +205,8 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-11-29 | Added SFace face embeddings, saved People-group review actions, duplicate review hardening, local agent chat persistence, skill/action bounds and AI Erase/OCR selection refinements. |
 | 2026-11-30 | Added API 35 tone bitmap instrumentation proving independent output bitmap and source-pixel preservation; full export/revert remains open. |
 | 2026-12-01 | Reconciled repository docs to main, committed Room schema v11, added CI schema-drift guard and removed an unreferenced legacy OptimizeScreen composable. GitHub Actions run #259 passed all configured steps, including API 35 Room migration instrumentation, and uploaded aura-gallery-debug-apk-259. |
+| 2026-12-02 | Wave 2 hardened Hilt model downloads, retry handling, atomic installation and SHA-256 validation. Run #279 passed all configured checks and uploaded aura-gallery-debug-apk-279. |
+| 2026-12-02 | Wave 3 added conservative per-model RAM/app-heap/64-bit-ABI gates to both download and runtime availability paths, UI explanations and focused policy tests. Wave 4 reconciled the README, roadmap, project plan and Local Agent guide and added a model-device compatibility reference. |
 
 ## Status vocabulary
 

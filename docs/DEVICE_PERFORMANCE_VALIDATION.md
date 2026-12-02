@@ -54,7 +54,7 @@ For every device/API combination, keep the full log and record:
 - Total frame sample count and percentage within 16 ms.
 - Peak heap and any crash, dropped-frame or thermal symptoms.
 
-Run at least three passes after a warm-up pass. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and permission behavior is verified on API 33, 34 and 36.
+Run at least three passes after a warm-up pass. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and permission behavior is verified on API 33, 34 and 36. Local-model RAM/app-heap/ABI eligibility is a separate gate; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
 
 ## Existing measurement record — emulator only
 
