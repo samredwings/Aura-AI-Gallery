@@ -12,7 +12,23 @@ import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.max
+
+/** Selects a power-of-two BitmapFactory sample that keeps the decoded longest edge bounded. */
+internal object ImageDecodeSamplePolicy {
+    const val MAX_DECODE_DIMENSION = 4_096
+
+    fun inSampleSize(imageWidth: Int, imageHeight: Int): Int {
+        require(imageWidth > 0 && imageHeight > 0) {
+            "The original photo dimensions could not be read."
+        }
+        val longestEdge = maxOf(imageWidth, imageHeight).toLong()
+        var sampleSize = 1
+        while ((longestEdge + sampleSize - 1L) / sampleSize > MAX_DECODE_DIMENSION) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+}
 
 /** Per-export choices. Defaults reproduce the original behaviour (JPEG 94, Pictures/Aura Edits). */
 data class ExportOptions(
@@ -58,7 +74,7 @@ object MediaEditorExporter {
         val bounds = boundsStream.use {
             BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { o -> BitmapFactory.decodeStream(it, null, o) }
         }
-        val sample = max(1, max(bounds.outWidth, bounds.outHeight) / 4096)
+        val sample = ImageDecodeSamplePolicy.inSampleSize(bounds.outWidth, bounds.outHeight)
         val decodeStream = resolver.openInputStream(source) ?: error("The original photo could not be reopened.")
         val decoded = decodeStream.use { stream ->
             BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply { inSampleSize = sample })

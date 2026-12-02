@@ -18,7 +18,7 @@ data class SampledVideoFrame(
 
 @Singleton
 class VideoFrameExtractor @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     fun isEligibleForInitialAnalysis(item: MediaItem, allowLargeVideos: Boolean = false): Boolean {
         if (!item.isVideo) return false

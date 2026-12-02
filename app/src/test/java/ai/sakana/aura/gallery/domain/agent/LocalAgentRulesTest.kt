@@ -38,6 +38,15 @@ class LocalAgentRulesTest {
         assertFalse(AgentActionPolicy.shouldMoveToTrash("Remove the watermark from this photo"))
         assertFalse(AgentActionPolicy.shouldMoveToTrash("Erase the text in the bottom corner"))
         assertFalse(AgentActionPolicy.shouldMoveToTrash("Permanently delete all source files"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("Delete these originals permanently"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("Erase these photos forever"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("Do not delete these selected photos"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("Don't move this photo to Recently Deleted"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("Never trash my original images"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("No need to remove anything from the gallery"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("Do not delete anything; only remove the watermark"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("You shouldn't delete this picture"))
+        assertFalse(AgentActionPolicy.shouldMoveToTrash("I can't move this to Recently Deleted"))
     }
 
     @Test

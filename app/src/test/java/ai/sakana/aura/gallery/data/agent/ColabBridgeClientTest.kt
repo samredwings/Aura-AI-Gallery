@@ -100,6 +100,67 @@ class ColabBridgeClientTest {
     }
 
     @Test
+    fun checkConnection_rejectsInsecureOrNonCanonicalEndpointsBeforeConnecting() = runBlocking {
+        val rejectedUrls = listOf(
+            "http://aura.example",
+            "https://aura.example:8443",
+            "https://user:password@aura.example",
+            "https://aura.example/api",
+        )
+
+        rejectedUrls.forEach { url ->
+            var connectionRequested = false
+            try {
+                ColabBridgeClient {
+                    connectionRequested = true
+                    FakeHttpURLConnection(responseCodeValue = HttpURLConnection.HTTP_OK)
+                }.checkConnection(url, "test-token")
+                fail("Expected endpoint to be rejected: $url")
+            } catch (error: IllegalArgumentException) {
+                assertTrue(error.message.orEmpty().isNotBlank())
+            }
+            assertTrue("Connection factory must not run for $url", !connectionRequested)
+        }
+    }
+
+    @Test
+    fun checkConnection_doesNotFollowRedirects() = runBlocking {
+        val connection = FakeHttpURLConnection(responseCodeValue = HttpURLConnection.HTTP_MOVED_TEMP)
+
+        try {
+            ColabBridgeClient { connection }
+                .checkConnection("https://aura.example", "test-token")
+            fail("Expected the redirect response to be rejected")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty().contains("HTTP 302"))
+        }
+
+        assertTrue("Credentials must never be forwarded to a redirect target", !connection.instanceFollowRedirects)
+        assertTrue(connection.disconnected)
+    }
+
+    @Test
+    fun executeInpaint_doesNotFollowRedirects() = runBlocking {
+        val connection = FakeHttpURLConnection(responseCodeValue = HttpURLConnection.HTTP_MOVED_TEMP)
+
+        try {
+            ColabBridgeClient { connection }.executeInpaint(
+                baseUrl = "https://aura.example",
+                token = "test-token",
+                prompt = "Inpaint",
+                imageBytes = PNG_BYTES,
+                maskBytes = PNG_BYTES,
+            )
+            fail("Expected the redirect response to be rejected")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty().contains("HTTP 302"))
+        }
+
+        assertTrue("Credentials and image bytes must never be forwarded to a redirect target", !connection.instanceFollowRedirects)
+        assertTrue(connection.disconnected)
+    }
+
+    @Test
     fun checkConnection_parsesHealthPayload() = runBlocking {
         val json = "{\"status\":\"ok\",\"model\":\"sdxl-inpainting\",\"model_loaded\":true,\"gpu\":\"T4\"}"
         val connection = FakeHttpURLConnection(

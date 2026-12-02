@@ -96,7 +96,7 @@ data class LocalAgentUiState(
 
 @HiltViewModel
 class LocalAgentViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val modelManager: AgentModelManager,
     private val skillDao: AgentSkillDao,
     private val messageDao: AgentMessageDao,

@@ -37,7 +37,7 @@ internal data class PickedMediaMetadata(
  */
 @Singleton
 class PickerMediaMetadataReader @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     private val resolver get() = context.contentResolver
 

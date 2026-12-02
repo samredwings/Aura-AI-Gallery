@@ -79,14 +79,44 @@ object ShotSequenceGrouper {
 
 /** Agent actions can only use this route when the user's actual request names a trash action. */
 object AgentActionPolicy {
+    private val negatedDestructiveIntent = Regex(
+        "\\b(?:do not|dont|never|avoid|without|no need to|not)\\b(?:\\s+\\w+){0,6}\\s+\\b(?:delete|trash|remove|move|put|send)\\b",
+    )
+    private val reversedDestructiveIntent = Regex(
+        "\\b(?:delete|trash|remove|move|put|send)\\b(?:\\s+\\w+){0,6}\\s+\\b(?:not|never|no|dont|do not)\\b",
+    )
+    private val irreversibleDestructiveIntent = Regex(
+        "(?:\\b(?:permanent|permanently|forever)\\b(?:\\s+\\w+){0,3}\\s+\\b(?:delete|erase|wipe|remove|destroy|trash)\\b)|(?:\\b(?:delete|erase|wipe|remove|destroy|trash)\\b(?:\\s+\\w+){0,3}\\s+\\b(?:permanent|permanently|forever)\\b)",
+    )
+
     fun shouldMoveToTrash(userRequest: String): Boolean = authorizeTrash(userRequest)
 
     fun authorizeTrash(userRequest: String): Boolean {
         val normalized = userRequest.lowercase(Locale.ROOT)
+            .replace(Regex("\\b(don|doesn|didn|isn|aren|wasn|weren|shouldn|mustn|wouldn|couldn|won|can)['’]t\\b")) { match ->
+                when (match.groupValues[1]) {
+                    "don" -> "do not"
+                    "doesn" -> "does not"
+                    "didn" -> "did not"
+                    "isn" -> "is not"
+                    "aren" -> "are not"
+                    "wasn" -> "was not"
+                    "weren" -> "were not"
+                    "shouldn" -> "should not"
+                    "mustn" -> "must not"
+                    "wouldn" -> "would not"
+                    "couldn" -> "could not"
+                    "won" -> "will not"
+                    else -> "can not"
+                }
+            }
+            .replace(Regex("\\bcannot\\b"), "can not")
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
         if (normalized.isBlank()) return false
-        if (containsPhrase(normalized, "permanently delete", "delete forever", "erase permanently", "wipe permanently")) return false
+        // Trash is reversible but destructive: conflicting or negated wording always fails closed.
+        if (negatedDestructiveIntent.containsMatchIn(normalized) || reversedDestructiveIntent.containsMatchIn(normalized)) return false
+        if (irreversibleDestructiveIntent.containsMatchIn(normalized)) return false
         return containsPhrase(
             normalized,
             "delete", "trash", "recycle bin", "recently deleted", "move to trash", "move to recycle bin",

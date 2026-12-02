@@ -48,7 +48,7 @@ data class AiEraseUiState(
 
 @HiltViewModel
 class AiEraseViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val modelManager: AgentModelManager,
     private val mediaVersionDao: MediaVersionDao,
 ) : ViewModel() {

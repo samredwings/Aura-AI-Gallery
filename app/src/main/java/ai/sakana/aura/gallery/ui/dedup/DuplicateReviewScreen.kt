@@ -26,7 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -112,7 +112,7 @@ fun DuplicateReviewScreen(
                 Text(if (hasScanned) "RESCAN" else "SCAN", color = if (state.isScanning) AuraTokens.PaperFaint else AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 11.sp)
             }
         }
-        TabRow(selectedTabIndex = tab.ordinal, containerColor = AuraTokens.Void, contentColor = AuraTokens.Safelight) {
+        PrimaryTabRow(selectedTabIndex = tab.ordinal, containerColor = AuraTokens.Void, contentColor = AuraTokens.Safelight) {
             DuplicateTab.values().forEach { entry ->
                 Tab(selected = tab == entry, onClick = { tab = entry }, text = { Text(entry.label, fontFamily = Manrope, fontSize = 12.sp) })
             }

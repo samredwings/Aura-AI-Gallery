@@ -38,10 +38,11 @@ class ColabBridgeClient(
         baseUrl: String,
         token: String,
     ): ColabBridgeHealth = withContext(Dispatchers.IO) {
-        validateCredentials(baseUrl, token)
+        val normalizedBaseUrl = validateCredentials(baseUrl, token)
 
-        val connection = connectionFactory(buildEndpoint(baseUrl, "/health")).apply {
+        val connection = connectionFactory(buildEndpoint(normalizedBaseUrl, "/health")).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = false
             connectTimeout = HEALTH_TIMEOUT_MS
             readTimeout = HEALTH_TIMEOUT_MS
             useCaches = false
@@ -87,7 +88,7 @@ class ColabBridgeClient(
         imageBytes: ByteArray,
         maskBytes: ByteArray,
     ): ByteArray = withContext(Dispatchers.IO) {
-        validateCredentials(baseUrl, token)
+        val normalizedBaseUrl = validateCredentials(baseUrl, token)
 
         require(prompt.isNotBlank()) {
             "Describe the edit before starting inpainting."
@@ -105,8 +106,9 @@ class ColabBridgeClient(
         val maskMime = detectImageMimeType(maskBytes)
         val boundary = "AuraBoundary-${UUID.randomUUID()}"
 
-        val connection = connectionFactory(buildEndpoint(baseUrl, "/v1/edit")).apply {
+        val connection = connectionFactory(buildEndpoint(normalizedBaseUrl, "/v1/edit")).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             doOutput = true
@@ -290,25 +292,10 @@ class ColabBridgeClient(
         )
     }
 
-    private fun validateCredentials(baseUrl: String, token: String) {
+    private fun validateCredentials(baseUrl: String, token: String): String {
         require(baseUrl.isNotBlank()) { "Enter the Colab bridge URL." }
         require(token.isNotBlank()) { "Enter the Colab access token." }
-
-        val url = try {
-            URL(baseUrl.trim().trimEnd('/'))
-        } catch (error: Exception) {
-            throw IllegalArgumentException("Enter a valid Colab bridge URL.", error)
-        }
-
-        require(
-            (url.protocol == "http" || url.protocol == "https") &&
-                url.host.isNotBlank() &&
-                url.userInfo == null &&
-                url.query == null &&
-                url.ref == null
-        ) {
-            "The Colab bridge URL must be a valid HTTP or HTTPS base URL."
-        }
+        return ColabEndpointRules.normalizeBaseUrl(baseUrl)
     }
 
     private fun buildEndpoint(baseUrl: String, path: String): URL =

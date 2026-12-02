@@ -82,7 +82,7 @@ data class ExportProgressUiState(
 
 @HiltViewModel
 class GalleryViewModel @Inject constructor(
-    @ApplicationContext private val applicationContext: Context,
+    @param:ApplicationContext private val applicationContext: Context,
     private val mediaItemDao: MediaItemDao,
     private val mediaVersionDao: MediaVersionDao,
     observeMedia: ObserveMediaUseCase,
@@ -168,7 +168,7 @@ class GalleryViewModel @Inject constructor(
     private var hasCompletedMediaStoreScan = false
     private val recognitionWorkManager = WorkManager.getInstance(applicationContext)
     private val recognitionWorkObserver = Observer<List<WorkInfo>> { workInfos ->
-        val work = workInfos?.firstOrNull()
+        val work = workInfos.firstOrNull()
         if (work == null) {
             if (!_recognitionProgress.value.isRunning) _recognitionProgress.value = RecognitionProgress()
             return@Observer

@@ -11,6 +11,23 @@ import java.io.IOException
 import java.io.OutputStream
 
 class MediaEditorExporterTest {
+    @Test fun decodeSamplingCapsTheLongestEdgeAt4096Pixels() {
+        assertEquals(1, ImageDecodeSamplePolicy.inSampleSize(4096, 3072))
+        assertEquals(2, ImageDecodeSamplePolicy.inSampleSize(4097, 3072))
+        assertEquals(2, ImageDecodeSamplePolicy.inSampleSize(8191, 6144))
+        assertEquals(2, ImageDecodeSamplePolicy.inSampleSize(8192, 6144))
+        assertEquals(4, ImageDecodeSamplePolicy.inSampleSize(8193, 6144))
+    }
+
+    @Test fun decodeSamplingRejectsInvalidImageDimensions() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ImageDecodeSamplePolicy.inSampleSize(0, 3000)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ImageDecodeSamplePolicy.inSampleSize(3000, -1)
+        }
+    }
+
     private class FakeSink(
         private val failOpen: Boolean = false,
         private val failFinalize: Boolean = false,

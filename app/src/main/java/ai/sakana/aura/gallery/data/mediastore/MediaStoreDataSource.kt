@@ -16,7 +16,7 @@ import javax.inject.Inject
  * This distinction is important for partial permissions and MediaStore/provider failures.
  */
 class MediaStoreDataSource @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     internal fun readMedia(): MediaStoreScanResult {
         val images = readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "IMAGE")

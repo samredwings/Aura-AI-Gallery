@@ -36,7 +36,7 @@ internal class MediaAnalysisSkippedException(message: String) : IOException(mess
 /** All pixels and model inference stay on-device. The only returned data are numeric features and face rectangles. */
 @Singleton
 class OnDeviceMediaAnalyzer @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val faceEmbedder: SFaceFaceEmbedder,
     private val videoFrameExtractor: VideoFrameExtractor,
 ) {

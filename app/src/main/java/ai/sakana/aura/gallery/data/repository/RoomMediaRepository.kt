@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class RoomMediaRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val database: AuraGalleryDatabase,
     private val dao: MediaItemDao,
     private val mediaStore: MediaStoreDataSource,
