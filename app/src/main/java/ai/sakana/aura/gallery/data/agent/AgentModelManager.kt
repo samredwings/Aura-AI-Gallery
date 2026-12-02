@@ -18,14 +18,23 @@ import javax.inject.Singleton
 class AgentModelManager @Inject constructor(@ApplicationContext context: Context) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
+    private val deviceProfile = AgentDeviceProfileReader.read(appContext)
+
+    fun compatibility(modelId: String): AgentModelCompatibility? {
+        val spec = AgentModelCatalog.find(modelId) ?: return null
+        return AgentModelDevicePolicy.evaluate(spec, deviceProfile)
+    }
 
     fun modelFile(modelId: String): File? {
         val spec = AgentModelCatalog.find(modelId) ?: return null
+        if (compatibility(modelId)?.isSupported != true) return null
         return File(appContext.filesDir, "ai-models/${spec.fileName}").takeIf { it.isFile && it.length() >= 80_000_000L }
     }
 
     fun startDownload(modelId: String) {
         requireNotNull(AgentModelCatalog.find(modelId)) { "Unknown Aura model: $modelId" }
+        val support = requireNotNull(compatibility(modelId))
+        require(support.isSupported) { support.reason ?: "This device cannot run the selected Aura model." }
         val request = OneTimeWorkRequestBuilder<AgentModelDownloadWorker>()
             .setInputData(workDataOf(AgentModelDownloadWorker.KEY_MODEL_ID to modelId))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

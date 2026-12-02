@@ -34,6 +34,10 @@ class AgentModelDownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val spec = AgentModelCatalog.find(inputData.getString(KEY_MODEL_ID).orEmpty())
             ?: return@withContext Result.failure(workDataOf(KEY_ERROR to "Unknown model"))
+        val compatibility = AgentModelDevicePolicy.evaluate(spec, AgentDeviceProfileReader.read(applicationContext))
+        if (!compatibility.isSupported) {
+            return@withContext Result.failure(workDataOf(KEY_ERROR to (compatibility.reason ?: "This device cannot run the selected Aura model.")))
+        }
 
         val modelDirectory = File(applicationContext.filesDir, MODEL_DIRECTORY)
         val destination = File(modelDirectory, spec.fileName)

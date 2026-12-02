@@ -363,7 +363,7 @@ private fun ModelStatusRow(
             if (status == "Downloading") LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AuraTokens.Safelight, trackColor = AuraTokens.Surface3)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
-        if (!ready && !loading) androidx.compose.material3.TextButton(onClick = onAction) {
+        if (!ready && !loading && status != "Unsupported") androidx.compose.material3.TextButton(onClick = onAction) {
             Text(actionLabel, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
         }
     }

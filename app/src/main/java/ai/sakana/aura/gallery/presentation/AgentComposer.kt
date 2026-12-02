@@ -118,7 +118,7 @@ internal fun AgentComposer(
             }
             TextButton(
                 onClick = onDownloadInpaintingModel,
-                enabled = state.inpaintDownload.status !in setOf("Downloading", "Downloaded", "Ready"),
+                enabled = state.inpaintDownload.status !in setOf("Downloading", "Downloaded", "Ready", "Unsupported"),
             ) {
                 Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
                 Text(

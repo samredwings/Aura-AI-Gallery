@@ -83,6 +83,7 @@ data class LocalAgentUiState(
     val modelError: String? = null,
     val llmDownload: AgentDownloadState = AgentDownloadState(),
     val inpaintDownload: AgentDownloadState = AgentDownloadState(),
+    val isInpaintingModelReady: Boolean = false,
     val pendingActions: List<PendingAgentAction> = emptyList(),
     val installedSkills: Int = 0,
     val colabUrl: String = "",
@@ -136,7 +137,8 @@ class LocalAgentViewModel @Inject constructor(
     }
     private val inpaintDownloadObserver = Observer<List<WorkInfo>> { infos ->
         val work = infos.firstOrNull()
-        _state.update { current -> current.copy(inpaintDownload = work.toDownloadState(current.inpaintDownload)) }
+        val ready = modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
+        _state.update { current -> current.copy(inpaintDownload = work.toDownloadState(current.inpaintDownload), isInpaintingModelReady = ready) }
     }
 
     init {
@@ -165,12 +167,24 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun downloadTextModel() {
+        val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
+        if (compatibility?.isSupported != true) {
+            val message = compatibility?.reason ?: "The Qwen model is not available for this device."
+            _state.update { it.copy(modelError = message, llmDownload = AgentDownloadState("Unsupported", 0, message)) }
+            return
+        }
         runCatching { modelManager.startDownload(AgentModelCatalog.LOCAL_LLM.id) }
             .onFailure { error -> _state.update { it.copy(modelError = error.message ?: "Unable to start model download") } }
             .onSuccess { _state.update { it.copy(llmDownload = AgentDownloadState("Queued", 0)) } }
     }
 
     fun downloadInpaintingModel() {
+        val compatibility = modelManager.compatibility(AgentModelCatalog.INPAINTING.id)
+        if (compatibility?.isSupported != true) {
+            val message = compatibility?.reason ?: "The LaMa model is not available for this device."
+            _state.update { it.copy(inpaintDownload = AgentDownloadState("Unsupported", 0, message)) }
+            return
+        }
         runCatching { modelManager.startDownload(AgentModelCatalog.INPAINTING.id) }
             .onFailure { error -> _state.update { it.copy(inpaintDownload = AgentDownloadState("Unable to start", 0, error.message)) } }
             .onSuccess { _state.update { it.copy(inpaintDownload = AgentDownloadState("Queued", 0)) } }
@@ -490,12 +504,23 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     private fun updateInitialModelState() {
-        val available = modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null
-        val inpaintAvailable = modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
+        val llmCompatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
+        val inpaintCompatibility = modelManager.compatibility(AgentModelCatalog.INPAINTING.id)
+        val available = llmCompatibility?.isSupported == true && modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null
+        val inpaintAvailable = inpaintCompatibility?.isSupported == true && modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
         _state.update { current ->
             current.copy(
-                llmDownload = if (available) AgentDownloadState("Downloaded", 100) else current.llmDownload,
-                inpaintDownload = if (inpaintAvailable) AgentDownloadState("Downloaded", 100) else current.inpaintDownload,
+                llmDownload = when {
+                    llmCompatibility?.isSupported == false -> AgentDownloadState("Unsupported", 0, llmCompatibility.reason)
+                    available -> AgentDownloadState("Downloaded", 100)
+                    else -> current.llmDownload
+                },
+                inpaintDownload = when {
+                    inpaintCompatibility?.isSupported == false -> AgentDownloadState("Unsupported", 0, inpaintCompatibility.reason)
+                    inpaintAvailable -> AgentDownloadState("Downloaded", 100)
+                    else -> current.inpaintDownload
+                },
+                isInpaintingModelReady = inpaintAvailable,
             )
         }
     }
@@ -504,7 +529,15 @@ class LocalAgentViewModel @Inject constructor(
         if (conversationGateway.isReady || _state.value.isLoadingModel) return
         val modelFile = modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id)
             ?: run {
-                _state.update { it.copy(isModelReady = false, modelError = "Download Qwen3 0.6B to enable offline chat.") }
+                val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
+                val message = compatibility?.reason ?: "Download Qwen3 0.6B to enable offline chat."
+                _state.update { current ->
+                    current.copy(
+                        isModelReady = false,
+                        modelError = message,
+                        llmDownload = if (compatibility?.isSupported == false) AgentDownloadState("Unsupported", 0, message) else current.llmDownload,
+                    )
+                }
                 return
             }
         _state.update { it.copy(isLoadingModel = true, modelError = null) }

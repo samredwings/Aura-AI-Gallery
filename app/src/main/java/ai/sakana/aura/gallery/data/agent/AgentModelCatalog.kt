@@ -8,6 +8,9 @@ data class AgentModelSpec(
     val sha256: String,
     val approximateSizeLabel: String,
     val purpose: String,
+    val minimumRamMb: Int = 0,
+    val minimumAppHeapMb: Int = 0,
+    val supportedAbis: Set<String> = setOf("arm64-v8a", "x86_64"),
 )
 
 object AgentModelCatalog {
@@ -19,6 +22,8 @@ object AgentModelCatalog {
         sha256 = "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
         approximateSizeLabel = "614 MB",
         purpose = "Offline chat and Aura tool planning",
+        minimumRamMb = 4_096,
+        minimumAppHeapMb = 256,
     )
 
     val INPAINTING = AgentModelSpec(
@@ -29,6 +34,8 @@ object AgentModelCatalog {
         sha256 = "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
         approximateSizeLabel = "208 MB",
         purpose = "Local object, text and watermark removal",
+        minimumRamMb = 3_072,
+        minimumAppHeapMb = 192,
     )
 
     val all = listOf(LOCAL_LLM, INPAINTING)

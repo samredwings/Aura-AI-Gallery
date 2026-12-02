@@ -482,7 +482,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         ScreenErrorBoundary(screenName = "AI Erase", onRetry = { aiErasing = null }) {
             AiEraseScreen(
                 item = aiErasing!!,
-                modelReady = agentState.inpaintDownload.status == "Downloaded" || agentState.inpaintDownload.status == "Ready",
+                modelReady = agentState.isInpaintingModelReady,
+                modelSupported = agentState.inpaintDownload.status != "Unsupported",
+                modelCompatibilityMessage = agentState.inpaintDownload.error,
                 viewModel = aiEraseViewModel,
                 requestPrompt = aiErasePrompt,
                 onBack = { aiErasing = null },

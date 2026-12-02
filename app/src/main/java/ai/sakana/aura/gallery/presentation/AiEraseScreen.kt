@@ -73,6 +73,8 @@ import kotlin.math.max
 internal fun AiEraseScreen(
     item: MediaItem,
     modelReady: Boolean,
+    modelSupported: Boolean,
+    modelCompatibilityMessage: String?,
     viewModel: AiEraseViewModel,
     requestPrompt: String,
     onBack: () -> Unit,
@@ -232,10 +234,23 @@ internal fun AiEraseScreen(
             if (!modelReady) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AuraTokens.Surface1).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("LaMa image model not installed", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                        Text("Install the separate 208 MB image model once. Object removal then runs offline.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                        Text(
+                            if (modelSupported) "LaMa image model not installed" else "LaMa is not supported on this device",
+                            color = AuraTokens.Paper,
+                            fontFamily = Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                        )
+                        Text(
+                            modelCompatibilityMessage ?: "Install the separate 208 MB image model once. Object removal then runs offline.",
+                            color = AuraTokens.PaperFaint,
+                            fontFamily = Manrope,
+                            fontSize = 9.sp,
+                        )
                     }
-                    Button(onClick = onDownloadModel, colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void)) { Text("Download", fontSize = 9.sp) }
+                    if (modelSupported) {
+                        Button(onClick = onDownloadModel, colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void)) { Text("Download", fontSize = 9.sp) }
+                    }
                 }
             }
             eraseState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
