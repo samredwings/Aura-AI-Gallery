@@ -1,6 +1,6 @@
 # Android Build Review — 19 November 2026
 
-> Historical snapshot review only. This report records the implementation and verification state of the 19 November branch snapshot; it is not a current source audit, release status or backlog. Later work on main materially expanded the app. Use README.md, ROADMAP.md and docs/PROJECT_PLAN.md for current status.
+> Historical snapshot review only. This report records the implementation and verification state of the 19 November branch snapshot; it is not a current source audit, release status or backlog. Later work on main materially expanded the app. Use ../../README.md, ../../ROADMAP.md and ../PROJECT_PLAN.md for current status.
 
 ## Scope of the original review
 
@@ -57,7 +57,7 @@ Implementation is not equivalent to acceptance. Recognition quality, AI Erase qu
 ## Current build and validation references
 
 - Current project status and milestone gates: README.md and ROADMAP.md.
-- Architecture, schema and build baseline: docs/PROJECT_PLAN.md.
+- Architecture, schema and build baseline: ../PROJECT_PLAN.md.
 - Physical-device benchmark procedure: docs/DEVICE_PERFORMANCE_VALIDATION.md.
 - Latest verified GitHub Actions verification as of the 1 December documentation refresh: [run #259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376). It passed all configured steps, including API 35 migration instrumentation, and published `aura-gallery-debug-apk-259`.
 

@@ -15,7 +15,7 @@ The notebook is at `tools/colab/aura_colab_bridge.ipynb` and can be opened direc
 
 ## Current bridge scope
 
-This first integration phase provides:
+The bridge has a working notebook endpoint and an Android transport client. The transport client is unit-tested independently of a live Colab session; it is not yet wired into the editor's image/mask workflow. The current scope is:
 
 - A per-session random bearer token generated inside the user's own Colab runtime.
 - An HTTPS-only tunnel URL and authenticated `/health` handshake.
@@ -23,17 +23,21 @@ This first integration phase provides:
 - A Colab `/v1/edit` multipart endpoint accepting an RGB image, a white-on-black mask, and a text prompt, returning a PNG from `diffusers/stable-diffusion-xl-1.0-inpainting-0.1`.
 - Request bounds for prompt length, image size, steps, guidance and strength.
 
-The Android editor does **not yet upload photos to `/v1/edit`**. The connection card explicitly reports this. The next integration step is wiring the editor's reviewed mask and selected image to the endpoint, then returning the generated PNG as a preview/new version without overwriting the original.
+The Android client now implements the authenticated multipart `POST /v1/edit` request, validates source and mask image bytes, enforces a 15 MiB limit for each upload, bounds the response to 40 MiB, applies connection/read timeouts, and validates that the response is a supported image. Its unit tests cover multipart construction, successful image responses, authentication and validation errors, other HTTP failures, and invalid response bytes.
+
+The editor does **not yet call this client**: the connection card still reports that image upload is unavailable. The remaining integration work is to pass the selected image and reviewed mask from the editor to `executeInpaint`, then present the returned image as a preview/new version without overwriting the original.
 
 ## API contract
 
 - `GET /health` — requires `Authorization: Bearer <token>`; returns `status`, `model`, `model_loaded`, and `gpu`.
-- `POST /v1/edit` — requires the same bearer token and multipart fields:
+- `POST /v1/edit` — the Android client requires the same bearer token and sends multipart fields:
   - `image`: original image file
   - `mask`: white editable region on black protected region
   - `prompt`: positive edit instruction
   - Optional `negative_prompt`, `steps` (10–35), `guidance_scale` (1–15), `strength` (0.1–1), `seed` (-1 for random)
-  - Response: generated PNG
+  - Android client defaults: 25 steps, guidance scale 7.5 and strength 0.95.
+  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout and 120 s read timeout.
+  - Accepted response content types: PNG, JPEG or `application/octet-stream`; the returned bytes must still have a valid PNG/JPEG signature.
 
 ## Privacy and operational notes
 

@@ -13,7 +13,7 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-The latest verified pre-Wave-3 main build is [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. It passed compile/check, unit tests, lint, debug and minified release APK builds, generated-version validation, Room v7/v11 checks, schema-drift validation and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). The Wave 3 device-gating and Wave 4 documentation commits follow that baseline; use the current main-branch Actions run for their verification.
+The latest fully documented successful baseline remains [workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. It passed compile/check, unit tests, lint, debug and minified release APK builds, generated-version validation, Room v7/v11 checks, schema-drift validation and API 35 Room migration instrumentation, and published `aura-gallery-debug-apk-279`. Later commits add Colab bridge transport, model-download hardening, RAM/heap/ABI gating, documentation updates and MediaStore version-history instrumentation. CI for current HEAD `2d2d155422a8253cea4bd59c2245d41072b983e3` is pending verification; the #279 result is not evidence for those later changes.
 
 ## What is implemented
 
@@ -24,7 +24,7 @@ The latest verified pre-Wave-3 main build is [#279](https://github.com/samredwin
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference.
-- Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, and a user-owned SDXL inpainting notebook. Editor image upload to the Colab endpoint remains the next integration milestone.
+- Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, a user-owned SDXL inpainting notebook and a unit-tested Android multipart transport client. Wiring the editor's selected image and reviewed mask into that client remains open; the editor does not yet run Colab inpainting end to end.
 - AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. The Editor's AI Tools hand off object/text removal to this flow; canvas extension still requires a separate generative image model. Both local models have explicit RAM, app-heap and ABI eligibility rules.
 - Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
 
@@ -56,7 +56,7 @@ The current Room database version is 11. The authoritative exports are app/schem
 - [Google Colab GPU Bridge](docs/GOOGLE_COLAB_GPU_BRIDGE.md) — personal Colab setup, API contract, connection security and current integration scope.
 - [Recognition models](docs/RECOGNITION_MODEL.md) — scene and face model provenance, preprocessing and validation limits.
 - [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the current unsigned CI behavior.
-- [Historical build review](docs/BUILD_REVIEW_2026-11-19.md) — the 19 November snapshot only.
-- [Account 1 change ledger](ACCOUNT_1_CHANGE_LEDGER.md) and [Account 3 archive](docs/account3/ACCOUNT_3_CHANGELOG.md) — historical handoffs, not current ownership maps or implementation checklists.
+- [Historical build review](docs/archive/BUILD_REVIEW_2026-11-19.md) — the 19 November snapshot only.
+- [Archived handoff and build records](docs/archive/) — historical provenance only, not current ownership maps or implementation checklists.
 
 Model binaries are downloaded or generated during the build/runtime flow and verified against pinned SHA-256 values where configured; they are not committed as large binaries. The bundled font and model license notices remain under app/src/main/assets.

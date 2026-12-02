@@ -10,7 +10,7 @@ This roadmap describes the current Android source, not the historic account bran
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
 - Room database version is 11. The checked-in v7 schema is the migration baseline; v11 is the current generated schema.
-- Last fully verified pre-Wave-3 build: [Android workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), commit `012a64f3e58baf9b5d30c07a9ebda915fde24855` on `main`. All configured checks passed, including compile/check, unit tests, lint, debug and minified release APK builds, Room v7/v11 checks, schema-drift guard and API 35 Room migration instrumentation. It published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). Wave 3 and this documentation reconciliation are later main commits; consult the corresponding current Actions run for their result.
+- Latest documented successful baseline: [Android workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. Its configured checks passed and it published `aura-gallery-debug-apk-279`. Subsequent main commits added Colab multipart transport and bridge hardening, model-download retry/atomic-install/checksum protections, RAM/heap/ABI device gating, documentation reconciliation and MediaStore version-history instrumentation. Current HEAD `2d2d155422a8253cea4bd59c2245d41072b983e3` is **pending CI verification**; run #279 does not verify these later commits.
 - CI is JDK 17. It validates benchmark script syntax and fixture tests, and uploads the debug APK artifact on pushes to main with 14-day retention. It does not prove physical-device performance.
 
 ## M0 — Android build foundation
@@ -144,6 +144,8 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Keep continuation-shot groups as suggestions and require explicit save.
 - [x] Use a confirmation step for trash; do not expose permanent deletion through the agent.
 - [x] Add local LaMa ONNX inpainting with brush-selected masks.
+- [x] Implement and unit-test the Android Colab `/v1/edit` multipart transport, bounded uploads/responses, health parsing and HTTP error handling.
+- [ ] Wire the Colab transport into the editor's selected-image/reviewed-mask flow and save the returned result as a separate preview/version; the UI does not yet invoke `executeInpaint`.
 - [x] Declare the required Android dataSync foreground-service type for WorkManager model downloads; verify both LaMa and Qwen downloads on Android 15.
 - [x] Refresh the Room-backed gallery index immediately after AI Erase publishes a derivative.
 - [x] Use on-device OCR to suggest text/watermark regions for review.
@@ -168,11 +170,12 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 ## Cross-milestone quality gates
 
 - [ ] Add a focused regression test for every new behavior; start bug fixes with a failing reproduction when behavior is broken.
-- [ ] Use the committed Gradle wrapper and documented checks.
+- [x] Use the committed Gradle wrapper and documented checks.
 - [ ] Never claim fake IDs, mock media, simulated backup or untested success as working product behavior.
-- [ ] Keep Room migrations explicit; no destructive migration fallback.
+- [x] Keep Room migrations explicit; no destructive migration fallback.
 - [ ] Never commit credentials, signing keys, private media or user tokens.
-- [ ] Keep README, this roadmap and docs/PROJECT_PLAN.md aligned.
+- [x] Keep README, this roadmap and docs/PROJECT_PLAN.md aligned with the 2 December implementation changes; recheck after each subsequent feature commit.
+- [x] Retain obsolete account/build handoff records under `docs/archive/` as provenance, not active implementation instructions.
 - [ ] Commit and push completed work to main and verify the remote commit.
 
 ## M1 — Performance benchmark record
@@ -205,8 +208,11 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-11-29 | Added SFace face embeddings, saved People-group review actions, duplicate review hardening, local agent chat persistence, skill/action bounds and AI Erase/OCR selection refinements. |
 | 2026-11-30 | Added API 35 tone bitmap instrumentation proving independent output bitmap and source-pixel preservation; full export/revert remains open. |
 | 2026-12-01 | Reconciled repository docs to main, committed Room schema v11, added CI schema-drift guard and removed an unreferenced legacy OptimizeScreen composable. GitHub Actions run #259 passed all configured steps, including API 35 Room migration instrumentation, and uploaded aura-gallery-debug-apk-259. |
-| 2026-12-02 | Wave 2 hardened Hilt model downloads, retry handling, atomic installation and SHA-256 validation. Run #279 passed all configured checks and uploaded aura-gallery-debug-apk-279. |
-| 2026-12-02 | Wave 3 added conservative per-model RAM/app-heap/64-bit-ABI gates to both download and runtime availability paths, UI explanations and focused policy tests. Wave 4 reconciled the README, roadmap, project plan and Local Agent guide and added a model-device compatibility reference. |
+| 2026-12-02 | Hardened Local Agent inference with Qwen3 non-thinking turns and deterministic explicit Settings navigation. |
+| 2026-12-02 | Hardened the Colab bridge health handshake, multipart request client, bounded image responses and explicit HTTP 422 handling; added focused client tests. The transport client is not yet wired into the editor workflow. |
+| 2026-12-02 | Hardened Hilt model downloads with bounded retry handling, atomic installation and SHA-256 validation; added download-policy regression tests. |
+| 2026-12-02 | Added per-model RAM/app-heap/64-bit-ABI eligibility gates to download and runtime paths, UI explanations and device-policy tests; reconciled model compatibility guidance. Current-HEAD CI remains pending verification. |
+| 2026-12-02 | Added MediaStore export version-history instrumentation coverage; physical-device execution and full export/revert acceptance remain open. Archived five obsolete account/build handoff records under `docs/archive/`. |
 
 ## Status vocabulary
 
