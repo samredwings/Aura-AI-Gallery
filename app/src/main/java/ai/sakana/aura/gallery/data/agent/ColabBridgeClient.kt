@@ -1,10 +1,11 @@
 package ai.sakana.aura.gallery.data.agent
 
+import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -20,56 +21,60 @@ data class ColabBridgeHealth(
 /**
  * HTTP client for the authenticated Aura Colab bridge.
  *
- * The /health handshake is used by the Connect button, while /v1/edit
- * performs multipart inpainting. The injectable connection factory keeps
- * both operations testable without a live Colab runtime.
+ * Endpoints:
+ * GET  /health
+ * POST /v1/edit
+ *
+ * The injectable connection factory keeps both operations testable
+ * without requiring a live Colab runtime.
  */
 class ColabBridgeClient(
     private val connectionFactory: (URL) -> HttpURLConnection = {
         it.openConnection() as HttpURLConnection
     },
 ) {
+
     suspend fun checkConnection(
         baseUrl: String,
         token: String,
     ): ColabBridgeHealth = withContext(Dispatchers.IO) {
-        require(baseUrl.isNotBlank()) { "Enter the Colab bridge URL." }
-        val endpoint = URL("${baseUrl.trimEnd('/')}/health")
-        val connection = connectionFactory(endpoint).apply {
+        validateCredentials(baseUrl, token)
+
+        val connection = connectionFactory(buildEndpoint(baseUrl, "/health")).apply {
             requestMethod = "GET"
             connectTimeout = HEALTH_TIMEOUT_MS
             readTimeout = HEALTH_TIMEOUT_MS
+            useCaches = false
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
         }
 
         try {
             val status = connection.responseCode
-            if (
-                status == HttpURLConnection.HTTP_UNAUTHORIZED ||
-                status == HttpURLConnection.HTTP_FORBIDDEN
-            ) {
-                error(
+            when (status) {
+                HttpURLConnection.HTTP_UNAUTHORIZED,
+                HttpURLConnection.HTTP_FORBIDDEN -> throw IOException(
                     "Colab rejected the access token. Copy the latest token from the running notebook."
                 )
             }
+
             if (status !in 200..299) {
-                error(
-                    "Colab returned HTTP $status. Check that the notebook server is still running."
+                throw IOException(
+                    "Colab returned HTTP $status. Check that the notebook server is running."
                 )
             }
 
-            val payload = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(payload)
-            check(json.optString("status") == "ok") {
-                "The URL did not return an Aura Colab bridge health response."
+            val payload = connection.inputStream.use { input ->
+                readBounded(
+                    input = input,
+                    maxBytes = MAX_HEALTH_RESPONSE_BYTES,
+                    errorMessage = "Colab health response is too large."
+                ).toString(Charsets.UTF_8)
             }
 
-            ColabBridgeHealth(
-                model = json.optString("model", "SDXL Inpainting"),
-                modelLoaded = json.optBoolean("model_loaded", false),
-                gpu = json.optString("gpu", "GPU status unavailable"),
-            )
+            parseHealthResponse(payload)
+        } catch (error: SocketTimeoutException) {
+            throw IOException("Timed out while checking the Colab bridge.", error)
         } finally {
             connection.disconnect()
         }
@@ -82,21 +87,25 @@ class ColabBridgeClient(
         imageBytes: ByteArray,
         maskBytes: ByteArray,
     ): ByteArray = withContext(Dispatchers.IO) {
-        require(baseUrl.isNotBlank()) { "Enter the Colab bridge URL." }
-        require(token.isNotBlank()) { "Enter the Colab access token." }
-        require(prompt.isNotBlank()) { "Describe the edit before starting inpainting." }
+        validateCredentials(baseUrl, token)
+
+        require(prompt.isNotBlank()) {
+            "Describe the edit before starting inpainting."
+        }
         require(imageBytes.isNotEmpty()) { "The source image is empty." }
         require(maskBytes.isNotEmpty()) { "The inpainting mask is empty." }
         require(imageBytes.size <= MAX_UPLOAD_BYTES) {
-            "The selected image is larger than the 15 MB bridge limit."
+            "The selected image exceeds the 15 MB upload limit."
         }
         require(maskBytes.size <= MAX_UPLOAD_BYTES) {
-            "The mask is larger than the 15 MB bridge limit."
+            "The mask exceeds the 15 MB upload limit."
         }
 
+        val imageMime = detectImageMimeType(imageBytes)
+        val maskMime = detectImageMimeType(maskBytes)
         val boundary = "AuraBoundary-${UUID.randomUUID()}"
-        val endpoint = URL("${baseUrl.trimEnd('/')}/v1/edit")
-        val connection = connectionFactory(endpoint).apply {
+
+        val connection = connectionFactory(buildEndpoint(baseUrl, "/v1/edit")).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -104,8 +113,14 @@ class ColabBridgeClient(
             doInput = true
             useCaches = false
             setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Accept", "image/png, image/jpeg, application/octet-stream")
-            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            setRequestProperty(
+                "Accept",
+                "image/png, image/jpeg, application/octet-stream"
+            )
+            setRequestProperty(
+                "Content-Type",
+                "multipart/form-data; boundary=$boundary"
+            )
             setChunkedStreamingMode(64 * 1024)
         }
 
@@ -118,18 +133,23 @@ class ColabBridgeClient(
                         output,
                         boundary,
                         "guidance_scale",
-                        DEFAULT_GUIDANCE_SCALE.toString(),
+                        DEFAULT_GUIDANCE_SCALE.toString()
                     )
-                    writeTextPart(output, boundary, "strength", DEFAULT_STRENGTH.toString())
-                    writeFilePart(output, boundary, "image", "image", imageBytes)
-                    writeFilePart(output, boundary, "mask", "mask", maskBytes)
+                    writeTextPart(
+                        output,
+                        boundary,
+                        "strength",
+                        DEFAULT_STRENGTH.toString()
+                    )
+                    writeFilePart(output, boundary, "image", imageMime, imageBytes)
+                    writeFilePart(output, boundary, "mask", maskMime, maskBytes)
                     output.write("--$boundary--\r\n".toByteArray(Charsets.UTF_8))
                     output.flush()
                 }
             } catch (error: SocketTimeoutException) {
                 throw IOException(
                     "Timed out while uploading the image to the Colab bridge.",
-                    error,
+                    error
                 )
             }
 
@@ -138,71 +158,168 @@ class ColabBridgeClient(
             } catch (error: SocketTimeoutException) {
                 throw IOException(
                     "Colab GPU processing timed out. Try again when the bridge is responsive.",
-                    error,
+                    error
                 )
             }
 
             when (status) {
                 HttpURLConnection.HTTP_UNAUTHORIZED,
-                HttpURLConnection.HTTP_FORBIDDEN -> {
-                    val detail = readErrorBody(connection)
-                    throw IOException(
-                        "Colab authentication failed (HTTP $status). " +
-                            "Copy the latest access token from the running notebook." +
-                            detail.asSuffix(),
-                    )
-                }
+                HttpURLConnection.HTTP_FORBIDDEN -> throw IOException(
+                    "Colab authentication failed (HTTP $status). " +
+                        "Copy the latest access token from the running notebook." +
+                        readErrorBody(connection).asSuffix()
+                )
 
-                HttpURLConnection.HTTP_ENTITY_TOO_LARGE -> {
-                    val detail = readErrorBody(connection)
-                    throw IOException(
-                        "Colab rejected the upload as too large (HTTP 413). " +
-                            "Image and mask must each be 15 MB or smaller." +
-                            detail.asSuffix(),
-                    )
-                }
+                HttpURLConnection.HTTP_ENTITY_TOO_LARGE -> throw IOException(
+                    "Colab rejected the upload as too large (HTTP 413). " +
+                        "Image and mask must each be 15 MB or smaller." +
+                        readErrorBody(connection).asSuffix()
+                )
 
-                422 -> {
-                    val detail = readErrorBody(connection)
-                    throw IOException(
-                        "Colab could not validate the inpainting request (HTTP 422)." +
-                            detail.asSuffix(),
-                    )
-                }
+                422 -> throw IOException(
+                    "Colab could not validate the inpainting request (HTTP 422)." +
+                        readErrorBody(connection).asSuffix()
+                )
             }
 
             if (status !in 200..299) {
-                val detail = readErrorBody(connection)
                 throw IOException(
-                    "Colab inpainting failed with HTTP $status." + detail.asSuffix()
+                    "Colab inpainting failed with HTTP $status." +
+                        readErrorBody(connection).asSuffix()
                 )
             }
 
-            val contentType = connection.contentType.orEmpty().lowercase()
+            val contentType = connection.contentType
+                .orEmpty()
+                .substringBefore(";")
+                .trim()
+                .lowercase()
+
             if (
                 contentType.isNotBlank() &&
-                !contentType.startsWith("image/") &&
-                !contentType.startsWith("application/octet-stream")
+                contentType != "image/png" &&
+                contentType != "image/jpeg" &&
+                contentType != "application/octet-stream"
             ) {
                 throw IOException(
-                    "Colab returned an unexpected response type: $contentType."
+                    "Colab returned an unsupported response type: $contentType."
                 )
             }
 
-            readResponseBytes(connection).also { result ->
-                if (result.isEmpty()) {
-                    throw IOException("Colab returned an empty inpainting result.")
-                }
+            val result = connection.inputStream.use { input ->
+                readBounded(
+                    input = input,
+                    maxBytes = MAX_RESPONSE_BYTES,
+                    errorMessage = "Colab returned an image larger than 40 MB."
+                )
             }
+
+            if (result.isEmpty()) {
+                throw IOException("Colab returned an empty inpainting result.")
+            }
+
+            try {
+                detectImageMimeType(result)
+            } catch (error: IllegalArgumentException) {
+                throw IOException(
+                    "Colab returned data that is not a supported PNG or JPEG image.",
+                    error
+                )
+            }
+
+            result
         } catch (error: SocketTimeoutException) {
             throw IOException(
                 "Colab GPU processing timed out. Try again when the bridge is responsive.",
-                error,
+                error
             )
         } finally {
             connection.disconnect()
         }
     }
+
+    private fun parseHealthResponse(payload: String): ColabBridgeHealth {
+        val json = try {
+            JsonParser.parseString(payload).asJsonObject
+        } catch (error: Exception) {
+            throw IOException("Colab returned an invalid health response.", error)
+        }
+
+        val status = json.get("status")
+        if (
+            status == null ||
+            !status.isJsonPrimitive ||
+            !status.asJsonPrimitive.isString ||
+            status.asString != "ok"
+        ) {
+            throw IOException(
+                "The URL did not return an Aura Colab bridge health response."
+            )
+        }
+
+        fun stringValue(key: String, default: String): String {
+            val value = json.get(key)
+            return if (
+                value != null &&
+                value.isJsonPrimitive &&
+                value.asJsonPrimitive.isString
+            ) {
+                value.asString
+            } else {
+                default
+            }
+        }
+
+        fun booleanValue(key: String, default: Boolean): Boolean {
+            val value = json.get(key)
+            return if (
+                value != null &&
+                value.isJsonPrimitive &&
+                value.asJsonPrimitive.isBoolean
+            ) {
+                value.asBoolean
+            } else {
+                default
+            }
+        }
+
+        return ColabBridgeHealth(
+            model = stringValue("model", "SDXL Inpainting"),
+            modelLoaded = booleanValue("model_loaded", false),
+            gpu = stringValue("gpu", "GPU status unavailable")
+        )
+    }
+
+    private fun validateCredentials(baseUrl: String, token: String) {
+        require(baseUrl.isNotBlank()) { "Enter the Colab bridge URL." }
+        require(token.isNotBlank()) { "Enter the Colab access token." }
+
+        val url = try {
+            URL(baseUrl.trim().trimEnd('/'))
+        } catch (error: Exception) {
+            throw IllegalArgumentException("Enter a valid Colab bridge URL.", error)
+        }
+
+        require(
+            (url.protocol == "http" || url.protocol == "https") &&
+                url.host.isNotBlank() &&
+                url.userInfo == null &&
+                url.query == null &&
+                url.ref == null
+        ) {
+            "The Colab bridge URL must be a valid HTTP or HTTPS base URL."
+        }
+    }
+
+    private fun buildEndpoint(baseUrl: String, path: String): URL =
+        try {
+            URL("${baseUrl.trim().trimEnd('/')}$path")
+        } catch (error: Exception) {
+            throw IllegalArgumentException(
+                "Unable to construct the Colab endpoint URL.",
+                error
+            )
+        }
 
     private fun writeTextPart(
         output: OutputStream,
@@ -223,63 +340,73 @@ class ColabBridgeClient(
         output: OutputStream,
         boundary: String,
         fieldName: String,
-        fileNamePrefix: String,
+        mimeType: String,
         bytes: ByteArray,
     ) {
-        val mimeType = detectImageMimeType(bytes)
         val extension = if (mimeType == "image/png") "png" else "jpg"
-
         output.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
         output.write(
             (
                 "Content-Disposition: form-data; name=\"$fieldName\"; " +
-                    "filename=\"$fileNamePrefix.$extension\"\r\n"
-            ).toByteArray(Charsets.UTF_8)
+                    "filename=\"$fieldName.$extension\"\r\n"
+                ).toByteArray(Charsets.UTF_8)
         )
-        output.write("Content-Type: $mimeType\r\n\r\n".toByteArray(Charsets.UTF_8))
+        output.write(
+            "Content-Type: $mimeType\r\n\r\n".toByteArray(Charsets.UTF_8)
+        )
         output.write(bytes)
         output.write("\r\n".toByteArray(Charsets.UTF_8))
     }
 
-    private fun readResponseBytes(connection: HttpURLConnection): ByteArray =
-        connection.inputStream.use { input ->
-            val sink = ByteArrayOutputStream()
-            val buffer = ByteArray(16 * 1024)
-            var total = 0
+    private fun readBounded(
+        input: InputStream,
+        maxBytes: Int,
+        errorMessage: String,
+    ): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
 
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-
-                total += read
-                if (total > MAX_RESPONSE_BYTES) {
-                    throw IOException(
-                        "Colab returned an unexpectedly large inpainting result."
-                    )
-                }
-                sink.write(buffer, 0, read)
-            }
-
-            sink.toByteArray()
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > maxBytes - total) throw IOException(errorMessage)
+            total += read
+            output.write(buffer, 0, read)
         }
 
-    private fun detectImageMimeType(bytes: ByteArray): String =
-        if (
+        return output.toByteArray()
+    }
+
+    private fun detectImageMimeType(bytes: ByteArray): String {
+        val isPng =
             bytes.size >= PNG_SIGNATURE.size &&
-            PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
-        ) {
-            "image/png"
-        } else {
-            "image/jpeg"
-        }
+                PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
+
+        if (isPng) return "image/png"
+
+        val isJpeg =
+            bytes.size >= 3 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xD8.toByte() &&
+                bytes[2] == 0xFF.toByte()
+
+        if (isJpeg) return "image/jpeg"
+
+        throw IllegalArgumentException("Unsupported image format. Use PNG or JPEG.")
+    }
 
     private fun readErrorBody(connection: HttpURLConnection): String {
-        val stream = runCatching { connection.errorStream }.getOrNull() ?: return ""
-        val body = runCatching {
-            stream.bufferedReader().use { it.readText() }
-        }.getOrNull()?.trim().orEmpty()
-
-        return body.takeIf(String::isNotBlank)?.take(MAX_ERROR_BODY_CHARS) ?: ""
+        val stream = connection.errorStream ?: return ""
+        return runCatching {
+            stream.use { input ->
+                readBounded(
+                    input = input,
+                    maxBytes = MAX_ERROR_BODY_BYTES,
+                    errorMessage = "Colab error response is too large."
+                ).toString(Charsets.UTF_8)
+            }
+        }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }.orEmpty()
     }
 
     private fun String.asSuffix(): String =
@@ -296,7 +423,8 @@ class ColabBridgeClient(
 
         private const val MAX_UPLOAD_BYTES = 15 * 1024 * 1024
         private const val MAX_RESPONSE_BYTES = 40 * 1024 * 1024
-        private const val MAX_ERROR_BODY_CHARS = 500
+        private const val MAX_HEALTH_RESPONSE_BYTES = 64 * 1024
+        private const val MAX_ERROR_BODY_BYTES = 500
 
         private val PNG_SIGNATURE = byteArrayOf(
             0x89.toByte(),
@@ -306,7 +434,7 @@ class ColabBridgeClient(
             0x0D,
             0x0A,
             0x1A,
-            0x0A,
+            0x0A
         )
     }
 }

@@ -16,7 +16,7 @@ class ColabBridgeClientTest {
 
     @Test
     fun executeInpaint_postsMultipartRequestAndReturnsImageBytes() = runBlocking {
-        val resultBytes = byteArrayOf(1, 2, 3, 4)
+        val resultBytes = PNG_BYTES
 
         val connection = FakeHttpURLConnection(
             responseCodeValue = HttpURLConnection.HTTP_OK,
@@ -114,6 +114,75 @@ class ColabBridgeClientTest {
         assertTrue(health.modelLoaded)
         assertEquals("T4", health.gpu)
         assertEquals("Bearer test-token", connection.getRequestProperty("Authorization"))
+        assertTrue(connection.disconnected)
+    }
+
+
+    @Test
+    fun checkConnection_usesDefaultsForMissingOrWronglyTypedOptionalFields() = runBlocking {
+        val json = """{"status":"ok","model":7,"model_loaded":"true","gpu":null}"""
+        val connection = FakeHttpURLConnection(
+            responseCodeValue = HttpURLConnection.HTTP_OK,
+            responseBytes = json.toByteArray(Charsets.UTF_8),
+            responseContentType = "application/json",
+        )
+
+        val health = ColabBridgeClient { connection }
+            .checkConnection("https://aura.example", "test-token")
+
+        assertEquals("SDXL Inpainting", health.model)
+        assertEquals(false, health.modelLoaded)
+        assertEquals("GPU status unavailable", health.gpu)
+    }
+
+    @Test
+    fun checkConnection_rejectsMalformedJsonAndNonOkStatus() = runBlocking {
+        val invalidPayloads = listOf(
+            "{not-json",
+            """{"status":"error","message":"ok"}""",
+            """{"status":true}""",
+        )
+
+        invalidPayloads.forEach { payload ->
+            val connection = FakeHttpURLConnection(
+                responseCodeValue = HttpURLConnection.HTTP_OK,
+                responseBytes = payload.toByteArray(Charsets.UTF_8),
+                responseContentType = "application/json",
+            )
+
+            try {
+                ColabBridgeClient { connection }
+                    .checkConnection("https://aura.example", "test-token")
+                fail("Expected invalid health payload to be rejected")
+            } catch (error: IOException) {
+                assertTrue(error.message.orEmpty().isNotBlank())
+            }
+
+            assertTrue(connection.disconnected)
+        }
+    }
+
+    @Test
+    fun executeInpaint_rejectsNonImageResponseBytes() = runBlocking {
+        val connection = FakeHttpURLConnection(
+            responseCodeValue = HttpURLConnection.HTTP_OK,
+            responseBytes = byteArrayOf(1, 2, 3, 4),
+            responseContentType = "image/png",
+        )
+
+        try {
+            ColabBridgeClient { connection }.executeInpaint(
+                baseUrl = "https://aura.example",
+                token = "test-token",
+                prompt = "Inpaint",
+                imageBytes = PNG_BYTES,
+                maskBytes = PNG_BYTES,
+            )
+            fail("Expected invalid image response to be rejected")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty().contains("not a supported"))
+        }
+
         assertTrue(connection.disconnected)
     }
 
