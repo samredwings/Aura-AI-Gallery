@@ -1,0 +1,174 @@
+# Aura Generation Intelligence
+
+**Status:** Persistence and domain-validation foundation implemented in Room v12; automatic generation recognition is not yet implemented.
+**Scope:** Local organization of generated images and videos whose visible faces or appearance may change across variations.
+**Product rule:** Keep personal-photo face recognition separate from fictional-character and generation-lineage matching.
+
+## 1. Problem and product goal
+
+Generated media does not behave like a conventional personal photo library. A fictional visual character may have a changed face, hairstyle, outfit, pose, camera angle, rendering style, or scene across generations. A face-identity model alone will split those images incorrectly, while broad scene similarity can mistake two unrelated characters in the same visual style for one character.
+
+Aura should therefore organize generated media using several independent relationships:
+
+- **Same character:** a candidate or user-confirmed relationship between fictional visual subjects; it is not a real-person identity claim.
+- **Same generation job:** outputs associated with one known generation request.
+- **Derived from:** an output with a known parent image or video.
+- **Visually similar:** similar composition, pose, outfit, style, or scene; not identity proof.
+- **Same scene:** related environment or background.
+- **Continuation of:** successive images or shots that appear to belong to one capture/generation sequence.
+- **Video frame of:** a sampled keyframe belongs to a parent video.
+
+The two matching systems share the media catalogue and relationship storage, but do not share identity embeddings or identity decisions.
+
+## 2. Separate intelligence pipelines
+
+### 2.1 Personal Photo Recognition
+
+This remains the existing M2 implementation:
+
+- ML Kit face detection and SFace ONNX embeddings support repeated-person suggestions for real personal media.
+- MobileNet V3 scene embeddings support broad visual similarity and scene suggestions.
+- People groups and AI Sets remain user-reviewable and reversible.
+- A face embedding or candidate cluster is not a verified real-world identity.
+
+### 2.2 Generation Intelligence
+
+This is a separate staged feature:
+
+1. Read trusted Aura generation-job records or supported embedded metadata when available.
+2. Record normalized generation provenance and parent/variation lineage.
+3. Extract a dedicated, versioned visual descriptor for generated assets and selected video keyframes when a suitable model is selected and tested.
+4. Suggest typed media relationships using multiple evidence sources.
+5. Let users create fictional-character groups, confirm matches, split incorrect groups, and remove members.
+6. Present the results as Smart Collections rather than storage-folder albums.
+
+Do not use SFace person embeddings as the deciding signal for fictional-character continuity. Do not claim that general scene embeddings prove the same character. A face-changing character match requires a dedicated model evaluated on representative changed-face pairs and user correction controls.
+
+## 3. Evidence priority and matching behavior
+
+Use the strongest available evidence first:
+
+1. **Aura-recorded lineage:** a known parent media item or job ID created by Aura.
+2. **Supported embedded metadata:** parsed generator/model/seed/workflow fields with an explicit trust label.
+3. **User-managed references:** user-selected reference images and confirmed character membership.
+4. **Dedicated visual features:** a future versioned character/subject descriptor evaluated on face-changed variations.
+5. **Supporting context:** pose, clothing, composition, camera angle, scene, timestamp and style.
+
+Prompt similarity, seed similarity, a shared model, or similar style alone must not auto-confirm a character relationship. Seeds are provider-specific and can be absent or reused. Export/re-encoding can strip metadata. Embedded metadata is untrusted input until validated and must never be treated as cryptographic proof.
+
+### Relationship evidence semantics
+
+- `PROVENANCE` means the relationship is supported by a recorded parent/job/metadata relationship.
+- `VISUAL_MODEL` means a named, versioned visual model produced the evidence.
+- `HEURISTIC` means capture-time, perceptual-hash, scene or other deterministic context was used.
+- `USER` means the user explicitly confirmed or created the relationship.
+
+`confidenceScore` is a bounded raw score (0..1) for sorting/filtering. It is not a calibrated probability or a user-facing accuracy percentage. A `SUGGESTED` relationship must remain separate from `CONFIRMED` and `REJECTED` review states.
+
+Symmetric relationship kinds should be normalized to a canonical endpoint order by the domain layer before persistence. Directional kinds such as `DERIVED_FROM`, `CONTINUATION_OF`, and `VIDEO_FRAME_OF` retain their direction.
+
+## 4. Room v12 persistence foundation
+
+Room v12 preserves every v11 table and adds five tables. New relationships use `media_items.id` as the stable local row reference; source media remains in MediaStore and is not copied into a new storage hierarchy.
+
+| Table | Purpose |
+|---|---|
+| `generation_provenance` | One normalized local provenance record per media item: origin kind, provider/model/job, optional parent, optional prompt/hash/seed, trust label and extraction time. |
+| `media_relationships` | Typed evidence edges with evidence source, raw score, algorithm version, review state and timestamps. |
+| `generation_characters` | User-named fictional-character profiles, separate from personal `person_clusters`. |
+| `generation_character_members` | Explicit or confirmed membership linking media items to a fictional-character profile. |
+| `generation_visual_features` | Model-versioned visual descriptors for an asset/subject/keyframe; these are not face-identity vectors. |
+
+Foreign-key deletion behavior is deliberate: deleting a media row removes dependent memberships, features and relationship edges; a provenance parent or character cover is set to null when that parent/cover media is deleted. The generation asset's own provenance row is removed with the asset. The user-facing app must still honor recoverable trash and must not delete files merely because an index row is removed.
+
+Migration `MIGRATION_11_12` is additive. The v7 historical snapshot remains unchanged. The authoritative Room export is `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json`.
+
+### Data minimization
+
+- Raw prompts are optional. Prefer a local hash when the prompt text is not needed for the feature.
+- Do not log prompts, raw metadata payloads, image crops, video frames, embeddings, content URIs or private filenames.
+- Keep metadata trust explicit: `UNVERIFIED`, `USER_CONFIRMED`, or `AURA_RECORDED`.
+- Do not store arbitrary embedded JSON blobs as trusted instructions or executable workflow content.
+
+## 5. Video strategy
+
+The current M2 video analyzer samples at most three evenly spaced frames and averages scene vectors. That remains the lightweight scene-index baseline; it is not a character-continuity engine.
+
+A future generation-video pipeline should:
+
+- Analyze the parent video without creating user-visible fake gallery images for every frame.
+- Use bounded, configurable keyframe sampling and scene-change detection.
+- Store keyframe time offsets and model-versioned features under the parent media item.
+- Link a keyframe with `VIDEO_FRAME_OF` and relate separate clips only through separate evidence edges.
+- Apply file-size, duration, frame-count, decode-time, memory and thermal budgets.
+- Skip unsupported/oversized media with a visible reason and no retry loop.
+
+Do not extract every frame from long videos on a lower-memory phone.
+
+## 6. Smart Collections experience
+
+The target Albums experience becomes virtual, AI-managed collections rather than a folder browser:
+
+- **People:** personal-photo repeated-person groups from M2.
+- **Characters:** user-managed fictional-character groups from Generation Intelligence.
+- **Generation Sets:** known job, parent image and variation families.
+- **Similar Shots:** visually related compositions and variations.
+- **Moments:** event/scene groupings, not necessarily continuation sequences.
+- **Video Sequences:** parent videos, selected keyframes and related clips.
+
+Use filters for images, videos and both. Offer grid, sequence, timeline and lineage views where appropriate. Smart collection membership is metadata; it does not move or duplicate original files. The UI should show suggestions separately from user-confirmed collections and make merge/split/remove operations reversible.
+
+## 7. Privacy and sensitive media
+
+- Keep generation metadata, visual descriptors and matching local by default.
+- Never upload private images, videos, prompts, face features or generation descriptors for recognition.
+- Do not use the feature to identify real people, search the internet for a person, or infer consent from visual content.
+- Fictional character grouping must remain distinct from real-person face recognition.
+- Provide controls to exclude assets, hide sensitive collections, clear descriptors/provenance indexes, and correct or remove groups.
+- Deleting an index or collection must not imply deleting the original media file.
+- Room/embedding locality is not by itself proof of encryption at rest. A separate audit must verify database, cache, thumbnail and backup encryption before the product claims full at-rest encryption.
+
+## 8. Device and scheduling constraints
+
+The project has a 6 GB Realme C71 / UNISOC T7250 planning target, but no Generation Intelligence model has been validated on that device. Do not infer compatibility from the existing Qwen or LaMa RAM floors.
+
+- Start with metadata-only indexing and reuse existing scene features where semantically appropriate.
+- Run one heavy visual-analysis task at a time.
+- Use WorkManager batches with cancellation, resumability and source-fingerprint invalidation.
+- Pause or throttle analysis during editing, chat inference or video playback.
+- Decode bounded thumbnails/crops; never retain batches of full-resolution bitmaps.
+- Measure peak memory, thermal behavior, battery and latency on physical target devices.
+- Select a dedicated model only after benchmark and license/provenance review.
+
+## 9. Current implementation status
+
+**Implemented in this build:**
+
+- Room v12 entities and DAO for provenance, typed media relationships, fictional character profiles/memberships and versioned generation visual features.
+- Additive v11→v12 migration registered in Hilt's database builder.
+- Domain validation for media IDs, self-parent/self-relationship rejection, supported relationship/evidence kinds, bounded finite scores, and required visual-model version labels.
+- Unit and Android instrumentation tests for domain rules, migration, DAO persistence, duplicate edge prevention and parent deletion behavior.
+
+**Not implemented yet:**
+
+- Embedded metadata parsers for ComfyUI/A1111 or other generator formats.
+- Capture of end-to-end provider job/seed/prompt provenance from the future Aura generation workflows.
+- A dedicated visual character embedding model or inference adapter.
+- Automatic changed-face fictional-character matching.
+- Scene-change/keyframe character tracking across videos.
+- Smart Collections UI, collection search, review UI and settings controls.
+- Labelled accuracy, false-merge/false-split, performance, thermal and privacy acceptance datasets.
+
+The database is a foundation, not a claim that automatic character recognition is already available.
+
+## 10. Future delivery stages and acceptance gates
+
+1. **Provenance ingestion:** parse allowlisted, size-bounded metadata formats; test malformed, missing, stripped and forged metadata; distinguish `AURA_RECORDED`, `USER_CONFIRMED` and `UNVERIFIED`.
+2. **Generation lineage:** capture Aura job/parent relationships and display source history; never auto-confirm visual character identity from lineage alone.
+3. **Character references:** add user-selected reference images and a dedicated, versioned descriptor model; provide explicit user review and correction.
+4. **Visual relationship evaluation:** use a labelled set with changed faces, outfits, angles, art styles, unrelated look-alike characters and similar scenes; measure precision/recall and false merges separately.
+5. **Video continuity:** bounded keyframe sampling, parent-video links, clip-to-clip relationships and resource budgets.
+6. **Smart Collections UI:** People, Characters, Generation Sets, Similar Shots, Moments and Video Sequences with reversible membership controls.
+7. **Hardening:** model licensing, data retention, local storage security, accessibility, migration and representative-device performance.
+
+Do not promote automatic generation matching to production until the labelled evaluation, privacy review and physical-device budgets pass.

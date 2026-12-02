@@ -54,18 +54,19 @@ The application remains a single Android module, organized around these boundari
 
 Keep original media immutable. Edits, AI Erase outputs and other generated results are separate derivatives. Use content URIs and stable MediaStore identity rather than filename or drawable-based identity. Do not introduce destructive Room fallbacks. Keep biometric features and media-derived embeddings on-device; never send private media, content URIs or library metadata to external search.
 
-Scene similarity and face identity are separate signals. Scene vectors describe broad visual content and can connect photos/video frames from related settings. Face embeddings are biometric features that support repeated-person suggestions. Neither signal is proof of identity or a confirmed AI Set until the user reviews and saves the result.
+Scene similarity and face identity are separate signals. Scene vectors describe broad visual content and can connect photos/video frames from related settings. Face embeddings are biometric features that support repeated-person suggestions. Neither signal is proof of identity or a confirmed AI Set until the user reviews and saves the result. Generation Intelligence is a third, separate pipeline: it relates generated assets through provenance, parent/job lineage and future versioned visual descriptors without reusing personal face embeddings as fictional-character identity.
 
 ## 4. Persistence and schema
 
-The current Room database version is 11. The checked-in schema exports are:
+The current Room database version is 12. The checked-in schema exports are:
 
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — authoritative current schema.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — previous schema used as the v11→v12 migration source.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json — authoritative current schema.
 
-The current schema contains 12 entities: media_items, scene_embeddings, detected_faces, face_embeddings, ai_sets, ai_set_memberships, person_clusters, edit_history, recognition_progress, media_versions, agent_skills and agent_messages.
+The current schema contains 17 entities: the 12 v11 entities plus generation_provenance, media_relationships, generation_characters, generation_character_members and generation_visual_features.
 
-The migration chain preserves the historical progression through v11. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills and local agent message history. API 35 Android instrumentation tests exercise supported migration paths, including the v7 baseline and migration to v11.
+The migration chain preserves the historical progression through v12. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local agent message history, and the additive Generation Intelligence tables. API 35 Android instrumentation tests exercise the historical v7 baseline and the v11→v12 migration.
 
 Do not hand-edit an exported schema. Generate it with the configured KSP task, inspect the diff, commit the authoritative JSON, and rely on CI's schema-drift check to reject uncommitted generated changes.
 
@@ -79,6 +80,7 @@ Do not hand-edit an exported schema. Generate it with the configured KSP task, i
 | Deduplication / M3 | SHA-256 exact duplicates, dHash similar-photo candidates, LSH/Hamming filtering, review UI and recoverable trash actions | Real-library performance and complete review/restore acceptance |
 | Tone editor / M3 | Room edit history, named presets, preview/export ColorMatrix, rotation/crop export options, JPEG quality/folder preferences and a progress sheet | End-to-end MediaStore export/revert and metadata preservation across varied images |
 | Local Agent / M5 | Qwen3 0.6B local CPU chat, bounded action allowlist, locally persisted chat, skill import, continuation-shot suggestions, trash/restore actions, RAM/app-heap/64-bit-ABI model gates | Real-device inference/memory/thermal validation and labelled sequence evaluation |
+| Generation Intelligence / M6 foundation | Room v12 provenance, typed media relationships, fictional-character profiles/memberships, versioned generation-feature storage and domain validation | Metadata adapters, dedicated character model, automatic matching, video keyframes, Smart Collections UI, labelled accuracy/privacy/device evaluation |
 | AI Erase / M5 | Manual masks, on-device OCR preselection for text/watermark prompts, local LaMa ONNX inpainting, new derivative and version metadata, device RAM/app-heap/64-bit-ABI gate | Real-photo quality benchmark plus physical-device inference/memory/thermal validation |
 | Cloud / M4 | Dependencies and disabled UI gates exist; no provider-backed backup/sync is accepted as shipped | Provider auth, secure credential storage, idempotent upload, recovery and real-account tests |
 
@@ -115,6 +117,11 @@ Local model availability is screened before download and inference using device-
 **Implementation:** local agent, skill guidance, continuation suggestions, recoverable trash/restore, AI Erase and Room-backed media/chat versioning are present.
 **Acceptance:** open for model quality, accessibility, security, dependency, performance, memory and install/update reviews.
 
+### M6 — Generation Intelligence (staged; not yet production feature-complete)
+**Foundation implemented:** additive Room v12 persistence for generation provenance, typed relationships, user-managed fictional-character profiles/memberships and versioned generation visual features; pure domain validation and migration/DAO tests are included.
+**Not implemented:** generator metadata parsers, dedicated character descriptor model, automatic face-changing character matches, video keyframe continuity, Smart Collections UI and labelled quality evaluation. These stages must not reuse personal SFace identity embeddings as fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md).
+**Acceptance:** model/license review, labelled changed-face evaluation, false-merge/false-split metrics, reversible user corrections, privacy/security review and physical-device memory/thermal/performance evidence.
+
 A screen, progress indicator or successful compile is not by itself milestone acceptance. Every exit criterion must have concrete evidence.
 
 ## 7. Build, CI and delivery
@@ -125,7 +132,7 @@ Local verification from the repository root:
     ./gradlew --no-daemon :app:assembleDebug
     ./gradlew --no-daemon :app:assembleRelease
 
-GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v11 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
+GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v12 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
 
 The last fully verified pre-Wave-3 run is [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). The Wave 3 implementation and this documentation update are later commits; use the current main-branch Actions run for their verification.
 

@@ -28,7 +28,7 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
-    fun migration1To11_preservesMediaAcrossFullHistoricalChain() {
+    fun migration1To12_preservesMediaAcrossFullHistoricalChain() {
         helper.createDatabase(TEST_DATABASE, 1).apply {
             insertMedia("content://aura/migration-v1")
             close()
@@ -36,7 +36,7 @@ class AuraGalleryDatabaseMigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(
             TEST_DATABASE,
-            11,
+            12,
             true,
             AuraGalleryDatabase.MIGRATION_1_2,
             AuraGalleryDatabase.MIGRATION_2_3,
@@ -48,10 +48,18 @@ class AuraGalleryDatabaseMigrationTest {
             AuraGalleryDatabase.MIGRATION_8_9,
             AuraGalleryDatabase.MIGRATION_9_10,
             AuraGalleryDatabase.MIGRATION_10_11,
+            AuraGalleryDatabase.MIGRATION_11_12,
         )
         try {
             assertMediaPreserved(migrated, "content://aura/migration-v1")
             assertTableExists(migrated, "agent_messages")
+            listOf(
+                "generation_provenance",
+                "media_relationships",
+                "generation_characters",
+                "generation_character_members",
+                "generation_visual_features",
+            ).forEach { tableName -> assertTableExists(migrated, tableName) }
             listOf(
                 "scene_embeddings",
                 "detected_faces",
@@ -64,6 +72,40 @@ class AuraGalleryDatabaseMigrationTest {
                 "media_versions",
                 "agent_skills",
             ).forEach { tableName -> assertTableExists(migrated, tableName) }
+        } finally {
+            migrated.close()
+        }
+    }
+
+
+    @Test
+    fun migration11To12_addsGenerationIntelligenceWithoutChangingExistingMedia() {
+        helper.createDatabase(TEST_DATABASE, 11).apply {
+            insertMedia("content://aura/migration-v11-v12")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            12,
+            true,
+            AuraGalleryDatabase.MIGRATION_11_12,
+        )
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v11-v12")
+            listOf(
+                "generation_provenance",
+                "media_relationships",
+                "generation_characters",
+                "generation_character_members",
+                "generation_visual_features",
+            ).forEach { tableName -> assertTableExists(migrated, tableName) }
+            val foreignKeys = migrated.query("PRAGMA foreign_key_list(generation_provenance)")
+            try {
+                assertTrue(foreignKeys.moveToFirst())
+            } finally {
+                foreignKeys.close()
+            }
         } finally {
             migrated.close()
         }

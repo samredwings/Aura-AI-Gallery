@@ -55,7 +55,7 @@ The People screen presents suggested repeated-person groups separately from save
 
 ## 3. Room persistence
 
-The current Room schema is version 11. Recognition data is stored in distinct tables:
+The current Room schema is version 12. Personal recognition remains in its existing distinct tables:
 
 - scene_embeddings — scene model version, source fingerprint, vector bytes and dimensions.
 - detected_faces — media URI, frame timestamp, face index, normalized bounds and face angles.
@@ -64,9 +64,23 @@ The current Room schema is version 11. Recognition data is stored in distinct ta
 - ai_sets and ai_set_memberships — user-managed visual/scene groups and their media members.
 - recognition_progress — resumable/progress state for library analysis.
 
-The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json. The authentic v7 export is retained for migration tests.
+The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json. The authentic v7 and v11 exports are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
 
-## 4. Licensing and provenance notes
+
+## 4. Generation Intelligence is a separate pipeline
+
+Room v12 adds the persistence foundation for AI-generated image/video continuity, but the existing MobileNet V3 scene vectors and SFace face embeddings do not implement fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md) for the architecture and exact implementation status.
+
+The separation is intentional:
+
+- SFace remains for user-reviewed repeated-person suggestions in personal photos. Do not use it as the deciding model for fictional characters whose generated faces may change.
+- MobileNet V3 remains a broad scene/visual feature extractor. It can suggest related visual content, but does not prove the same character or generation family.
+- Generation provenance and typed media relationships are stored separately from personal face identity. The current v12 schema stores metadata, evidence relationships, user-managed fictional character profiles and a versioned visual-feature slot.
+- No dedicated character embedding model, generation metadata parser, automatic character matcher or keyframe-continuity engine is shipped by the v12 foundation.
+
+A future character matcher must be evaluated on labelled face-changed variations, different outfits/angles/styles, unrelated look-alike characters and similar-but-unrelated scenes. Scores are not probabilities until calibrated. Keep suggestions separate from user-confirmed memberships and make corrections reversible.
+
+## 5. Licensing and provenance notes
 
 The OpenCV Zoo SFace model directory contains an Apache License 2.0 notice and states that files in the directory are licensed under Apache 2.0. Aura records the upstream notice and attribution in the bundled model-license assets. This directory notice does not by itself resolve every question about the underlying training data or every downstream redistribution scenario.
 
@@ -74,7 +88,7 @@ OpenCV Zoo issue #313 asks about training-data provenance and commercial redistr
 
 The model project's reported evaluation accuracy (0.9932 in its README) is an upstream benchmark, not an Aura result and not accuracy measured on the user's library. Aura has not published validated face-identification precision/recall. Do not reuse the model benchmark as a product claim.
 
-## 5. Source and compliance links
+## 6. Source and compliance links
 
 - OpenCV Zoo SFace model README and directory license: https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
 - Exact quantized model and checksum: https://huggingface.co/opencv/opencv_zoo/blob/main/models/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx

@@ -99,15 +99,15 @@ This is targeted inpainting, not general prompt-driven image generation. The Edi
 
 ## 3. Chat, skills and media-version persistence
 
-The current Room database is version 11.
+The current Room database is version 12.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
 - agent_messages stores local chat messages, generated row IDs and timestamps. UI rows retain these values rather than deriving keys from position or message text.
 
-Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
+Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds the Generation Intelligence persistence tables without changing the agent-message contract. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
-The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json.
+The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json.
 
 ## 4. Implementation map
 

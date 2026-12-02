@@ -6,8 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class],
-    version = 11,
+    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class],
+    version = 12,
     exportSchema = true,
 )
 abstract class AuraGalleryDatabase : RoomDatabase() {
@@ -17,8 +17,27 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun mediaVersionDao(): MediaVersionDao
     abstract fun agentSkillDao(): AgentSkillDao
     abstract fun agentMessageDao(): AgentMessageDao
+    abstract fun generationIntelligenceDao(): GenerationIntelligenceDao
 
     companion object {
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS generation_provenance (mediaItemId INTEGER NOT NULL, originKind TEXT NOT NULL, providerId TEXT, modelId TEXT, modelVersion TEXT, jobId TEXT, parentMediaItemId INTEGER, prompt TEXT, promptHash TEXT, seed TEXT, metadataTrust TEXT NOT NULL, extractedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(mediaItemId), FOREIGN KEY(mediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(parentMediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE SET NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_provenance_parentMediaItemId ON generation_provenance(parentMediaItemId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_provenance_jobId ON generation_provenance(jobId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS media_relationships (fromMediaItemId INTEGER NOT NULL, toMediaItemId INTEGER NOT NULL, relationshipType TEXT NOT NULL, evidenceSource TEXT NOT NULL, confidenceScore REAL, algorithmVersion TEXT, reviewState TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, reviewedAtEpochMillis INTEGER, id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(fromMediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(toMediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_media_relationships_fromMediaItemId_toMediaItemId_relationshipType ON media_relationships(fromMediaItemId, toMediaItemId, relationshipType)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_media_relationships_toMediaItemId ON media_relationships(toMediaItemId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_media_relationships_relationshipType_reviewState ON media_relationships(relationshipType, reviewState)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS generation_characters (id TEXT NOT NULL, name TEXT NOT NULL, coverMediaItemId INTEGER, createdAtEpochMillis INTEGER NOT NULL, updatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(coverMediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE SET NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_characters_coverMediaItemId ON generation_characters(coverMediaItemId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS generation_character_members (characterId TEXT NOT NULL, mediaItemId INTEGER NOT NULL, membershipSource TEXT NOT NULL, addedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(characterId, mediaItemId), FOREIGN KEY(characterId) REFERENCES generation_characters(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(mediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_character_members_mediaItemId ON generation_character_members(mediaItemId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS generation_visual_features (mediaItemId INTEGER NOT NULL, featureModelId TEXT NOT NULL, subjectIndex INTEGER NOT NULL, frameTimeMillis INTEGER NOT NULL, sourceFingerprint TEXT NOT NULL, vectorBytes BLOB NOT NULL, dimensions INTEGER NOT NULL, analyzedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(mediaItemId, featureModelId, subjectIndex, frameTimeMillis), FOREIGN KEY(mediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_visual_features_featureModelId ON generation_visual_features(featureModelId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generation_visual_features_sourceFingerprint ON generation_visual_features(sourceFingerprint)")
+            }
+        }
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS agent_messages (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fromUser` INTEGER NOT NULL, `text` TEXT NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL)")

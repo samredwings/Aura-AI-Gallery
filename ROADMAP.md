@@ -9,7 +9,7 @@ This roadmap describes the current Android source, not the historic account bran
 ## Current repository and CI status
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
-- Room database version is 11. The checked-in v7 schema is the migration baseline; v11 is the current generated schema.
+- Room database version is 12. The checked-in v7 schema is the historical migration baseline; v12 is the current generated schema, with v11 retained as the immediate migration source.
 - Latest documented successful baseline: [Android workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. Its configured checks passed and it published `aura-gallery-debug-apk-279`. Subsequent main commits added Colab multipart transport and bridge hardening, model-download retry/atomic-install/checksum protections, RAM/heap/ABI device gating, documentation reconciliation and MediaStore version-history instrumentation. Current HEAD `2d2d155422a8253cea4bd59c2245d41072b983e3` is **pending CI verification**; run #279 does not verify these later commits.
 - CI is JDK 17. It validates benchmark script syntax and fixture tests, and uploads the debug APK artifact on pushes to main with 14-day retention. It does not prove physical-device performance.
 
@@ -24,7 +24,7 @@ This roadmap describes the current Android source, not the historic account bran
 - [x] Add GitHub Actions build, lint, unit-test, debug APK and minified release APK jobs.
 - [x] Upload a debug APK artifact from main pushes.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
-- [x] Commit the authentic Room v7 baseline and generated Room v11 schema.
+- [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v12); retain v11 as a migration source.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
 The release APK built by CI is minified but unsigned. The workflow does not currently publish a signed release artifact.
@@ -167,6 +167,26 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 
 The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityManager.memoryClass` and `Build.SUPPORTED_ABIS`. Qwen3 0.6B requires at least 4,096 MiB reported device RAM and a 256 MiB app heap; LaMa requires 3,072 MiB and a 192 MiB app heap. Both models require `arm64-v8a` or `x86_64`. Unknown RAM and unsupported ABIs fail closed. These are conservative eligibility heuristics, not measured inference-performance guarantees; physical-device download, initialization, memory, thermal and latency validation remains open. See [model device compatibility](docs/MODEL_DEVICE_COMPATIBILITY.md).
 
+## M6 — Generation Intelligence foundation (staged feature)
+
+**Status: Persistence/domain foundation implemented; automatic generation recognition is not complete.** This stage is intentionally separate from personal-photo M2 face recognition.
+
+- [x] Preserve existing MediaStore, Room, scene recognition, People and AI Set pipelines.
+- [x] Add Room v12 generation provenance records with optional parent, provider/model/job, optional prompt/hash/seed and metadata-trust label.
+- [x] Add typed `media_relationships` with evidence source, bounded raw score, algorithm version and review state.
+- [x] Add user-managed fictional-character profiles and membership separate from personal `person_clusters`.
+- [x] Add a versioned visual-feature storage slot separate from face identity embeddings.
+- [x] Add pure domain validation and register an additive v11→v12 migration.
+- [ ] Add supported, size-bounded generation metadata adapters and explicit trust handling.
+- [ ] Capture parent/job lineage from Aura generation workflows.
+- [ ] Select and validate a dedicated character/subject feature model that tolerates face changes; do not use SFace as fictional-character identity.
+- [ ] Build bounded video keyframe/scene-change indexing and parent-video relationships.
+- [ ] Build Smart Collections UI for People, Characters, Generation Sets, Similar Shots, Moments and Video Sequences.
+- [ ] Evaluate labelled changed-face variations, unrelated look-alikes, different outfits/styles, false merges/false splits and user-correction quality.
+- [ ] Complete privacy, licensing, cache/encryption, memory, battery and physical-device validation.
+
+**M6 boundary:** provenance and user-confirmed lineage are usable foundations. Visual-model similarities remain suggestions; metadata is untrusted unless Aura-recorded or user-confirmed. No automatic fictional-character matching is shipped by the v12 schema change. See `docs/GENERATION_INTELLIGENCE.md`.
+
 ## Cross-milestone quality gates
 
 - [ ] Add a focused regression test for every new behavior; start bug fixes with a failing reproduction when behavior is broken.
@@ -213,6 +233,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-12-02 | Hardened Hilt model downloads with bounded retry handling, atomic installation and SHA-256 validation; added download-policy regression tests. |
 | 2026-12-02 | Added per-model RAM/app-heap/64-bit-ABI eligibility gates to download and runtime paths, UI explanations and device-policy tests; reconciled model compatibility guidance. Current-HEAD CI remains pending verification. |
 | 2026-12-02 | Added MediaStore export version-history instrumentation coverage; physical-device execution and full export/revert acceptance remain open. Archived five obsolete account/build handoff records under `docs/archive/`. |
+| 2026-12-02 | Added additive Room v12 Generation Intelligence foundation: provenance, typed media relationships, fictional-character groups, versioned visual-feature storage, domain validation and migration tests. Automatic character/video recognition and Smart Collections UI remain future work. |
 
 ## Status vocabulary
 
