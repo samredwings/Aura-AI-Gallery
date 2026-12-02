@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.data.agent
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -10,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
 import javax.inject.Inject
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Singleton
@@ -27,6 +29,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
         val request = OneTimeWorkRequestBuilder<AgentModelDownloadWorker>()
             .setInputData(workDataOf(AgentModelDownloadWorker.KEY_MODEL_ID to modelId))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         workManager.enqueueUniqueWork(workName(modelId), ExistingWorkPolicy.KEEP, request)
     }
