@@ -56,7 +56,7 @@ Implementation is not equivalent to acceptance. Recognition quality, AI Erase qu
 
 ## Current build and validation references
 
-- Current project status and milestone gates: README.md and ROADMAP.md.
+- Current project status and milestone gates: ../../README.md and ../../ROADMAP.md.
 - Architecture, schema and build baseline: ../PROJECT_PLAN.md.
 - Physical-device benchmark procedure: docs/DEVICE_PERFORMANCE_VALIDATION.md.
 - Latest verified GitHub Actions verification as of the 1 December documentation refresh: [run #259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376). It passed all configured steps, including API 35 migration instrumentation, and published `aura-gallery-debug-apk-259`.
