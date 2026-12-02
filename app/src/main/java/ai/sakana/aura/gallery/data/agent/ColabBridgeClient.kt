@@ -162,7 +162,7 @@ class ColabBridgeClient(
                     )
                 }
 
-                HttpURLConnection.HTTP_UNPROCESSABLE_ENTITY -> {
+                422 -> {
                     val detail = readErrorBody(connection)
                     throw IOException(
                         "Colab could not validate the inpainting request (HTTP 422)." +
