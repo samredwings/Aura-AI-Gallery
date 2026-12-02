@@ -8,9 +8,14 @@ import android.graphics.ColorMatrix
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import ai.sakana.aura.gallery.data.local.AuraGalleryDatabase
+import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -29,6 +34,9 @@ class MediaEditorExporterMediaStoreTest {
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val resolver = context.contentResolver
+        val historyDatabase = Room.inMemoryDatabaseBuilder(context, AuraGalleryDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
         val sourceName = "Aura_Export_Source_\${System.nanoTime()}.png"
         val derivativeNamePrefix = "Aura_Edit_"
         val sourceValues = ContentValues().apply {
@@ -113,6 +121,31 @@ class MediaEditorExporterMediaStoreTest {
             }
             assertTrue(published)
 
+            // Exercise the same metadata builder and Room DAO used by GalleryViewModel after export.
+            runBlocking {
+                val metadata = ToneEditVersionMetadata.create(
+                    sourceContentUri = sourceUri.toString(),
+                    versionContentUri = exportedUri.toString(),
+                    params = EditParams(saturation = -1f),
+                    rotationDegrees = 0,
+                    cropAspectRatio = null,
+                    createdAtEpochMillis = 1_700_000_000_000L,
+                )
+                historyDatabase.mediaVersionDao().insertVersion(metadata)
+
+                val versions = historyDatabase.mediaVersionDao()
+                    .observeVersions(sourceUri.toString())
+                    .first()
+                assertEquals(1, versions.size)
+                assertEquals(sourceUri.toString(), versions.single().sourceContentUri)
+                assertEquals(exportedUri.toString(), versions.single().versionContentUri)
+                assertEquals("TONE_EDIT", versions.single().operation)
+                assertEquals(ToneEditVersionMetadata.MODEL_ID, versions.single().modelId)
+                assertEquals(1_700_000_000_000L, versions.single().createdAtEpochMillis)
+                assertEquals(exportedUri.toString(), historyDatabase.mediaVersionDao()
+                    .findVersion(exportedUri.toString())?.versionContentUri)
+            }
+
             val derivative = resolver.openInputStream(exportedUri)!!.use(BitmapFactory::decodeStream)
             assertNotNull("Published derivative must be readable by the system media provider.", derivative)
             derivative!!.let { bitmap ->
@@ -130,6 +163,7 @@ class MediaEditorExporterMediaStoreTest {
             }
         } finally {
             sourceBitmap.recycle()
+            historyDatabase.close()
             derivativeUri?.let { resolver.delete(it, null, null) }
             resolver.delete(sourceUri, null, null)
         }
