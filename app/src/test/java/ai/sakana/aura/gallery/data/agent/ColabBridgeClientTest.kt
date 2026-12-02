@@ -102,7 +102,7 @@ class ColabBridgeClientTest {
     @Test
     fun executeInpaint_reportsValidationFailure() = runBlocking {
         assertHttpFailure(
-            status = HttpURLConnection.HTTP_UNPROCESSABLE_ENTITY,
+            status = 422,
             expectedMessage = "could not validate",
         )
     }
