@@ -106,7 +106,8 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Write output via MediaStore with IS_PENDING until the export is complete; delete incomplete output on failure.
 - [x] Add progress reporting and move bitmap work off the main thread.
 - [x] Preserve source pixels for identity edits in Android bitmap-level tests and prove saturation edits only change the derivative.
-- [x] Add a real-MediaStore export instrumentation test for a distinct derivative, IS_PENDING publication, readable output and unchanged source pixels (test compiled; device execution pending).\n- [ ] Execute the MediaStore export test on an API 35 emulator and physical device, and add an end-to-end revert/version-history assertion.
+- [x] Add a real-MediaStore export instrumentation test for a distinct derivative, IS_PENDING publication, readable output and unchanged source pixels (test compiled; device execution pending).
+- [ ] Execute the MediaStore export test on an API 35 emulator and physical device, and add an end-to-end revert/version-history assertion.
 - [ ] Verify EXIF, orientation and optional edit metadata behavior on a varied image corpus.
 
 **M3 exit criteria:** exact same-byte files are detected, recompressed copies are similar rather than exact, exports appear in the system gallery, and revert never overwrites or degrades the original.
