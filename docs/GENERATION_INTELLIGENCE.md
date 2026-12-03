@@ -1,4 +1,54 @@
-ob ID created by Aura.
+# Aura Generation Intelligence
+
+**Status:** Initial user-facing workflow implemented on 3 December 2026 on top of Room v12. Supported PNG metadata import, explicit trust, user-managed character groups, manual lineage and Smart Collections views are available. Automatic character recognition and video keyframe intelligence are not implemented.
+**Scope:** Local organization of generated images and videos whose visible faces or appearance may change across variations.
+**Product rule:** Keep personal-photo face recognition separate from fictional-character and generation-lineage matching.
+
+## 1. Problem and product goal
+
+Generated media does not behave like a conventional personal photo library. A fictional visual character may have a changed face, hairstyle, outfit, pose, camera angle, rendering style, or scene across generations. A face-identity model alone will split those images incorrectly, while broad scene similarity can mistake two unrelated characters in the same visual style for one character.
+
+Aura should therefore organize generated media using several independent relationships:
+
+- **Same character:** a candidate or user-confirmed relationship between fictional visual subjects; it is not a real-person identity claim.
+- **Same generation job:** outputs associated with one known generation request.
+- **Derived from:** an output with a known parent image or video.
+- **Visually similar:** similar composition, pose, outfit, style, or scene; not identity proof.
+- **Same scene:** related environment or background.
+- **Continuation of:** successive images or shots that appear to belong to one capture/generation sequence.
+- **Video frame of:** a sampled keyframe belongs to a parent video.
+
+The two matching systems share the media catalogue and relationship storage, but do not share identity embeddings or identity decisions.
+
+## 2. Separate intelligence pipelines
+
+### 2.1 Personal Photo Recognition
+
+This remains the existing M2 implementation:
+
+- ML Kit face detection and SFace ONNX embeddings support repeated-person suggestions for real personal media.
+- MobileNet V3 scene embeddings support broad visual similarity and scene suggestions.
+- People groups and AI Sets remain user-reviewable and reversible.
+- A face embedding or candidate cluster is not a verified real-world identity.
+
+### 2.2 Generation Intelligence
+
+This is a separate staged feature:
+
+1. Read trusted Aura generation-job records or supported embedded metadata when available.
+2. Record normalized generation provenance and parent/variation lineage.
+3. Extract a dedicated, versioned visual descriptor for generated assets and selected video keyframes when a suitable model is selected and tested.
+4. Suggest typed media relationships using multiple evidence sources.
+5. Let users create fictional-character groups, confirm matches, split incorrect groups, and remove members.
+6. Present the results as Smart Collections rather than storage-folder albums.
+
+Do not use SFace person embeddings as the deciding signal for fictional-character continuity. Do not claim that general scene embeddings prove the same character. A face-changing character match requires a dedicated model evaluated on representative changed-face pairs and user correction controls.
+
+## 3. Evidence priority and matching behavior
+
+Use the strongest available evidence first:
+
+1. **Aura-recorded lineage:** a known parent media item or job ID created by Aura.
 2. **Supported embedded metadata:** parsed generator/model/seed/workflow fields with an explicit trust label.
 3. **User-managed references:** user-selected reference images and confirmed character membership.
 4. **Dedicated visual features:** a future versioned character/subject descriptor evaluated on face-changed variations.

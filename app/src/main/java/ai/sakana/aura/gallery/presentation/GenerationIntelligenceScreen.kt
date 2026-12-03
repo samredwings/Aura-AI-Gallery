@@ -1,4 +1,255 @@
-        OutlinedButton(onClick = { addingTo = character }, modifier = Modifier.fillMaxWidth()) {
+package ai.sakana.aura.gallery.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PeopleOutline
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ai.sakana.aura.gallery.data.local.GenerationCharacterEntity
+import ai.sakana.aura.gallery.data.local.GenerationCharacterMemberEntity
+import ai.sakana.aura.gallery.data.local.GenerationProvenanceEntity
+import ai.sakana.aura.gallery.data.local.MediaRelationshipEntity
+import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.JetBrainsMono
+import ai.sakana.aura.gallery.design.Manrope
+import ai.sakana.aura.gallery.domain.model.MediaItem
+
+private enum class GenerationTab(val label: String) { COLLECTIONS("Collections"), CHARACTERS("Characters"), LINEAGE("Lineage") }
+
+@Composable
+fun GenerationIntelligenceScreen(
+    viewModel: GenerationIntelligenceViewModel,
+    items: List<MediaItem>,
+    onBack: () -> Unit,
+    onOpenPeople: () -> Unit,
+    onOpenAiSets: () -> Unit,
+) {
+    val characters by viewModel.characters.collectAsState()
+    val members by viewModel.characterMembers.collectAsState()
+    val relationships by viewModel.relationships.collectAsState()
+    val provenance by viewModel.provenance.collectAsState()
+    val status by viewModel.status.collectAsState()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var relationshipFilter by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Generation Intelligence", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text("LOCAL · USER-CONTROLLED · NON-DESTRUCTIVE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp)
+            }
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(22.dp))
+        }
+        ScrollableTabRow(
+            selectedTabIndex = tab,
+            containerColor = AuraTokens.Void,
+            contentColor = AuraTokens.Safelight,
+        ) {
+            GenerationTab.entries.forEachIndexed { index, destination ->
+                Tab(
+                    selected = tab == index,
+                    onClick = { tab = index },
+                    text = { Text(destination.label, fontFamily = Manrope, fontSize = 12.sp) },
+                )
+            }
+        }
+        if (status != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(AuraTokens.Surface2).clickable { viewModel.clearStatus() }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(status.orEmpty(), color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("DISMISS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
+            }
+        }
+        when (GenerationTab.entries[tab]) {
+            GenerationTab.COLLECTIONS -> CollectionsPanel(
+                characters, members, relationships, provenance,
+                onOpenPeople, onOpenAiSets,
+                onOpenCharacters = { tab = 1 },
+                onOpenLineage = { filter -> relationshipFilter = filter; tab = 2 },
+            )
+            GenerationTab.CHARACTERS -> CharactersPanel(viewModel, items, characters, members)
+            GenerationTab.LINEAGE -> LineagePanel(viewModel, items, relationships, provenance, relationshipFilter)
+        }
+    }
+}
+
+@Composable
+private fun CollectionsPanel(
+    characters: List<GenerationCharacterEntity>,
+    members: List<GenerationCharacterMemberEntity>,
+    relationships: List<MediaRelationshipEntity>,
+    provenance: List<GenerationProvenanceEntity>,
+    onOpenPeople: () -> Unit,
+    onOpenAiSets: () -> Unit,
+    onOpenCharacters: () -> Unit,
+    onOpenLineage: (String?) -> Unit,
+) {
+    val content = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+    Column(content, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("SMART COLLECTIONS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
+        Text(
+            "Collections are references to your library, not duplicate files. Similarity never proves identity, and character groups stay separate from personal People groups.",
+            color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 12.sp,
+        )
+        SmartCollectionCard("People", "Personal-photo face groups", Icons.Outlined.PeopleOutline, null, onOpenPeople)
+        SmartCollectionCard("Characters", "Fictional visual subjects managed by you", Icons.Outlined.AutoAwesome, "${characters.size} characters · ${members.size} memberships", onOpenCharacters)
+        SmartCollectionCard(
+            "Generation Sets", "Known parent and generation-job relationships", Icons.Outlined.CollectionsBookmark,
+            "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType in setOf("DERIVED_FROM", "SAME_GENERATION_JOB") }} confirmed links",
+        ) { onOpenLineage("GENERATION_SETS") }
+        SmartCollectionCard(
+            "Similar Shots", "Manually confirmed visual/composition relationships", Icons.Outlined.ImageSearch,
+            "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType == "VISUALLY_SIMILAR" }} confirmed links",
+        ) { onOpenLineage("VISUALLY_SIMILAR") }
+        SmartCollectionCard(
+            "Moments", "Scene relationships kept separate from character identity", Icons.Outlined.PhotoLibrary,
+            "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType == "SAME_SCENE" }} confirmed links",
+        ) { onOpenLineage("SAME_SCENE") }
+        SmartCollectionCard(
+            "Video Sequences", "User-linked clip continuity; keyframe indexing is future work", Icons.Outlined.VideoLibrary,
+            "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType == "CONTINUATION_OF" }} confirmed links",
+        ) { onOpenLineage("CONTINUATION_OF") }
+        SmartCollectionCard("AI Sets", "Existing on-device scene collections", Icons.Outlined.FolderSpecial, null, onOpenAiSets)
+        val imported = provenance.count { it.originKind == "EMBEDDED_METADATA" }
+        Text("$imported assets have locally imported generator metadata. Imported metadata is unverified until you confirm it.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SmartCollectionCard(title: String, subtitle: String, icon: ImageVector, count: String?, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(subtitle, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                if (count != null) Text(count, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharactersPanel(
+    viewModel: GenerationIntelligenceViewModel,
+    items: List<MediaItem>,
+    characters: List<GenerationCharacterEntity>,
+    members: List<GenerationCharacterMemberEntity>,
+) {
+    var showCreate by rememberSaveable { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<GenerationCharacterEntity?>(null) }
+    var addingTo by remember { mutableStateOf<GenerationCharacterEntity?>(null) }
+    val mediaById = remember(items) { items.associateBy(MediaItem::id) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("YOUR FICTIONAL CHARACTERS", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Only assets you add or confirm belong here. No face-identity model is used.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+            }
+            Button(onClick = { showCreate = true }) { Icon(Icons.Outlined.Add, null); Text("Create") }
+        }
+        if (characters.isEmpty()) {
+            EmptyRule("No character groups yet", "Create a fictional-character profile, then add reference images or variations from your library.")
+        }
+        characters.forEach { character ->
+            val characterMembers = members.filter { it.characterId == character.id }
+            Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(character.name, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text("${characterMembers.size} media items · USER-MANAGED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                        IconButton(onClick = { editing = character }) { Icon(Icons.Outlined.Edit, "Rename", tint = AuraTokens.Paper) }
+                        IconButton(onClick = { viewModel.deleteCharacter(character.id) }) { Icon(Icons.Outlined.DeleteOutline, "Delete character group", tint = AuraTokens.PaperFaint) }
+                    }
+                    characterMembers.forEach { member ->
+                        val media = mediaById[member.mediaItemId]
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(media?.displayName ?: "Unavailable media #${member.mediaItemId}", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { viewModel.removeCharacterMember(character.id, member.mediaItemId) }) {
+                                Icon(Icons.Outlined.RemoveCircleOutline, "Remove membership", tint = AuraTokens.PaperFaint, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = { addingTo = character }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Outlined.Add, null); Text("Add from library")
                     }
                 }
