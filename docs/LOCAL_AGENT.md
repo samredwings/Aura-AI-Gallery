@@ -1,6 +1,6 @@
 # Aura Local Agent and AI Erase
 
-This guide describes the Android implementation on main as reconciled on 2 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
+This guide describes the Android implementation on main as reconciled on 3 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
 
 ## 1. Aura Local Agent
 
@@ -61,7 +61,7 @@ The agent may move matching media to Aura's recoverable trash only when the user
 
 The search_web action is used only when the user requests external search or outside information is needed. Before opening an external browser, Aura validates the query and presents the exact text for user approval. The app rejects content URIs, local storage paths, common photo/video filenames and values matching visible or recently deleted gallery metadata. No photo or file is attached to the search.
 
-Network access is used for model downloads and approved searches. Local chat, scene/face analysis, tool execution and inpainting are device-side operations. Do not send private photo content, local URIs or library metadata to external search.
+Network access is used for model downloads, approved searches and the explicitly user-selected Colab GPU inpainting route. Local chat, scene/face analysis, gallery actions and the LaMa inpainting route are device-side operations. Do not send private photo content, local URIs or library metadata to external search. Colab is a separate, user-owned third-party processing destination, not part of local inference.
 
 ## 2. AI Erase
 
@@ -70,8 +70,9 @@ Network access is used for model downloads and approved searches. Local chat, sc
 1. Open a photo and enter AI Erase, choose Remove object or Remove text / watermark from the Editor's AI Tools tab, or ask Aura Agent to open AI Erase for a matching photo.
 2. For requests mentioning text, writing, captions, subtitles or a watermark, Aura runs ML Kit Text Recognition locally and highlights candidate text regions.
 3. Review the OCR suggestions and brush mask. Clear selections or undo strokes as needed; OCR is a selection aid, not an automatic destructive action.
-4. Download the inpainting model if it is not installed.
-5. Choose Erase & Save New Version. LaMa runs locally and the generated output is saved as a separate media item. The original stays unchanged, and the Room-backed gallery index refreshes so the derivative appears without restarting Aura.
+4. Choose **On-device** or **Colab GPU**. The local choice requires the LaMa model to be installed. The Colab choice requires the user-owned bridge to be connected in Aura Agent.
+5. Choose the matching erase action. Colab uploads only the selected image and reviewed mask after this explicit action; each file must be 15 MiB or smaller. The returned image must have the same dimensions as the reviewed source/mask. Neither engine overwrites the original.
+6. The generated output is saved as a separate MediaStore item and linked to the source through Room version metadata. The Room-backed gallery index refreshes so the derivative appears without restarting Aura.
 
 ### Inpainting model
 
@@ -93,9 +94,9 @@ The model is downloaded through WorkManager and verified against the checksum in
 - The processor prepares a bounded source image/mask input for LaMa inference and composites generated pixels only into masked regions of a copy.
 - Full-size input decoding is bounded by a 4,096-pixel maximum edge using a tested power-of-two sample size.
 - Temporary mask ownership is explicit and resources are released on success, failure and cancellation.
-- The resulting pixels are exported as a separate media item. The prompt, operation and model identity are retained in version metadata.
+- The resulting pixels are exported as a separate media item. The prompt, operation and model identity are retained in version metadata. Colab output is accepted only when its dimensions match the reviewed source/mask; failed version-metadata insertion removes the derivative.
 
-This is targeted inpainting, not general prompt-driven image generation. The Editor's object/text removal actions route to AI Erase and use this local model. Extend image/canvas expansion remains unavailable without a separately configured generative image model. Quality depends on mask placement, context around the mask, model behavior and source-image content. A broad real-photo quality benchmark remains open.
+This is targeted inpainting, not general prompt-driven image generation. The Editor's object/text removal actions route to AI Erase and use the explicitly selected local LaMa or Colab GPU engine. Extend image/canvas expansion remains unavailable without a separately configured generative image model. Colab use sends user-selected media to a third-party runtime; local execution remains the default and no automatic cloud fallback occurs. Quality depends on mask placement, context around the mask, model behavior and source-image content. A broad real-photo quality benchmark remains open.
 
 ## 3. Chat, skills and media-version persistence
 
@@ -124,7 +125,7 @@ The original media row remains the source of truth. Inpainted output is a separa
 | Model download and storage | data/agent/AgentModelManager.kt, data/agent/AgentModelDownloadWorker.kt |
 | Model RAM/heap/ABI eligibility | data/agent/AgentModelDevicePolicy.kt |
 | LiteRT conversation runtime, native streaming/cancellation and turn orchestration | data/agent/AgentConversationRuntime.kt, data/agent/AgentConversationOrchestrator.kt, domain/agent/AgentMessageStreamDecoder.kt |
-| AI Erase UI, prompt handoff and masks | presentation/AiEraseScreen.kt, presentation/GalleryScreen.kt |
+| AI Erase UI, local/Colab engine choice, prompt handoff and masks | presentation/AiEraseScreen.kt, presentation/AiEraseViewModel.kt, data/agent/ColabBridgeCredentialStore.kt, presentation/GalleryScreen.kt |
 | Prompt-to-OCR selection rules | domain/editing/AiEraseRequestRules.kt |
 | Inpainting inference | data/agent/AiEraseProcessor.kt |
 | Version, skills and message persistence | data/local/MediaVersionEntity.kt, data/local/AgentSkillEntity.kt, data/local/AgentMessageEntity.kt, data/local/AgentDataDao.kt |

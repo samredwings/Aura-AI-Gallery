@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 2 December 2026
+**Last reconciled:** 3 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -10,8 +10,8 @@ This roadmap describes the current Android source, not the historic account bran
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
 - Room database version is 12. The checked-in v7 schema is the historical migration baseline; v12 is the current generated schema, with v11 retained as the immediate migration source.
-- Latest documented successful baseline: [Android workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. Its configured checks passed and it published `aura-gallery-debug-apk-279`. Subsequent main commits added Colab multipart transport and bridge hardening, model-download retry/atomic-install/checksum protections, RAM/heap/ABI device gating, documentation reconciliation and MediaStore version-history instrumentation. Current HEAD `2d2d155422a8253cea4bd59c2245d41072b983e3` is **pending CI verification**; run #279 does not verify these later commits.
-- CI is JDK 17. It validates benchmark script syntax and fixture tests, and uploads the debug APK artifact on pushes to main with 14-day retention. It does not prove physical-device performance.
+- Last published baseline before the 3 December editor integration: [Android workflow run #288](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46953102153), commit `01f5d5dd8fbad7d7277250cb644bb49eae07c656`. Its configured compile/test/lint, debug/release build, Room schema and API 35 migration-emulator steps passed; it published a debug APK. The current source adds the explicitly selected Colab editor route and is revalidated locally before its main push; consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for validation of the resulting commit.
+- CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
 
 ## M0 — Android build foundation
 
@@ -145,7 +145,7 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Use a confirmation step for trash; do not expose permanent deletion through the agent.
 - [x] Add local LaMa ONNX inpainting with brush-selected masks.
 - [x] Implement and unit-test the Android Colab `/v1/edit` multipart transport, bounded uploads/responses, health parsing and HTTP error handling.
-- [ ] Wire the Colab transport into the editor's selected-image/reviewed-mask flow and save the returned result as a separate preview/version; the UI does not yet invoke `executeInpaint`.
+- [x] Wire the Colab transport into the editor's selected-image/reviewed-mask flow with an explicit On-device / Colab GPU choice; bound each upload to 15 MiB, require mask-aligned response dimensions, and save the result as a separate MediaStore derivative with Room version metadata. The local LaMa path remains independent and cloud failures never silently fall back to local inference.
 - [x] Declare the required Android dataSync foreground-service type for WorkManager model downloads; verify both LaMa and Qwen downloads on Android 15.
 - [x] Refresh the Room-backed gallery index immediately after AI Erase publishes a derivative.
 - [x] Use on-device OCR to suggest text/watermark regions for review.
@@ -234,6 +234,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-12-02 | Added per-model RAM/app-heap/64-bit-ABI eligibility gates to download and runtime paths, UI explanations and device-policy tests; reconciled model compatibility guidance. Current-HEAD CI remains pending verification. |
 | 2026-12-02 | Added MediaStore export version-history instrumentation coverage; physical-device execution and full export/revert acceptance remain open. Archived five obsolete account/build handoff records under `docs/archive/`. |
 | 2026-12-02 | Added additive Room v12 Generation Intelligence foundation: provenance, typed media relationships, fictional-character groups, versioned visual-feature storage, domain validation and migration tests. Automatic character/video recognition and Smart Collections UI remain future work. |
+| 2026-12-03 | Wired the authenticated Colab `/v1/edit` transport into AI Erase as an explicit cloud engine, reused encrypted bridge credentials, added upload/geometry guards and persisted cloud output as a separate derivative plus Room version record. Local checks passed for benchmark fixtures, Kotlin integrity, debug/release unit tests, lint, debug/release APKs, generated version and Room v7/v12 drift guards. Live Colab and physical-device quality/performance validation remain open. |
 
 ## Status vocabulary
 

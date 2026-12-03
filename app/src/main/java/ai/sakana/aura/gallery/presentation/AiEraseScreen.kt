@@ -65,6 +65,8 @@ import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.editing.AiEraseRequestRules
+import ai.sakana.aura.gallery.domain.editing.AiEraseEngine
+import ai.sakana.aura.gallery.domain.editing.AiEraseEngineRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -86,6 +88,10 @@ internal fun AiEraseScreen(
         AiEraseRequestRules.shouldAutoDetectText(requestPrompt)
     }
     val eraseState by viewModel.state.collectAsState()
+    var selectedEngine by remember(item.contentUri) {
+        mutableStateOf(if (!modelReady && eraseState.colabConfigured) AiEraseEngine.COLAB_GPU else AiEraseEngine.ON_DEVICE)
+    }
+    LaunchedEffect(item.contentUri) { viewModel.refreshColabConfiguration() }
     LaunchedEffect(eraseState.savedVersionUri) {
         if (!eraseState.savedVersionUri.isNullOrBlank()) onSaved()
     }
@@ -147,7 +153,13 @@ internal fun AiEraseScreen(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper) }
             Column(Modifier.weight(1f)) {
                 Text("AI Erase", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 23.sp)
-                Text("ON-DEVICE INPAINTING", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
+                Text(
+                    if (selectedEngine == AiEraseEngine.COLAB_GPU) "COLAB GPU INPAINTING" else "ON-DEVICE INPAINTING",
+                    color = AuraTokens.Safelight,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.8.sp,
+                )
             }
             Text("ORIGINAL SAFE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
         }
@@ -231,27 +243,62 @@ internal fun AiEraseScreen(
                 }
             }
 
-            if (!modelReady) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AuraTokens.Surface1).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (modelSupported) "LaMa image model not installed" else "LaMa is not supported on this device",
-                            color = AuraTokens.Paper,
-                            fontFamily = Manrope,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                        )
-                        Text(
-                            modelCompatibilityMessage ?: "Install the separate 208 MB image model once. Object removal then runs offline.",
-                            color = AuraTokens.PaperFaint,
-                            fontFamily = Manrope,
-                            fontSize = 9.sp,
-                        )
-                    }
-                    if (modelSupported) {
-                        Button(onClick = onDownloadModel, colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void)) { Text("Download", fontSize = 9.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { selectedEngine = AiEraseEngine.ON_DEVICE },
+                    enabled = !eraseState.isProcessing,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selectedEngine == AiEraseEngine.ON_DEVICE) AuraTokens.Surface3 else AuraTokens.Void,
+                        contentColor = AuraTokens.Paper,
+                    ),
+                ) { Text("ON-DEVICE", fontSize = 9.sp) }
+                OutlinedButton(
+                    onClick = { selectedEngine = AiEraseEngine.COLAB_GPU },
+                    enabled = !eraseState.isProcessing,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selectedEngine == AiEraseEngine.COLAB_GPU) AuraTokens.Surface3 else AuraTokens.Void,
+                        contentColor = AuraTokens.Paper,
+                    ),
+                ) { Text("COLAB GPU", fontSize = 9.sp) }
+            }
+
+            when (selectedEngine) {
+                AiEraseEngine.ON_DEVICE -> if (!modelReady) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AuraTokens.Surface1).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (modelSupported) "LaMa image model not installed" else "LaMa is not supported on this device",
+                                color = AuraTokens.Paper,
+                                fontFamily = Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                            )
+                            Text(
+                                modelCompatibilityMessage ?: "Install the separate 208 MB image model once. Object removal then runs offline.",
+                                color = AuraTokens.PaperFaint,
+                                fontFamily = Manrope,
+                                fontSize = 9.sp,
+                            )
+                        }
+                        if (modelSupported) {
+                            Button(onClick = onDownloadModel, colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void)) { Text("Download", fontSize = 9.sp) }
+                        }
                     }
                 }
+                AiEraseEngine.COLAB_GPU -> Text(
+                    if (eraseState.colabConfigured) {
+                        "Cloud mode uploads this selected image and reviewed mask to your saved Colab GPU endpoint. Aura saves the returned result as a separate copy; the original stays unchanged."
+                    } else {
+                        "Connect the Colab bridge in Aura Agent before using Cloud GPU. No image is uploaded until you start the cloud action."
+                    },
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = Manrope,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AuraTokens.Surface1).padding(12.dp),
+                )
             }
             eraseState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
             eraseState.savedVersionUri?.let {
@@ -261,19 +308,34 @@ internal fun AiEraseScreen(
         }
 
         val hasMask = strokes.isNotEmpty() || textRegions.isNotEmpty() || activeStroke.isNotEmpty()
+        val canRunSelectedEngine = AiEraseEngineRules.canRun(
+            selectedEngine,
+            localModelReady = modelReady,
+            colabConfigured = eraseState.colabConfigured,
+        )
         Button(
             onClick = {
                 val source = bitmap ?: return@Button
                 val mask = createMask(source, strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() }), textRegions)
-                viewModel.applyErase(item.contentUri, source, mask, requestPrompt)
+                viewModel.applyErase(item.contentUri, source, mask, requestPrompt, selectedEngine)
             },
-            enabled = modelReady && bitmap != null && hasMask && !eraseState.isProcessing,
+            enabled = canRunSelectedEngine && bitmap != null && hasMask && !eraseState.isProcessing,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp).height(48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void, disabledContainerColor = AuraTokens.Surface3, disabledContentColor = AuraTokens.PaperFaint),
         ) {
             if (eraseState.isProcessing) CircularProgressIndicator(Modifier.height(16.dp), strokeWidth = 2.dp, color = AuraTokens.Void)
             else Icon(Icons.Outlined.AutoFixHigh, null, modifier = Modifier.padding(end = 8.dp))
-            Text(if (eraseState.isProcessing) "ERASING LOCALLY…" else "ERASE & SAVE NEW VERSION", fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.6.sp)
+            Text(
+                when {
+                    eraseState.isProcessing && selectedEngine == AiEraseEngine.COLAB_GPU -> "SENDING TO COLAB GPU…"
+                    eraseState.isProcessing -> "ERASING LOCALLY…"
+                    selectedEngine == AiEraseEngine.COLAB_GPU -> "SEND TO COLAB GPU & SAVE NEW VERSION"
+                    else -> "ERASE & SAVE NEW VERSION"
+                },
+                fontFamily = JetBrainsMono,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+            )
         }
     }
 }

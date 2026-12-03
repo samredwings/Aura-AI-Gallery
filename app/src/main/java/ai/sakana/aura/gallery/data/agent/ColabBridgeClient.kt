@@ -408,7 +408,7 @@ class ColabBridgeClient(
         const val DEFAULT_GUIDANCE_SCALE = 7.5
         const val DEFAULT_STRENGTH = 0.95
 
-        private const val MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+        const val MAX_UPLOAD_BYTES = 15 * 1024 * 1024
         private const val MAX_RESPONSE_BYTES = 40 * 1024 * 1024
         private const val MAX_HEALTH_RESPONSE_BYTES = 64 * 1024
         private const val MAX_ERROR_BODY_BYTES = 500

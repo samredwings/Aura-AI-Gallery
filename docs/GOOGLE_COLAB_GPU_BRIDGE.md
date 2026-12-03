@@ -15,7 +15,7 @@ The notebook is at `tools/colab/aura_colab_bridge.ipynb` and can be opened direc
 
 ## Current bridge scope
 
-The bridge has a working notebook endpoint and an Android transport client. The transport client is unit-tested independently of a live Colab session; it is not yet wired into the editor's image/mask workflow. The current scope is:
+The bridge has a working notebook endpoint and an Android transport client. AI Erase exposes an explicit **On-device** / **Colab GPU** engine choice. Selecting Colab does not upload anything by itself: the selected raster image and reviewed mask are sent only after the user taps the Colab action. The returned image is saved as a separate MediaStore derivative and a `media_versions` record; the source remains unchanged. Transport behavior is covered by unit tests, while a live Colab runtime is not part of the automated Android test suite. The current scope is:
 
 - A per-session random bearer token generated inside the user's own Colab runtime.
 - An HTTPS-only tunnel URL and authenticated `/health` handshake.
@@ -25,7 +25,7 @@ The bridge has a working notebook endpoint and an Android transport client. The 
 
 The Android client now implements the authenticated multipart `POST /v1/edit` request, validates source and mask image bytes, enforces a 15 MiB limit for each upload, bounds the response to 40 MiB, applies connection/read timeouts, and validates that the response is a supported image. Its unit tests cover multipart construction, successful image responses, authentication and validation errors, other HTTP failures, and invalid response bytes.
 
-The editor does **not yet call this client**: the connection card still reports that image upload is unavailable. The remaining integration work is to pass the selected image and reviewed mask from the editor to `executeInpaint`, then present the returned image as a preview/new version without overwriting the original.
+The AI Erase screen calls `executeInpaint` when the user explicitly selects **Colab GPU** and starts the edit. It JPEG-encodes the selected image and PNG-encodes the reviewed mask, rejects either upload above 15 MiB, then validates that the returned PNG/JPEG dimensions exactly match the source dimensions before saving. A mismatch is rejected because it could misalign the user's reviewed mask. Cloud results are tagged with model ID `colab-remote-inpainting`; if the MediaStore derivative cannot be recorded in Room version history, the just-created derivative is removed rather than leaving an untracked result. The local LaMa route remains available as a separately selected engine; a Colab failure does not switch engines automatically.
 
 ## API contract
 

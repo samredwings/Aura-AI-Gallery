@@ -11,12 +11,18 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.ByteArrayOutputStream
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
+import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
+import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.agent.AiEraseProcessor
 import ai.sakana.aura.gallery.data.local.MediaVersionDao
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.domain.editing.AiEraseRequestRules
+import ai.sakana.aura.gallery.domain.editing.AiEraseEngine
+import ai.sakana.aura.gallery.domain.editing.AiEraseEngineRules
+import ai.sakana.aura.gallery.domain.editing.ColabInpaintOutputRules
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -44,6 +50,7 @@ data class AiEraseUiState(
     val isProcessing: Boolean = false,
     val error: String? = null,
     val savedVersionUri: String? = null,
+    val colabConfigured: Boolean = false,
 )
 
 @HiltViewModel
@@ -51,9 +58,15 @@ class AiEraseViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val modelManager: AgentModelManager,
     private val mediaVersionDao: MediaVersionDao,
+    private val colabCredentialStore: ColabBridgeCredentialStore,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(AiEraseUiState())
+    private val colabBridgeClient = ColabBridgeClient()
+    private val _state = MutableStateFlow(AiEraseUiState(colabConfigured = colabCredentialStore.load() != null))
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
+
+    fun refreshColabConfiguration() {
+        _state.update { it.copy(colabConfigured = colabCredentialStore.load() != null) }
+    }
 
     internal fun detectText(bitmap: Bitmap, onDetected: (List<NormalizedTextRect>) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -94,24 +107,75 @@ class AiEraseViewModel @Inject constructor(
     }
 
     /**
-     * The caller transfers ownership of [mask] to this function. The mask is recycled after the
-     * background operation, including early rejection and cancellation. The source bitmap is
-     * read-only and remains owned by the screen; avoiding a full source copy reduces peak memory.
+     * The caller transfers ownership of [mask] to this function. Both execution paths save a
+     * separate MediaStore derivative and a Room version record; neither path writes to the source.
+     * Cloud execution is explicit and never falls back to the local model after a remote failure.
      */
-    fun applyErase(sourceUri: String, original: Bitmap, mask: Bitmap, prompt: String) {
+    fun applyErase(
+        sourceUri: String,
+        original: Bitmap,
+        mask: Bitmap,
+        prompt: String,
+        engine: AiEraseEngine,
+    ) {
         if (_state.value.isProcessing) {
             if (!mask.isRecycled) mask.recycle()
             return
         }
-        _state.value = AiEraseUiState(isProcessing = true)
+        val credentials = if (engine == AiEraseEngine.COLAB_GPU) colabCredentialStore.load() else null
+        val localModelReady = engine == AiEraseEngine.ON_DEVICE &&
+            modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
+        val colabConfigured = credentials != null ||
+            (engine == AiEraseEngine.ON_DEVICE && colabCredentialStore.load() != null)
+        if (!AiEraseEngineRules.canRun(engine, localModelReady, colabConfigured)) {
+            if (!mask.isRecycled) mask.recycle()
+            val message = when (engine) {
+                AiEraseEngine.ON_DEVICE -> "Download the LaMa inpainting model from Aura Agent first."
+                AiEraseEngine.COLAB_GPU -> "Connect the Colab bridge in Aura Agent before using Cloud GPU."
+            }
+            _state.update { it.copy(error = message, savedVersionUri = null) }
+            return
+        }
+        _state.update { it.copy(isProcessing = true, error = null, savedVersionUri = null) }
         val processingJob = viewModelScope.launch(Dispatchers.IO) {
             var output: Bitmap? = null
             try {
-                val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
-                    ?: error("Download the LaMa inpainting model from Aura Agent first.")
-                val editedBitmap = AiEraseProcessor.erase(original, mask, model)
+                val (editedBitmap, modelId) = when (engine) {
+                    AiEraseEngine.ON_DEVICE -> {
+                        val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
+                            ?: error("Download the LaMa inpainting model from Aura Agent first.")
+                        AiEraseProcessor.erase(original, mask, model) to AgentModelCatalog.INPAINTING.id
+                    }
+                    AiEraseEngine.COLAB_GPU -> {
+                        val savedCredentials = credentials
+                            ?: error("Colab credentials are missing. Reconnect in Aura Agent and try again.")
+                        val imageBytes = encodeForColab(
+                            bitmap = original,
+                            format = Bitmap.CompressFormat.JPEG,
+                            quality = 94,
+                            maxBytes = ColabBridgeClient.MAX_UPLOAD_BYTES,
+                            errorMessage = "The selected image could not be prepared for Colab.",
+                        )
+                        val maskBytes = encodeForColab(
+                            bitmap = mask,
+                            format = Bitmap.CompressFormat.PNG,
+                            quality = 100,
+                            maxBytes = ColabBridgeClient.MAX_UPLOAD_BYTES,
+                            errorMessage = "The reviewed mask could not be prepared for Colab.",
+                        )
+                        val response = colabBridgeClient.executeInpaint(
+                            baseUrl = savedCredentials.baseUrl,
+                            token = savedCredentials.token,
+                            prompt = prompt.takeIf(String::isNotBlank)?.take(2_000)
+                                ?: "Remove the content inside the reviewed mask and naturally reconstruct the surrounding image.",
+                            imageBytes = imageBytes,
+                            maskBytes = maskBytes,
+                        )
+                        decodeColabResult(response, original.width, original.height) to COLAB_MODEL_ID
+                    }
+                }
                 output = editedBitmap
-                val savedUri = saveNewCopy(editedBitmap)
+                val savedUri = saveNewCopy(editedBitmap, engine)
                 try {
                     mediaVersionDao.insertVersion(
                         MediaVersionEntity(
@@ -119,22 +183,37 @@ class AiEraseViewModel @Inject constructor(
                             versionContentUri = savedUri.toString(),
                             operation = if (AiEraseRequestRules.shouldAutoDetectText(prompt)) "TEXT_ERASE" else "AI_ERASE",
                             prompt = prompt.take(2_000),
-                            modelId = AgentModelCatalog.INPAINTING.id,
+                            modelId = modelId,
                             createdAtEpochMillis = System.currentTimeMillis(),
                         ),
                     )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
                 } catch (error: Exception) {
-                    Timber.e(error, "AI erase copy saved but version metadata failed")
+                    runCatching { context.contentResolver.delete(savedUri, null, null) }
+                    throw error
                 }
-                withContext(Dispatchers.Main) { _state.value = AiEraseUiState(savedVersionUri = savedUri.toString()) }
+                withContext(Dispatchers.Main) {
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            error = null,
+                            savedVersionUri = savedUri.toString(),
+                            colabConfigured = colabCredentialStore.load() != null,
+                        )
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Timber.e(error, "Local AI erase failed")
+                Timber.e(error, "AI erase failed using %s", engine.name)
                 withContext(Dispatchers.Main) {
-                    _state.value = AiEraseUiState(error = error.message ?: "Aura couldn't remove the selected area.")
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            error = error.message ?: "Aura couldn't remove the selected area.",
+                            savedVersionUri = null,
+                            colabConfigured = colabCredentialStore.load() != null,
+                        )
+                    }
                 }
             } finally {
                 if (!mask.isRecycled) mask.recycle()
@@ -146,13 +225,46 @@ class AiEraseViewModel @Inject constructor(
         }
     }
 
+    private fun encodeForColab(
+        bitmap: Bitmap,
+        format: Bitmap.CompressFormat,
+        quality: Int,
+        maxBytes: Int,
+        errorMessage: String,
+    ): ByteArray = ByteArrayOutputStream().use { output ->
+        check(bitmap.compress(format, quality, output)) { errorMessage }
+        output.toByteArray().also { bytes ->
+            require(bytes.isNotEmpty() && bytes.size <= maxBytes) {
+                "The selected image or mask exceeds Colab's 15 MB per-file upload limit."
+            }
+        }
+    }
+
+    private fun decodeColabResult(bytes: ByteArray, sourceWidth: Int, sourceHeight: Int): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        ColabInpaintOutputRules.requireMatchingDimensions(
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+            outputWidth = bounds.outWidth,
+            outputHeight = bounds.outHeight,
+        )
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 },
+        ) ?: error("Colab returned an image that Android couldn't decode.")
+    }
+
     fun clearResult() { _state.update { it.copy(error = null, savedVersionUri = null) } }
 
-    private fun saveNewCopy(bitmap: Bitmap): Uri {
+    private fun saveNewCopy(bitmap: Bitmap, engine: AiEraseEngine): Uri {
         val resolver = context.contentResolver
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "Aura_AI_Erase_$stamp.jpg")
+            val prefix = if (engine == AiEraseEngine.COLAB_GPU) "Aura_Colab_AI_Erase" else "Aura_AI_Erase"
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_$stamp.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Aura AI Edits")
@@ -174,5 +286,9 @@ class AiEraseViewModel @Inject constructor(
             runCatching { resolver.delete(destination, null, null) }
             throw error
         }
+    }
+
+    private companion object {
+        const val COLAB_MODEL_ID = "colab-remote-inpainting"
     }
 }

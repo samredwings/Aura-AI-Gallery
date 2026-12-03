@@ -1,0 +1,68 @@
+package ai.sakana.aura.gallery.data.agent
+
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class ColabBridgeCredentials(
+    val baseUrl: String,
+    val token: String,
+)
+
+/** Shared encrypted credential storage for the Aura Agent connection screen and AI Erase. */
+@Singleton
+class ColabBridgeCredentialStore @Inject constructor(
+    @ApplicationContext context: Context,
+) {
+    private val preferences = runCatching {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            PREFERENCES_NAME,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }.getOrNull()
+
+    fun savedUrl(): String? = runCatching {
+        preferences?.getString(KEY_COLAB_URL, null)?.takeIf(String::isNotBlank)
+    }.getOrNull()
+
+    fun tokenFor(baseUrl: String): String? = runCatching {
+        val prefs = preferences ?: return@runCatching null
+        if (prefs.getString(KEY_COLAB_URL, null) != baseUrl) return@runCatching null
+        prefs.getString(KEY_COLAB_TOKEN, null)?.takeIf(String::isNotBlank)
+    }.getOrNull()
+
+    fun load(): ColabBridgeCredentials? {
+        val url = savedUrl() ?: return null
+        val token = tokenFor(url) ?: return null
+        return ColabBridgeCredentials(url, token)
+    }
+
+    fun save(baseUrl: String, token: String) {
+        val prefs = requireNotNull(preferences) {
+            "Secure credential storage is unavailable on this device."
+        }
+        prefs.edit()
+            .putString(KEY_COLAB_URL, baseUrl)
+            .putString(KEY_COLAB_TOKEN, token)
+            .apply()
+    }
+
+    fun clear() {
+        preferences?.edit()?.remove(KEY_COLAB_URL)?.remove(KEY_COLAB_TOKEN)?.apply()
+    }
+
+    private companion object {
+        const val PREFERENCES_NAME = "aura_colab_bridge"
+        const val KEY_COLAB_URL = "colab_url"
+        const val KEY_COLAB_TOKEN = "colab_token"
+    }
+}

@@ -9,11 +9,11 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 2 December 2026
+## Repository status — 3 December 2026
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-The latest fully documented successful baseline remains [workflow run #279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. It passed compile/check, unit tests, lint, debug and minified release APK builds, generated-version validation, Room v7/v12 checks, schema-drift validation and API 35 Room migration instrumentation, and published `aura-gallery-debug-apk-279`. Later commits add Colab bridge transport, model-download hardening, RAM/heap/ABI gating, documentation updates and MediaStore version-history instrumentation. CI for current HEAD `2d2d155422a8253cea4bd59c2245d41072b983e3` is pending verification; the #279 result is not evidence for those later changes.
+GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). Before this 3 December integration, [workflow run #288](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46953102153) passed the configured Android checks for commit `01f5d5dd8fbad7d7277250cb644bb49eae07c656` and published its debug APK. This historical run does not validate later source changes.
 
 ## What is implemented
 
@@ -25,8 +25,8 @@ The latest fully documented successful baseline remains [workflow run #279](http
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference.
-- Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, a user-owned SDXL inpainting notebook and a unit-tested Android multipart transport client. Wiring the editor's selected image and reviewed mask into that client remains open; the editor does not yet run Colab inpainting end to end.
-- AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. The Editor's AI Tools hand off object/text removal to this flow; canvas extension still requires a separate generative image model. Both local models have explicit RAM, app-heap and ABI eligibility rules.
+- Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, a user-owned SDXL inpainting notebook and a bounded multipart Android client. AI Erase now offers an explicit **On-device** or **Colab GPU** engine choice. Cloud execution sends only the selected image and reviewed mask after the user starts the action; each upload is capped at 15 MiB, returned dimensions must match the reviewed-mask geometry, and remote failures do not silently fall back to local inference.
+- AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. Both local and Colab results are saved as new MediaStore derivatives with Room version metadata; the source image is never overwritten. Canvas extension still requires a separate generative image model. Local model eligibility has explicit RAM, app-heap and ABI rules.
 - Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
 
 Initial media recognition samples at most three evenly spaced frames per eligible video, skips videos above 500 MB or ten minutes, and throttles persisted progress updates. Videos outside the initial-analysis limits are reported as skipped rather than retried as failures.
