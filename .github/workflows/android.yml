@@ -86,13 +86,22 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
-      - name: Verify debug APK exists
+      - name: Verify universal debug APK exists for emulator checks
         run: test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload debug APK artifact
+      - name: Build arm64-only debug APK for physical devices
+        run: |
+          ./gradlew --no-daemon -PauraAbiFilters=arm64-v8a :app:assembleDebug
+          mkdir -p app/build/outputs/apk/arm64-debug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
+      - name: Verify arm64 APK archive, signature, alignment, and ABI
+        run: |
+          bash -n tools/verify-apk-abi.sh
+          bash tools/verify-apk-abi.sh app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk arm64-v8a
+      - name: Upload arm64 debug APK artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
-          name: aura-gallery-debug-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: aura-gallery-arm64-debug-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -17,6 +17,18 @@ val resolvedRunNumber = githubRunNumber ?: 1L
 val generatedVersionCode = (resolvedRunNumber.coerceAtMost(Int.MAX_VALUE.toLong() - 1_000L) + 1_000L).toInt()
 val generatedVersionName = githubRunNumber?.let { "0.1.0-$it" } ?: "0.1.0-dev"
 
+val supportedAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+val requestedAbis = providers.gradleProperty("auraAbiFilters")
+    .orNull
+    ?.split(',')
+    ?.map(String::trim)
+    ?.filter(String::isNotEmpty)
+    ?.toSet()
+    ?: supportedAbis
+require(requestedAbis.isNotEmpty() && requestedAbis.all(supportedAbis::contains)) {
+    "auraAbiFilters must contain one or more supported ABIs: ${supportedAbis.joinToString()}"
+}
+
 val releaseSigningValues = listOf(
     "AURA_RELEASE_STORE_FILE",
     "AURA_RELEASE_STORE_PASSWORD",
@@ -136,7 +148,7 @@ android {
         versionName = generatedVersionName
 
         ndk {
-            abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += requestedAbis
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
