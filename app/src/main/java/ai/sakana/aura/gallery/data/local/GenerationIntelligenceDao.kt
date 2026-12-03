@@ -11,8 +11,17 @@ interface GenerationIntelligenceDao {
     @Query("SELECT * FROM generation_provenance WHERE mediaItemId = :mediaItemId LIMIT 1")
     fun observeProvenance(mediaItemId: Long): Flow<GenerationProvenanceEntity?>
 
+    @Query("SELECT * FROM generation_provenance ORDER BY extractedAtEpochMillis DESC")
+    fun observeAllProvenance(): Flow<List<GenerationProvenanceEntity>>
+
+    @Query("SELECT * FROM generation_provenance WHERE mediaItemId = :mediaItemId LIMIT 1")
+    suspend fun getProvenance(mediaItemId: Long): GenerationProvenanceEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProvenance(provenance: GenerationProvenanceEntity)
+
+    @Query("UPDATE generation_provenance SET metadataTrust = 'USER_CONFIRMED' WHERE mediaItemId = :mediaItemId AND providerId IN ('comfyui', 'automatic1111') AND metadataTrust = 'UNVERIFIED'")
+    suspend fun confirmProvenanceMetadata(mediaItemId: Long): Int
 
     @Query("DELETE FROM generation_provenance WHERE mediaItemId = :mediaItemId")
     suspend fun deleteProvenance(mediaItemId: Long)
@@ -20,10 +29,13 @@ interface GenerationIntelligenceDao {
     @Query("SELECT * FROM media_relationships WHERE fromMediaItemId = :mediaItemId OR toMediaItemId = :mediaItemId ORDER BY createdAtEpochMillis DESC")
     fun observeRelationships(mediaItemId: Long): Flow<List<MediaRelationshipEntity>>
 
+    @Query("SELECT * FROM media_relationships ORDER BY createdAtEpochMillis DESC")
+    fun observeAllRelationships(): Flow<List<MediaRelationshipEntity>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertRelationship(relationship: MediaRelationshipEntity): Long
 
-    @Query("UPDATE media_relationships SET reviewState = :reviewState, reviewedAtEpochMillis = :reviewedAtEpochMillis WHERE id = :relationshipId")
+    @Query("UPDATE media_relationships SET reviewState = :reviewState, reviewedAtEpochMillis = :reviewedAtEpochMillis, evidenceSource = CASE WHEN :reviewState = 'CONFIRMED' THEN 'USER' ELSE evidenceSource END WHERE id = :relationshipId")
     suspend fun reviewRelationship(relationshipId: Long, reviewState: String, reviewedAtEpochMillis: Long): Int
 
     @Query("SELECT * FROM generation_characters ORDER BY updatedAtEpochMillis DESC")
@@ -35,14 +47,23 @@ interface GenerationIntelligenceDao {
     @Query("UPDATE generation_characters SET name = :name, updatedAtEpochMillis = :updatedAtEpochMillis WHERE id = :characterId")
     suspend fun renameCharacter(characterId: String, name: String, updatedAtEpochMillis: Long): Int
 
+    @Query("DELETE FROM generation_characters WHERE id = :characterId")
+    suspend fun deleteCharacter(characterId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addCharacterMember(member: GenerationCharacterMemberEntity): Long
+
+    @Query("SELECT EXISTS(SELECT 1 FROM generation_character_members WHERE characterId = :characterId AND mediaItemId = :mediaItemId)")
+    suspend fun hasCharacterMember(characterId: String, mediaItemId: Long): Boolean
 
     @Query("DELETE FROM generation_character_members WHERE characterId = :characterId AND mediaItemId = :mediaItemId")
     suspend fun removeCharacterMember(characterId: String, mediaItemId: Long): Int
 
     @Query("SELECT * FROM generation_character_members WHERE characterId = :characterId ORDER BY addedAtEpochMillis DESC")
     fun observeCharacterMembers(characterId: String): Flow<List<GenerationCharacterMemberEntity>>
+
+    @Query("SELECT * FROM generation_character_members ORDER BY addedAtEpochMillis DESC")
+    fun observeAllCharacterMembers(): Flow<List<GenerationCharacterMemberEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVisualFeature(feature: GenerationVisualFeatureEntity)

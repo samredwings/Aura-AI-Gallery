@@ -1,66 +1,4 @@
-# Aura AI Gallery — Project Plan
-
-**Plan refreshed:** 2 December 2026
-**Product:** Android phone gallery, application ID ai.sakana.aura.gallery
-**Source of truth:** the repository's main branch
-**Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
-
-## 1. Product direction
-
-Aura is a device-first gallery for real photos and videos. MediaStore and Android Photo Picker are the source of media URIs; Room stores app-owned metadata, review state, edit history, recognition features, AI Sets, People groups, local-agent skills/messages and media-version history.
-
-The product priority is:
-
-1. Real media access and a reliable, permission-aware gallery.
-2. On-device visual/scene suggestions, user-managed AI Sets and repeated-person suggestions.
-3. Exact/similar duplicate review, non-destructive editing and export.
-4. Local agent and AI-assisted editing workflows, followed by quality and device hardening.
-5. Optional cloud integrations only when the local experience is complete and provider behavior can be verified.
-
-Cloud services are not a prerequisite for browsing, recognition or editing. The cloud, MEGA and TeraBox feature flags are disabled. The project does not claim that real provider backup or sync is available.
-
-## 2. Active repository and build baseline
-
-GitHub's branch inventory was checked on 1 December 2026. main is the only live remote branch. Historical branch labels are preserved only inside archived documents. Continue directly on main; do not create a new branch for routine project changes.
-
-| Area | Current configuration |
-|---|---|
-| Application ID / namespace | ai.sakana.aura.gallery |
-| Gradle module | One :app module |
-| Android SDK | minSdk 26; compileSdk 36; targetSdk 36 |
-| Java | 17 source, target and Kotlin JVM bytecode |
-| Gradle wrapper | 8.13 |
-| Android Gradle Plugin | 8.13.2 |
-| Kotlin / KSP | 2.3.20 / 2.3.12 |
-| Hilt | 2.58 |
-| Room | 2.8.5, schema export enabled |
-| Compose BOM | 2026.06.00 |
-| Coil | 3.0.4 |
-| Scene model runtime | MediaPipe Tasks Vision 1.1.1 |
-| Face model runtime | ONNX Runtime Android 1.32.0 |
-| Local text model runtime | LiteRT-LM 0.19.1 |
-| CI JDK | Temurin 17 |
-
-Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 to read metadata carried by LiteRT-LM 0.19.1; revalidate this compatibility bridge when upgrading the toolchain.
-
-## 3. Architecture and data ownership
-
-The application remains a single Android module, organized around these boundaries:
-
-- Presentation: Compose screens, navigation, ViewModels, UI state and explicit user actions.
-- Domain: recognition/grouping rules, editing rules, agent action policy and repository contracts.
-- Data: MediaStore/Photo Picker access, Room persistence, model runtimes, deduplication, export and local model download.
-- Platform/application: Android permissions, Hilt wiring, WorkManager jobs, diagnostics and application lifecycle.
-
-Keep original media immutable. Edits, AI Erase outputs and other generated results are separate derivatives. Use content URIs and stable MediaStore identity rather than filename or drawable-based identity. Do not introduce destructive Room fallbacks. Keep biometric features and media-derived embeddings on-device; never send private media, content URIs or library metadata to external search.
-
-Scene similarity and face identity are separate signals. Scene vectors describe broad visual content and can connect photos/video frames from related settings. Face embeddings are biometric features that support repeated-person suggestions. Neither signal is proof of identity or a confirmed AI Set until the user reviews and saves the result. Generation Intelligence is a third, separate pipeline: it relates generated assets through provenance, parent/job lineage and future versioned visual descriptors without reusing personal face embeddings as fictional-character identity.
-
-## 4. Persistence and schema
-
-The current Room database version is 12. The checked-in schema exports are:
-
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
+l.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — previous schema used as the v11→v12 migration source.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json — authoritative current schema.
 
@@ -80,7 +18,7 @@ Do not hand-edit an exported schema. Generate it with the configured KSP task, i
 | Deduplication / M3 | SHA-256 exact duplicates, dHash similar-photo candidates, LSH/Hamming filtering, review UI and recoverable trash actions | Real-library performance and complete review/restore acceptance |
 | Tone editor / M3 | Room edit history, named presets, preview/export ColorMatrix, rotation/crop export options, JPEG quality/folder preferences and a progress sheet | End-to-end MediaStore export/revert and metadata preservation across varied images |
 | Local Agent / M5 | Qwen3 0.6B local CPU chat, bounded action allowlist, locally persisted chat, skill import, continuation-shot suggestions, trash/restore actions, RAM/app-heap/64-bit-ABI model gates | Real-device inference/memory/thermal validation and labelled sequence evaluation |
-| Generation Intelligence / M6 foundation | Room v12 provenance, typed media relationships, fictional-character profiles/memberships, versioned generation-feature storage and domain validation | Metadata adapters, dedicated character model, automatic matching, video keyframes, Smart Collections UI, labelled accuracy/privacy/device evaluation |
+| Generation Intelligence / M6 | Room v12, bounded ComfyUI/Automatic1111 PNG metadata import, prompt fingerprinting without raw prompt retention, explicit trust review, user-managed fictional-character groups, manual confirmed lineage/relationships, initial Smart Collections entry/category views | More metadata formats, first-party generation-job capture, dedicated character model, automatic matching, video keyframes, richer collection search/timeline controls, labelled accuracy/privacy/device evaluation |
 | AI Erase / M5 | Manual masks, on-device OCR preselection, explicit local LaMa or Colab GPU inpainting, encrypted Colab credentials, 15 MiB upload bounds, mask-aligned response validation, separate MediaStore derivative and Room version metadata | Live Colab runtime smoke test, real-photo quality benchmark, and physical-device inference/memory/thermal validation |
 | Cloud / M4 | Dependencies and disabled UI gates exist; no provider-backed backup/sync is accepted as shipped | Provider auth, secure credential storage, idempotent upload, recovery and real-account tests |
 
@@ -117,9 +55,9 @@ Local model availability is screened before download and inference using device-
 **Implementation:** local agent, skill guidance, continuation suggestions, recoverable trash/restore, AI Erase and Room-backed media/chat versioning are present.
 **Acceptance:** open for model quality, accessibility, security, dependency, performance, memory and install/update reviews.
 
-### M6 — Generation Intelligence (staged; not yet production feature-complete)
-**Foundation implemented:** additive Room v12 persistence for generation provenance, typed relationships, user-managed fictional-character profiles/memberships and versioned generation visual features; pure domain validation and migration/DAO tests are included.
-**Not implemented:** generator metadata parsers, dedicated character descriptor model, automatic face-changing character matches, video keyframe continuity, Smart Collections UI and labelled quality evaluation. These stages must not reuse personal SFace identity embeddings as fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md).
+### M6 — Generation Intelligence (initial workflow implemented; staged)
+**Implemented:** additive Room v12 persistence, a validated repository, bounded ComfyUI/Automatic1111 metadata import from PNG tEXt/iTXt, prompt fingerprinting without raw prompt retention, explicit metadata-trust confirmation, user-managed fictional-character groups, manually confirmed parent/variation/continuation relationships, and initial Smart Collections views reachable from Albums and Explore.
+**Still open:** more generator formats; direct first-party `AURA_JOB` capture (there is no generation-job API yet); dedicated subject descriptor model; automatic face-changing character matches; video keyframe/scene-change analysis; richer search/timeline/bulk controls; labelled quality evaluation. Do not use personal SFace identity embeddings as fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md).
 **Acceptance:** model/license review, labelled changed-face evaluation, false-merge/false-split metrics, reversible user corrections, privacy/security review and physical-device memory/thermal/performance evidence.
 
 A screen, progress indicator or successful compile is not by itself milestone acceptance. Every exit criterion must have concrete evidence.

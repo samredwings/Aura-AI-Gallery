@@ -1,54 +1,4 @@
-# Aura Generation Intelligence
-
-**Status:** Persistence and domain-validation foundation implemented in Room v12; automatic generation recognition is not yet implemented.
-**Scope:** Local organization of generated images and videos whose visible faces or appearance may change across variations.
-**Product rule:** Keep personal-photo face recognition separate from fictional-character and generation-lineage matching.
-
-## 1. Problem and product goal
-
-Generated media does not behave like a conventional personal photo library. A fictional visual character may have a changed face, hairstyle, outfit, pose, camera angle, rendering style, or scene across generations. A face-identity model alone will split those images incorrectly, while broad scene similarity can mistake two unrelated characters in the same visual style for one character.
-
-Aura should therefore organize generated media using several independent relationships:
-
-- **Same character:** a candidate or user-confirmed relationship between fictional visual subjects; it is not a real-person identity claim.
-- **Same generation job:** outputs associated with one known generation request.
-- **Derived from:** an output with a known parent image or video.
-- **Visually similar:** similar composition, pose, outfit, style, or scene; not identity proof.
-- **Same scene:** related environment or background.
-- **Continuation of:** successive images or shots that appear to belong to one capture/generation sequence.
-- **Video frame of:** a sampled keyframe belongs to a parent video.
-
-The two matching systems share the media catalogue and relationship storage, but do not share identity embeddings or identity decisions.
-
-## 2. Separate intelligence pipelines
-
-### 2.1 Personal Photo Recognition
-
-This remains the existing M2 implementation:
-
-- ML Kit face detection and SFace ONNX embeddings support repeated-person suggestions for real personal media.
-- MobileNet V3 scene embeddings support broad visual similarity and scene suggestions.
-- People groups and AI Sets remain user-reviewable and reversible.
-- A face embedding or candidate cluster is not a verified real-world identity.
-
-### 2.2 Generation Intelligence
-
-This is a separate staged feature:
-
-1. Read trusted Aura generation-job records or supported embedded metadata when available.
-2. Record normalized generation provenance and parent/variation lineage.
-3. Extract a dedicated, versioned visual descriptor for generated assets and selected video keyframes when a suitable model is selected and tested.
-4. Suggest typed media relationships using multiple evidence sources.
-5. Let users create fictional-character groups, confirm matches, split incorrect groups, and remove members.
-6. Present the results as Smart Collections rather than storage-folder albums.
-
-Do not use SFace person embeddings as the deciding signal for fictional-character continuity. Do not claim that general scene embeddings prove the same character. A face-changing character match requires a dedicated model evaluated on representative changed-face pairs and user correction controls.
-
-## 3. Evidence priority and matching behavior
-
-Use the strongest available evidence first:
-
-1. **Aura-recorded lineage:** a known parent media item or job ID created by Aura.
+ob ID created by Aura.
 2. **Supported embedded metadata:** parsed generator/model/seed/workflow fields with an explicit trust label.
 3. **User-managed references:** user-selected reference images and confirmed character membership.
 4. **Dedicated visual features:** a future versioned character/subject descriptor evaluated on face-changed variations.
@@ -144,31 +94,36 @@ The project has a 6 GB Realme C71 / UNISOC T7250 planning target, but no Generat
 
 **Implemented in this build:**
 
-- Room v12 entities and DAO for provenance, typed media relationships, fictional character profiles/memberships and versioned generation visual features.
-- Additive v11→v12 migration registered in Hilt's database builder.
-- Domain validation for media IDs, self-parent/self-relationship rejection, supported relationship/evidence kinds, bounded finite scores, and required visual-model version labels.
-- Unit and Android instrumentation tests for domain rules, migration, DAO persistence, duplicate edge prevention and parent deletion behavior.
+- Room v12 entities and DAO for provenance, typed media relationships, fictional-character profiles/memberships and versioned generation visual features; additive v11→v12 migration remains unchanged.
+- A repository boundary validates user-created character names, IDs, allowed relationship/evidence states and bounded metadata; symmetric relation endpoints are canonicalized and directional lineage stays directional.
+- PNG metadata reader supports `tEXt` and uncompressed `iTXt` chunks before `IDAT`. It recognizes Automatic1111's `parameters` field and ComfyUI's `prompt` graph field. Input, chunk count and metadata size are bounded. Other formats, JPEG EXIF, sidecars and arbitrary workflow formats are not supported.
+- ComfyUI parsing extracts only allowlisted model, sampler-seed and text-node scalar fields. Automatic1111 parsing reads the basic `Model` and `Seed` fields. Optional prompt text is SHA-256 hashed in memory and discarded; raw prompt/workflow JSON is not persisted or logged.
+- All imported generator metadata is `UNVERIFIED`. The user can explicitly confirm the extracted fields. Re-importing changed fields resets trust to `UNVERIFIED`; an unchanged confirmed record stays confirmed. Aura-recorded trust is not overwritten by an embedded metadata import.
+- User-facing Characters tab supports create, rename, delete, add media and remove membership. Membership is explicit and stored separately from personal-photo People groups.
+- User-facing Lineage tab supports manual `DERIVED_FROM`, `CONTINUATION_OF`, `SAME_GENERATION_JOB`, `SAME_CHARACTER`, `VISUALLY_SIMILAR` and `SAME_SCENE` links. These are written as `USER` evidence and `CONFIRMED`, with directional or canonical endpoints handled by domain rules. The view can filter and review suggestions if present.
+- Smart Collections entry points exist in Albums and Explore with category views for People, Characters, Generation Sets, Similar Shots, Moments, Video Sequences and the existing AI Sets route. These are metadata views; no media is copied or moved.
+- Focused parser/PNG-reader unit tests and repository/database instrumentation tests are included. All 28 connected Android instrumentation tests passed on an API 35 Pixel 2 emulator. Live UI smoke checks confirmed Explore/Albums entry points, all three tabs, character creation/persistence and Lineage controls. A real 32×32 PNG with Automatic1111 `parameters` metadata was indexed in MediaStore, selected in Lineage and imported through the app; Aura displayed `Imported automatic1111 metadata · UNVERIFIED · raw prompt not stored`. Physical-device testing remains open.
 
 **Not implemented yet:**
 
-- Embedded metadata parsers for ComfyUI/A1111 or other generator formats.
-- Capture of end-to-end provider job/seed/prompt provenance from the future Aura generation workflows.
+- JPEG/EXIF, WebP, sidecar, XMP or broad generator metadata adapters. The present metadata support is PNG only.
+- Direct `AURA_JOB` provider job capture from an in-app image-generation job pipeline; the app does not yet contain a first-party generation-job API.
 - A dedicated visual character embedding model or inference adapter.
-- Automatic changed-face fictional-character matching.
-- Scene-change/keyframe character tracking across videos.
-- Smart Collections UI, collection search, review UI and settings controls.
-- Labelled accuracy, false-merge/false-split, performance, thermal and privacy acceptance datasets.
+- Automatic changed-face fictional-character matching, automatic relation proposals, or auto-merging. SFace and general scene vectors must not be used as fictional-character identity proof.
+- Bounded video scene-change/keyframe extraction and automatic `VIDEO_FRAME_OF` relations.
+- Full advanced collection layouts such as timeline/sequence/keyframe review, collection search, bulk corrections and exclusion/privacy settings.
+- Labelled accuracy, false-merge/false-split, license, encryption-at-rest, physical-device performance, thermal and battery acceptance datasets.
 
 The database is a foundation, not a claim that automatic character recognition is already available.
 
 ## 10. Future delivery stages and acceptance gates
 
-1. **Provenance ingestion:** parse allowlisted, size-bounded metadata formats; test malformed, missing, stripped and forged metadata; distinguish `AURA_RECORDED`, `USER_CONFIRMED` and `UNVERIFIED`.
+1. **Provenance ingestion:** extend beyond the currently supported bounded PNG fields to other allowlisted formats only after malformed, missing, stripped and forged metadata tests; preserve the distinction between `AURA_RECORDED`, `USER_CONFIRMED` and `UNVERIFIED`.
 2. **Generation lineage:** capture Aura job/parent relationships and display source history; never auto-confirm visual character identity from lineage alone.
 3. **Character references:** add user-selected reference images and a dedicated, versioned descriptor model; provide explicit user review and correction.
 4. **Visual relationship evaluation:** use a labelled set with changed faces, outfits, angles, art styles, unrelated look-alike characters and similar scenes; measure precision/recall and false merges separately.
 5. **Video continuity:** bounded keyframe sampling, parent-video links, clip-to-clip relationships and resource budgets.
-6. **Smart Collections UI:** People, Characters, Generation Sets, Similar Shots, Moments and Video Sequences with reversible membership controls.
+6. **Smart Collections completion:** extend the initial People, Characters, Generation Sets, Similar Shots, Moments and Video Sequences views with search, richer sequence/timeline review, bulk reversible corrections and exclusion/privacy settings.
 7. **Hardening:** model licensing, data retention, local storage security, accessibility, migration and representative-device performance.
 
 Do not promote automatic generation matching to production until the labelled evaluation, privacy review and physical-device budgets pass.

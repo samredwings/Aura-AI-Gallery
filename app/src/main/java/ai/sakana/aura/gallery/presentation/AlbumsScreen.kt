@@ -96,12 +96,26 @@ internal fun AlbumsScreen(
     onRecentlyDeleted: () -> Unit,
     deletedCount: Int,
     onMore: () -> Unit,
+    onOpenGenerationIntelligence: () -> Unit,
 ) {
     val albums = remember(items) { ai.sakana.aura.gallery.domain.grouping.GalleryCollectionGrouping.buildAlbums(items) }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Albums", Modifier.weight(1f), color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
             IconButton(onClick = onMore) { Icon(Icons.Outlined.MoreVert, "More options", tint = AuraTokens.PaperMuted) }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(12.dp)).background(AuraTokens.Surface1)
+                .clickable(onClick = onOpenGenerationIntelligence).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, null, tint = AuraTokens.Safelight, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Smart Collections", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("People, Characters, Generation Sets and Sequences", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+            }
+            Icon(Icons.Outlined.ChevronRight, null, tint = AuraTokens.PaperFaint)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),

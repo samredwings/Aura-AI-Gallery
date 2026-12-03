@@ -21,7 +21,7 @@ GitHub Actions is the authoritative record for each pushed `main` commit; see th
 - Permission-aware media access, including Android 14+ partial photo/video selection and hiding cached media when all media permissions are revoked.
 - On-device scene feature extraction for photos and sampled video frames; visual similarity clusters are presented as suggestions and can be reviewed into user-managed AI Sets.
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
-- Room v12 Generation Intelligence foundation for local generation provenance, typed asset relationships, user-managed fictional-character groups and versioned visual-feature storage. Automatic changed-face character recognition, generator metadata parsers, video continuity and the Smart Collections UI remain future work.
+- Initial Room v12 Generation Intelligence workflow: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. Automatic changed-face character matching and video keyframe continuity remain future work.
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference.
@@ -56,9 +56,14 @@ The current Room database version is 12. The authoritative exports are app/schem
 - [Model device compatibility](docs/MODEL_DEVICE_COMPATIBILITY.md) — RAM/heap/ABI gates and validation limits.
 - [Google Colab GPU Bridge](docs/GOOGLE_COLAB_GPU_BRIDGE.md) — personal Colab setup, API contract, connection security and current integration scope.
 - [Recognition models](docs/RECOGNITION_MODEL.md) — personal scene and face model provenance, preprocessing and validation limits.
-- [Generation Intelligence](docs/GENERATION_INTELLIGENCE.md) — generated-media provenance, fictional-character relationships, video continuity design and implementation status.
+- [Generation Intelligence](docs/GENERATION_INTELLIGENCE.md) — supported PNG generator metadata, trust review, fictional-character groups, manual lineage, Smart Collections and remaining recognition work.
 - [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the current unsigned CI behavior.
 - [Historical build review](docs/archive/BUILD_REVIEW_2026-11-19.md) — the 19 November snapshot only.
 - [Archived handoff and build records](docs/archive/) — historical provenance only, not current ownership maps or implementation checklists.
 
 Model binaries are downloaded or generated during the build/runtime flow and verified against pinned SHA-256 values where configured; they are not committed as large binaries. The bundled font and model license notices remain under app/src/main/assets.
+
+
+## 3 December 2026 implementation update
+
+The first user-facing Generation Intelligence workflow is now implemented. See [the current M6 implementation status](docs/GENERATION_INTELLIGENCE.md). Supported metadata is limited to allowlisted ComfyUI/Automatic1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Automatic changed-face character matching and video keyframe analysis remain future work pending dedicated model and labelled device evaluation.

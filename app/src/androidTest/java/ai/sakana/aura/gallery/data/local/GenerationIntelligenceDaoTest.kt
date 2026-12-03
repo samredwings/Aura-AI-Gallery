@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -90,6 +91,86 @@ class GenerationIntelligenceDaoTest {
         )
         assertTrue(dao.insertRelationship(edge) > 0L)
         assertEquals(-1L, dao.insertRelationship(edge))
+    }
+
+    @Test
+    fun repositoryValidatesWritesAndNormalizesSymmetricRelationships() = runBlocking {
+        val repository = GenerationIntelligenceRepository(dao)
+        assertEquals(null, repository.createCharacter("   ", null))
+        val characterId = repository.createCharacter("  Nova  ", 1L)
+        assertNotNull(characterId)
+        assertTrue(repository.addCharacterMember(characterId!!, 1L))
+        assertTrue(repository.addCharacterMember(characterId, 1L))
+        assertEquals(1, dao.observeCharacterMembers(characterId).first().size)
+
+        assertTrue(repository.createRelationship(2L, 1L, "SAME_CHARACTER", now = 5L))
+        assertFalse(repository.createRelationship(1L, 2L, "SAME_CHARACTER", now = 6L))
+        val edge = dao.observeAllRelationships().first().single()
+        assertEquals(1L, edge.fromMediaItemId)
+        assertEquals(2L, edge.toMediaItemId)
+        assertEquals("USER", edge.evidenceSource)
+        assertEquals("CONFIRMED", edge.reviewState)
+        assertFalse(repository.createRelationship(1L, 1L, "DERIVED_FROM"))
+        assertFalse(repository.reviewRelationship(edge.id, "PENDING"))
+    }
+
+    @Test
+    fun userConfirmedLineageSurvivesReimportedUnverifiedMetadata() = runBlocking {
+        val repository = GenerationIntelligenceRepository(dao)
+        assertTrue(repository.createRelationship(1L, 2L, "DERIVED_FROM", now = 10L))
+        assertEquals(1L, dao.getProvenance(2L)?.parentMediaItemId)
+        val metadata = ai.sakana.aura.gallery.domain.generation.ParsedGenerationMetadata(
+            providerId = "comfyui", modelId = "checkpoint", seed = "42", promptHash = "a".repeat(64),
+        )
+        assertTrue(repository.saveEmbeddedMetadata(2L, metadata, now = 11L))
+        val saved = dao.getProvenance(2L)
+        assertEquals(1L, saved?.parentMediaItemId)
+        // The lineage edge is USER-confirmed; embedded generator fields remain unverified.
+        assertEquals("UNVERIFIED", saved?.metadataTrust)
+        assertEquals("USER_MARKED", saved?.originKind)
+        assertEquals(null, saved?.prompt)
+        val lineage = dao.observeAllRelationships().first().single()
+        assertEquals("USER", lineage.evidenceSource)
+        assertEquals("CONFIRMED", lineage.reviewState)
+        assertTrue(repository.confirmEmbeddedMetadata(2L))
+        assertEquals("USER_CONFIRMED", dao.getProvenance(2L)?.metadataTrust)
+        assertTrue(repository.saveEmbeddedMetadata(2L, metadata, now = 12L))
+        assertEquals("USER_CONFIRMED", dao.getProvenance(2L)?.metadataTrust)
+        val changedMetadata = metadata.copy(seed = "43")
+        assertTrue(repository.saveEmbeddedMetadata(2L, changedMetadata, now = 13L))
+        assertEquals("UNVERIFIED", dao.getProvenance(2L)?.metadataTrust)
+    }
+
+    @Test
+    fun embeddedMetadataCannotOverwriteAuraRecordedProvenance() = runBlocking {
+        dao.upsertProvenance(
+            GenerationProvenanceEntity(
+                mediaItemId = 2L,
+                originKind = "AURA_JOB",
+                providerId = "aura",
+                modelId = "internal-generator",
+                jobId = "job-123",
+                metadataTrust = "AURA_RECORDED",
+                extractedAtEpochMillis = 10L,
+            ),
+        )
+        val repository = GenerationIntelligenceRepository(dao)
+        val imported = ai.sakana.aura.gallery.domain.generation.ParsedGenerationMetadata(
+            providerId = "comfyui", modelId = "other-model", seed = "77", promptHash = "b".repeat(64),
+        )
+
+        assertFalse(repository.saveEmbeddedMetadata(2L, imported, now = 11L))
+        val saved = dao.getProvenance(2L)
+        assertEquals("AURA_JOB", saved?.originKind)
+        assertEquals("aura", saved?.providerId)
+        assertEquals("internal-generator", saved?.modelId)
+        assertEquals("job-123", saved?.jobId)
+        assertEquals("AURA_RECORDED", saved?.metadataTrust)
+        assertTrue(repository.createRelationship(1L, 2L, "DERIVED_FROM", now = 12L))
+        val afterManualLink = dao.getProvenance(2L)
+        assertEquals("AURA_JOB", afterManualLink?.originKind)
+        assertEquals("AURA_RECORDED", afterManualLink?.metadataTrust)
+        assertEquals("job-123", afterManualLink?.jobId)
     }
 
     @Test
