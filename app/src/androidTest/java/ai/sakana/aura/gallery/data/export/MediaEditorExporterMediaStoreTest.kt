@@ -37,7 +37,7 @@ class MediaEditorExporterMediaStoreTest {
         val historyDatabase = Room.inMemoryDatabaseBuilder(context, AuraGalleryDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val sourceName = "Aura_Export_Source_\${System.nanoTime()}.png"
+        val sourceName = "Aura_Export_Source_${System.nanoTime()}.png"
         val derivativeNamePrefix = "Aura_Edit_"
         val sourceValues = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, sourceName)
@@ -49,6 +49,7 @@ class MediaEditorExporterMediaStoreTest {
         var derivativeUri: Uri? = null
         val sourceBitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.RED)
+            setPixel(0, 0, Color.TRANSPARENT)
         }
 
         try {
@@ -114,9 +115,10 @@ class MediaEditorExporterMediaStoreTest {
                 val relativePath = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.RELATIVE_PATH))
                 val displayName = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME))
                 assertEquals(0, pending)
-                assertEquals("image/jpeg", mimeType)
+                assertEquals("image/png", mimeType)
                 assertEquals("Pictures/Aura Export Integration/", relativePath)
                 assertTrue(displayName.startsWith(derivativeNamePrefix))
+                assertTrue(displayName.endsWith(".png"))
                 true
             }
             assertTrue(published)
@@ -149,6 +151,8 @@ class MediaEditorExporterMediaStoreTest {
             val derivative = resolver.openInputStream(exportedUri)!!.use(BitmapFactory::decodeStream)
             assertNotNull("Published derivative must be readable by the system media provider.", derivative)
             derivative!!.let { bitmap ->
+                val transparentPixel = bitmap.getPixel(0, 0)
+                assertEquals(0, Color.alpha(transparentPixel))
                 val pixel = bitmap.getPixel(2, 2)
                 assertTrue(abs(Color.red(pixel) - Color.green(pixel)) <= 8)
                 assertTrue(abs(Color.green(pixel) - Color.blue(pixel)) <= 8)
@@ -158,6 +162,7 @@ class MediaEditorExporterMediaStoreTest {
             val original = resolver.openInputStream(sourceUri)!!.use(BitmapFactory::decodeStream)
             assertNotNull(original)
             original!!.let { bitmap ->
+                assertEquals(Color.TRANSPARENT, bitmap.getPixel(0, 0))
                 assertEquals(Color.RED, bitmap.getPixel(2, 2))
                 bitmap.recycle()
             }

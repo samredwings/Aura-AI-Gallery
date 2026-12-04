@@ -14,6 +14,20 @@ import java.util.Date
 import java.util.Locale
 
 /** Selects a power-of-two BitmapFactory sample that keeps the decoded longest edge bounded. */
+internal data class ExportImageFormat(
+    val mimeType: String,
+    val fileExtension: String,
+    val lossless: Boolean,
+)
+
+internal object ExportImageFormatPolicy {
+    fun forAlpha(hasAlpha: Boolean): ExportImageFormat = if (hasAlpha) {
+        ExportImageFormat(mimeType = "image/png", fileExtension = "png", lossless = true)
+    } else {
+        ExportImageFormat(mimeType = "image/jpeg", fileExtension = "jpg", lossless = false)
+    }
+}
+
 internal object ImageDecodeSamplePolicy {
     const val MAX_DECODE_DIMENSION = 4_096
 
@@ -54,7 +68,8 @@ object MediaEditorExporter {
         saveToneEdit(context, item, matrixValues, ExportOptions(), {}, {})
 
     /**
-     * Writes an edited JPEG copy; the source is never modified. Atomic: the file is hidden
+     * Writes an edited derivative, preserving transparency with PNG when the decoded source has alpha.
+     * The source is never modified. Atomic: the file is hidden
      * (IS_PENDING=1) until fully written, and deleted if anything fails.
      * [onProgress] receives 0..100; [onComplete] receives the final content URI.
      */
@@ -107,15 +122,17 @@ object MediaEditorExporter {
             edited = ToneBitmapRenderer.renderCopy(working, matrixValues)
             onProgress(45)
             val quality = options.quality.coerceIn(ExportSettings.MIN_QUALITY, ExportSettings.MAX_QUALITY)
+            val format = ExportImageFormatPolicy.forAlpha(decoded.hasAlpha())
             val path = ExportLocation.sanitize(options.relativePath)
-            val fileName = "Aura_Edit_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
+            val fileName = "Aura_Edit_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".${format.fileExtension}"
             val handle = AtomicMediaWriter.write(
                 sink = ResolverPendingSink(resolver),
                 displayName = fileName,
-                mimeType = "image/jpeg",
+                mimeType = format.mimeType,
                 relativePath = path,
                 writer = { stream ->
-                    check(edited.compress(Bitmap.CompressFormat.JPEG, quality, stream)) { "The edited copy could not be encoded." }
+                    val compressFormat = if (format.lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    check(edited.compress(compressFormat, quality, stream)) { "The edited copy could not be encoded." }
                 },
                 postProcess = { destination -> writeExif(context, source, Uri.parse(destination), options) },
                 onProgress = onProgress,

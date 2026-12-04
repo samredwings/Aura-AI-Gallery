@@ -22,9 +22,20 @@ class AgentMessageStreamDecoderTest {
     }
 
     @Test
-    fun waitsUntilMessageIsTheFirstTopLevelProperty() {
+    fun findsMessageWhenActionsPrecedeItAtTheTopLevel() {
         val decoder = AgentMessageStreamDecoder()
-        assertNull(decoder.append("""{"actions":[{"tool":"search_media"}],"message":"Later"}"""))
+        assertEquals(
+            "Later",
+            decoder.append("""{"actions":[{"tool":"search_media","arguments":{"query":"private"}}],"message":"Later"}"""),
+        )
+    }
+
+    @Test
+    fun streamsMessageAfterEarlierTopLevelPropertiesArriveInSeparateChunks() {
+        val decoder = AgentMessageStreamDecoder()
+        assertNull(decoder.append("""{"actions":[{"tool":"search_media"}],"""))
+        assertEquals("A partial", decoder.append(""""message":"A partial"""))
+        assertEquals("A partial response", decoder.append(" response"))
     }
 
     @Test

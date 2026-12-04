@@ -198,6 +198,18 @@ class MediaEditorExporterTest {
         assertEquals(params, options.params)
     }
 
+    @Test fun transparentBitmapsSelectLosslessPngAndOpaqueBitmapsSelectJpeg() {
+        val transparent = ExportImageFormatPolicy.forAlpha(hasAlpha = true)
+        assertEquals("image/png", transparent.mimeType)
+        assertEquals("png", transparent.fileExtension)
+        assertTrue(transparent.lossless)
+
+        val opaque = ExportImageFormatPolicy.forAlpha(hasAlpha = false)
+        assertEquals("image/jpeg", opaque.mimeType)
+        assertEquals("jpg", opaque.fileExtension)
+        assertFalse(opaque.lossless)
+    }
+
     @Test fun qualityIsClampedToSupportedRange() {
         assertEquals(80, ExportSettings(quality = 10).normalized().quality)
         assertEquals(100, ExportSettings(quality = 500).normalized().quality)
