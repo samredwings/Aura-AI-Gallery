@@ -13,7 +13,7 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). [Workflow run #295](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/47071152874) passed the configured Android checks for commit `2d6e4cf677098931c02065dbc723353adadf59fc`. The 4 December fix commit `5efd2bee0ef223c67ea389fbb7419d54a9863ff9` triggered workflow run #296, which was pending at this documentation update. The earlier runs do not validate later source changes.
+GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). [Workflow run #295](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/47071152874) passed the configured Android checks for commit `2d6e4cf677098931c02065dbc723353adadf59fc`. Workflow run #296 also passed for the 4 December streaming/export fixes at `5efd2bee0ef223c67ea389fbb7419d54a9863ff9`. The latest cached-model integrity commit `5f2698facf31c10fddf65fd14122129a8a54bfdb` is being validated by workflow run #298. Earlier runs do not validate later source changes.
 
 ## What is implemented
 
@@ -70,4 +70,4 @@ The Local Agent streaming decoder now finds the top-level `message` field even w
 
 ## 3 December 2026 implementation update
 
-The first user-facing Generation Intelligence workflow is now implemented. See [the current M6 implementation status](docs/GENERATION_INTELLIGENCE.md). Supported metadata is limited to allowlisted ComfyUI/Automatic1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Automatic changed-face character matching and video keyframe analysis remain future work pending dedicated model and labelled device evaluation.
+The first user-facing Generation Intelligence workflow is now implemented. See [the current M6 implementation status](docs/GENERATION_INTELLIGENCE.md). Supported metadata is limited to allowlisted ComfyUI/Automatic1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Automatic changed-face character matching and video 
