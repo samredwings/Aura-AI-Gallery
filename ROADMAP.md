@@ -10,7 +10,7 @@ This roadmap describes the current Android source, not the historic account bran
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
 - Room database version is 12. The checked-in v7 schema is the historical migration baseline; v12 is the current generated schema, with v11 retained as the immediate migration source.
-- Last published baseline before the 3 December editor integration: [Android workflow run #288](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46953102153), commit `01f5d5dd8fbad7d7277250cb644bb49eae07c656`. Its configured compile/test/lint, debug/release build, Room schema and API 35 migration-emulator steps passed; it published a debug APK. The current source adds the explicitly selected Colab editor route and is revalidated locally before its main push; consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for validation of the resulting commit.
+- Latest confirmed CI baseline before the 4 December fixes: [Android workflow run #295](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/47071152874), commit `2d6e4cf677098931c02065dbc723353adadf59fc`. Its configured Android verification completed successfully. Commit `5efd2bee0ef223c67ea389fbb7419d54a9863ff9` contains the 4 December streaming/export fixes; workflow run #296 is the current validation for that source and was pending at the time of this update. Consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for its final result.
 - CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
 
 ## M0 — Android build foundation
@@ -104,9 +104,10 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Use a shared ColorMatrix rendering path for preview and exported derivatives.
 - [x] Support rotation/crop options, JPEG quality and destination folder settings.
 - [x] Write output via MediaStore with IS_PENDING until the export is complete; delete incomplete output on failure.
+- [x] Preserve transparency in edited derivatives by exporting alpha-bearing bitmaps as PNG; retain JPEG for opaque bitmaps.
 - [x] Add progress reporting and move bitmap work off the main thread.
 - [x] Preserve source pixels for identity edits in Android bitmap-level tests and prove saturation edits only change the derivative.
-- [x] Add a real-MediaStore export instrumentation test for a distinct derivative, IS_PENDING publication, readable output and unchanged source pixels (test compiled; device execution pending).
+- [x] Add a real-MediaStore export instrumentation test for a distinct derivative, IS_PENDING publication, readable output, unchanged source pixels and transparent PNG alpha (test compiled; device execution pending).
 - [ ] Execute the MediaStore export test on an API 35 emulator and physical device, and add an end-to-end revert/version-history assertion.
 - [ ] Verify EXIF, orientation and optional edit metadata behavior on a varied image corpus.
 
@@ -241,6 +242,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-12-02 | Added additive Room v12 Generation Intelligence foundation: provenance, typed media relationships, fictional-character groups, versioned visual-feature storage, domain validation and migration tests. Automatic character/video recognition and Smart Collections UI remain future work. |
 | 2026-12-03 | Wired the authenticated Colab `/v1/edit` transport into AI Erase as an explicit cloud engine, reused encrypted bridge credentials, added upload/geometry guards and persisted cloud output as a separate derivative plus Room version record. Local checks passed for benchmark fixtures, Kotlin integrity, debug/release unit tests, lint, debug/release APKs, generated version and Room v7/v12 drift guards. Live Colab and physical-device quality/performance validation remain open. |
 | 2026-12-03 | Implemented the initial Generation Intelligence user workflow: bounded ComfyUI/Automatic1111 PNG metadata import with prompt hashing and explicit trust, a validated Room repository, user-managed fictional-character groups, manual confirmed lineage/relationships, review/filter screens and Smart Collections entry points from Albums and Explore. Focused parser/reader tests, Android instrumentation-test compilation and Kotlin compilation passed; full gates and emulator execution remain pending. Dedicated visual matching and video keyframe indexing remain future work. |
+| 2026-12-04 | Fixed Local Agent streaming when `actions` precedes `message`, with bounded JSON scanning and split-chunk regression tests. Transparent image exports now use PNG while opaque exports remain JPEG; the MediaStore instrumentation test verifies alpha preservation and uses unique timestamped source names. Debug/release unit tests, `:app:check`, lint, debug/release APK builds and instrumentation-test compilation passed locally. Device instrumentation execution was unavailable in the sandbox; GitHub Actions run #296 was pending after the code push. |
 
 ## Status vocabulary
 

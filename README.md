@@ -9,11 +9,11 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 3 December 2026
+## Repository status — 4 December 2026
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). Before this 3 December integration, [workflow run #288](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46953102153) passed the configured Android checks for commit `01f5d5dd8fbad7d7277250cb644bb49eae07c656` and published its debug APK. This historical run does not validate later source changes.
+GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). [Workflow run #295](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/47071152874) passed the configured Android checks for commit `2d6e4cf677098931c02065dbc723353adadf59fc`. The 4 December fix commit `5efd2bee0ef223c67ea389fbb7419d54a9863ff9` triggered workflow run #296, which was pending at this documentation update. The earlier runs do not validate later source changes.
 
 ## What is implemented
 
@@ -23,7 +23,7 @@ GitHub Actions is the authoritative record for each pushed `main` commit; see th
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
 - Initial Room v12 Generation Intelligence workflow: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. Automatic changed-face character matching and video keyframe continuity remain future work.
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
-- Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; original media is not overwritten.
+- Non-destructive tone editing with Room-backed edit history and named presets. Edited photos are written as separate MediaStore derivatives; transparent sources retain alpha through PNG output, opaque sources use JPEG, and original media is not overwritten.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference.
 - Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, a user-owned SDXL inpainting notebook and a bounded multipart Android client. AI Erase now offers an explicit **On-device** or **Colab GPU** engine choice. Cloud execution sends only the selected image and reviewed mask after the user starts the action; each upload is capped at 15 MiB, returned dimensions must match the reviewed-mask geometry, and remote failures do not silently fall back to local inference.
 - AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. Both local and Colab results are saved as new MediaStore derivatives with Room version metadata; the source image is never overwritten. Canvas extension still requires a separate generative image model. Local model eligibility has explicit RAM, app-heap and ABI rules.
@@ -63,6 +63,10 @@ The current Room database version is 12. The authoritative exports are app/schem
 
 Model binaries are downloaded or generated during the build/runtime flow and verified against pinned SHA-256 values where configured; they are not committed as large binaries. The bundled font and model license notices remain under app/src/main/assets.
 
+
+## 4 December 2026 implementation update
+
+The Local Agent streaming decoder now finds the top-level `message` field even when tool `actions` are serialized first, while keeping the parse buffer bounded. Tone-edit exports preserve transparency as PNG and keep JPEG for opaque images. Regression tests cover property ordering, split chunks and output-format selection; the MediaStore alpha round-trip test compiles but still needs device execution.
 
 ## 3 December 2026 implementation update
 
