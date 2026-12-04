@@ -6,8 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class],
-    version = 12,
+    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class],
+    version = 13,
     exportSchema = true,
 )
 abstract class AuraGalleryDatabase : RoomDatabase() {
@@ -17,9 +17,16 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun mediaVersionDao(): MediaVersionDao
     abstract fun agentSkillDao(): AgentSkillDao
     abstract fun agentMessageDao(): AgentMessageDao
+    abstract fun agentPendingActionDao(): AgentPendingActionDao
     abstract fun generationIntelligenceDao(): GenerationIntelligenceDao
 
     companion object {
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_pending_actions (id TEXT NOT NULL, sequence INTEGER NOT NULL, tool TEXT NOT NULL, argumentsJson TEXT NOT NULL, originalUserPrompt TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(id))")
+            }
+        }
+
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS generation_provenance (mediaItemId INTEGER NOT NULL, originKind TEXT NOT NULL, providerId TEXT, modelId TEXT, modelVersion TEXT, jobId TEXT, parentMediaItemId INTEGER, prompt TEXT, promptHash TEXT, seed TEXT, metadataTrust TEXT NOT NULL, extractedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(mediaItemId), FOREIGN KEY(mediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(parentMediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE SET NULL)")

@@ -28,7 +28,7 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
-    fun migration1To12_preservesMediaAcrossFullHistoricalChain() {
+    fun migration1To13_preservesMediaAcrossFullHistoricalChain() {
         helper.createDatabase(TEST_DATABASE, 1).apply {
             insertMedia("content://aura/migration-v1")
             close()
@@ -36,7 +36,7 @@ class AuraGalleryDatabaseMigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(
             TEST_DATABASE,
-            12,
+            13,
             true,
             AuraGalleryDatabase.MIGRATION_1_2,
             AuraGalleryDatabase.MIGRATION_2_3,
@@ -49,10 +49,12 @@ class AuraGalleryDatabaseMigrationTest {
             AuraGalleryDatabase.MIGRATION_9_10,
             AuraGalleryDatabase.MIGRATION_10_11,
             AuraGalleryDatabase.MIGRATION_11_12,
+            AuraGalleryDatabase.MIGRATION_12_13,
         )
         try {
             assertMediaPreserved(migrated, "content://aura/migration-v1")
             assertTableExists(migrated, "agent_messages")
+            assertTableExists(migrated, "agent_pending_actions")
             listOf(
                 "generation_provenance",
                 "media_relationships",
@@ -105,6 +107,35 @@ class AuraGalleryDatabaseMigrationTest {
                 assertTrue(foreignKeys.moveToFirst())
             } finally {
                 foreignKeys.close()
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migration12To13_addsPendingAgentActionsAndPreservesChatHistory() {
+        helper.createDatabase(TEST_DATABASE, 12).apply {
+            insertMedia("content://aura/migration-v12-v13")
+            execSQL("INSERT INTO agent_messages (fromUser, text, createdAtEpochMillis) VALUES (1, 'saved conversation', 42)")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            13,
+            true,
+            AuraGalleryDatabase.MIGRATION_12_13,
+        )
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v12-v13")
+            assertTableExists(migrated, "agent_pending_actions")
+            val messages = migrated.query("SELECT text FROM agent_messages")
+            try {
+                assertTrue(messages.moveToFirst())
+                assertEquals("saved conversation", messages.getString(0))
+            } finally {
+                messages.close()
             }
         } finally {
             migrated.close()

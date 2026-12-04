@@ -58,15 +58,16 @@ Scene similarity and face identity are separate signals. Scene vectors describe 
 
 ## 4. Persistence and schema
 
-The current Room database version is 12. The checked-in schema exports are:
+The current Room database version is 13. The checked-in schema exports include:
 
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — previous schema used as the v11→v12 migration source.
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json — authoritative current schema.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json — previous schema used as the v12→v13 migration source.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json — authoritative current schema.
 
-The current schema contains 17 entities: the 12 v11 entities plus generation_provenance, media_relationships, generation_characters, generation_character_members and generation_visual_features.
+The current schema contains 18 entities: the 12 v11 entities plus five Generation Intelligence entities and `agent_pending_actions` for the Local Agent approval queue.
 
-The migration chain preserves the historical progression through v12. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local agent message history, and the additive Generation Intelligence tables. API 35 Android instrumentation tests exercise the historical v7 baseline and the v11→v12 migration.
+The migration chain preserves the historical progression through v13. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local agent message history, and the additive Generation Intelligence tables. API 35 Android instrumentation tests exercise the historical v7 baseline, the v11→v12 migration and the v12→v13 pending-action migration.
 
 Do not hand-edit an exported schema. Generate it with the configured KSP task, inspect the diff, commit the authoritative JSON, and rely on CI's schema-drift check to reject uncommitted generated changes.
 
@@ -132,7 +133,7 @@ Local verification from the repository root:
     ./gradlew --no-daemon :app:assembleDebug
     ./gradlew --no-daemon :app:assembleRelease
 
-GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v12 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
+GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v13 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
 
 The last fully verified pre-Wave-3 run is [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). The Wave 3 implementation and this documentation update are later commits; use the current main-branch Actions run for their verification.
 

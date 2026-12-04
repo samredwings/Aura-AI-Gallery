@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 3 December 2026
+**Last reconciled:** 4 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -9,8 +9,8 @@ This roadmap describes the current Android source, not the historic account bran
 ## Current repository and CI status
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
-- Room database version is 12. The checked-in v7 schema is the historical migration baseline; v12 is the current generated schema, with v11 retained as the immediate migration source.
-- [Android workflow run #295](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/47071152874) passed for baseline commit `2d6e4cf677098931c02065dbc723353adadf59fc`; run #296 also passed for the 4 December streaming/export fix commit `5efd2bee0ef223c67ea389fbb7419d54a9863ff9`. Latest main commit `5f2698facf31c10fddf65fd14122129a8a54bfdb` adds cached-model SHA-256 verification and is being validated by workflow run #298. Consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for the final result.
+- Room database version is 13. The checked-in v7 schema is the historical migration baseline; v13 is the current generated schema, with v12 retained as the immediate migration source for durable Local Agent pending actions and v11 retained as the v11→v12 Generation Intelligence migration source.
+- Prior 4 December main-branch validation: workflow runs #296 (streaming/export implementation) and #297 (documentation) passed. Runs #298 (cached-model integrity) and #299 (the subsequent status-document commit) were in progress when this wave began. Every push to main starts a fresh workflow; a previous green run does not validate later commits. Consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for the current HEAD result.
 - CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
 
 ## M0 — Android build foundation
@@ -24,7 +24,7 @@ This roadmap describes the current Android source, not the historic account bran
 - [x] Add GitHub Actions build, lint, unit-test, debug APK and minified release APK jobs.
 - [x] Upload a debug APK artifact from main pushes.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
-- [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v12); retain v11 as a migration source.
+- [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v13); retain v7 and v12 as migration sources, with v11 retained for the v11→v12 Generation Intelligence migration.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
 The release APK built by CI is minified but unsigned. The workflow does not currently publish a signed release artifact.
@@ -135,6 +135,8 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [x] Add Qwen3 0.6B local chat through LiteRT-LM on CPU.
 - [x] Parse model responses through a strict tool allowlist with bounded fields and payload sizes.
 - [x] Persist the latest chat history in Room; restore the latest 100 messages and cap stored history.
+- [x] Persist proposed tool actions in Room and restore unapproved proposals after process restart.
+- [x] Require explicit approval from an action-review card before dispatch; allow explicit discard and atomically consume the proposal before execution so restored actions are never auto-replayed.
 - [x] Preserve Room-generated message IDs and timestamps in chat rows; key the LazyColumn by stable IDs.
 - [x] Split the chat surface into reusable AgentThread and AgentComposer composables.
 - [x] Add pinned/free thread scrolling with an unseen-message count and Jump to Latest control.
@@ -243,6 +245,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-12-02 | Added additive Room v12 Generation Intelligence foundation: provenance, typed media relationships, fictional-character groups, versioned visual-feature storage, domain validation and migration tests. Automatic character/video recognition and Smart Collections UI remain future work. |
 | 2026-12-03 | Wired the authenticated Colab `/v1/edit` transport into AI Erase as an explicit cloud engine, reused encrypted bridge credentials, added upload/geometry guards and persisted cloud output as a separate derivative plus Room version record. Local checks passed for benchmark fixtures, Kotlin integrity, debug/release unit tests, lint, debug/release APKs, generated version and Room v7/v12 drift guards. Live Colab and physical-device quality/performance validation remain open. |
 | 2026-12-03 | Implemented the initial Generation Intelligence user workflow: bounded ComfyUI/Automatic1111 PNG metadata import with prompt hashing and explicit trust, a validated Room repository, user-managed fictional-character groups, manual confirmed lineage/relationships, review/filter screens and Smart Collections entry points from Albums and Explore. Focused parser/reader tests, Android instrumentation-test compilation and Kotlin compilation passed; full gates and emulator execution remain pending. Dedicated visual matching and video keyframe indexing remain future work. |
+| 2026-12-04 | Added Room v13 persistence for Local Agent action proposals, restored unapproved proposals after process death, removed automatic Compose-effect dispatch, and introduced explicit approve/discard review with atomic single-consumption. The v12→v13 migration is covered by API 35 instrumentation tests; runtime device execution remains subject to CI. |
 | 2026-12-04 | Fixed Local Agent streaming when `actions` precedes `message`, with bounded JSON scanning and split-chunk regression tests. Transparent image exports now use PNG while opaque exports remain JPEG; the MediaStore instrumentation test verifies alpha preservation and uses unique timestamped source names. Debug/release unit tests, `:app:check`, lint, debug/release APK builds and instrumentation-test compilation passed locally. Cached Qwen/LaMa model files are now SHA-256-verified before runtime use, with hashing moved to IO and successful file fingerprints cached. Device instrumentation execution was unavailable in the sandbox; GitHub Actions run #296 passed the streaming/export commit, while run #298 was pending for the cached-model integrity commit. |
 
 ## Status vocabulary

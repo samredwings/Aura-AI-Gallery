@@ -53,6 +53,10 @@ Use Learn Skill to import a Markdown or text file. Aura parses the skill name, d
 
 Imported skills are untrusted guidance, not executable plugins, system instructions or new user requests. Importing a skill does not install a binary, run a script, grant permissions, add tools or bypass action allowlists and confirmation requirements.
 
+### Durable action review
+
+Model-proposed and deterministic gallery actions are saved to the local `agent_pending_actions` Room table. The app restores unapproved proposals after process restart and shows the original request, proposed tools and their arguments in an action-review card. Actions are not invoked by a Compose lifecycle callback. The user must tap **Approve & Run** or **Discard**. Approval atomically takes and clears the saved batch before handing it to the existing tool executor, preventing repeated callbacks or a process restart from automatically replaying it. If the app is interrupted after approval, the batch is not silently retried; the user can ask Aura to prepare it again.
+
 ### Trash and restore
 
 The agent may move matching media to Aura's recoverable trash only when the user explicitly asks to delete, trash or move it to Recently Deleted. A request to remove text or a watermark is an edit request, not a request to trash the photo. Permanent deletion is not exposed as an agent action. Users can ask the agent to restore items from Recently Deleted.
@@ -100,7 +104,7 @@ This is targeted inpainting, not general prompt-driven image generation. The Edi
 
 ## 3. Chat, skills and media-version persistence
 
-The current Room database is version 12.
+The current Room database is version 13. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
@@ -108,7 +112,7 @@ The current Room database is version 12.
 
 Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds the Generation Intelligence persistence tables without changing the agent-message contract. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
-The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json.
+The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json.
 
 ## 4. Implementation map
 

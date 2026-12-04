@@ -652,7 +652,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onDownloadTextModel = agentViewModel::downloadTextModel,
                         onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
                         onImportSkill = agentViewModel::importSkill,
-                        onRunActions = { actions -> coroutineScope.launch { executeAgentActions(actions) } },
+                        onApproveActions = {
+                            agentViewModel.approvePendingActions { actions ->
+                                coroutineScope.launch { executeAgentActions(actions) }
+                            }
+                        },
+                        onDismissActions = agentViewModel::dismissPendingActions,
                     )
                 }
                 Destination.PEOPLE -> ScreenErrorBoundary(screenName = "People", errorMessage = recognitionProgress.error ?: error, onRetry = viewModel::refresh) {
@@ -750,7 +755,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onDownloadTextModel = agentViewModel::downloadTextModel,
                     onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
                     onImportSkill = agentViewModel::importSkill,
-                    onRunActions = { actions -> coroutineScope.launch { executeAgentActions(actions) } },
+                    onApproveActions = {
+                            agentViewModel.approvePendingActions { actions ->
+                                coroutineScope.launch { executeAgentActions(actions) }
+                            }
+                        },
+                        onDismissActions = agentViewModel::dismissPendingActions,
                 )
             }
         }

@@ -19,6 +19,8 @@ import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentSkillEntity
 import ai.sakana.aura.gallery.data.local.AgentMessageDao
 import ai.sakana.aura.gallery.data.local.AgentMessageEntity
+import ai.sakana.aura.gallery.data.local.AgentPendingActionDao
+import ai.sakana.aura.gallery.data.local.AgentPendingActionEntity
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentLocalCommandRouter
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
@@ -39,7 +41,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.Executors
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONObject
 import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
 
@@ -61,7 +65,7 @@ internal fun AgentMessageEntity.toAgentChatEntry(): AgentChatEntry = AgentChatEn
     createdAtEpochMillis = createdAtEpochMillis,
 )
 data class PendingAgentAction(
-    val id: Int,
+    val id: String,
     val tool: String,
     val arguments: Map<String, String>,
     val originalUserPrompt: String,
@@ -82,6 +86,7 @@ data class LocalAgentUiState(
     val inpaintDownload: AgentDownloadState = AgentDownloadState(),
     val isInpaintingModelReady: Boolean = false,
     val pendingActions: List<PendingAgentAction> = emptyList(),
+    val isProcessingPendingActions: Boolean = false,
     val installedSkills: Int = 0,
     val colabUrl: String = "",
     val colabConfigured: Boolean = false,
@@ -97,6 +102,7 @@ class LocalAgentViewModel @Inject constructor(
     private val modelManager: AgentModelManager,
     private val skillDao: AgentSkillDao,
     private val messageDao: AgentMessageDao,
+    private val pendingActionDao: AgentPendingActionDao,
     conversationRuntime: AgentConversationRuntime,
 ) : ViewModel() {
     private val conversationGateway = AgentConversationGateway(conversationRuntime)
@@ -111,7 +117,6 @@ class LocalAgentViewModel @Inject constructor(
     private val colabBridgeClient = ColabBridgeClient()
     private val colabCredentialStore = ColabBridgeCredentialStore(context)
 
-    private var nextActionId = 1
     private val _state = MutableStateFlow(LocalAgentUiState())
     val state: StateFlow<LocalAgentUiState> = _state.asStateFlow()
     private val chatHistoryReady = CompletableDeferred<Unit>()
@@ -231,17 +236,22 @@ class LocalAgentViewModel @Inject constructor(
             activeTurnJob = modelScope.launch {
                 try {
                     chatHistoryReady.await()
+                    pendingActionDao.clearPendingActions()
+                    _state.update { it.copy(pendingActions = emptyList(), isProcessingPendingActions = false) }
                     appendChatMessage(AgentChatEntry(true, trimmed))
+                    val actions = listOf(
+                        PendingAgentAction(
+                            id = UUID.randomUUID().toString(),
+                            tool = deterministicAction.tool,
+                            arguments = deterministicAction.arguments,
+                            originalUserPrompt = trimmed,
+                        ),
+                    )
+                    persistPendingActions(actions)
                     _state.update { current ->
                         current.copy(
-                            pendingActions = listOf(
-                                PendingAgentAction(
-                                    id = nextActionId++,
-                                    tool = deterministicAction.tool,
-                                    arguments = deterministicAction.arguments,
-                                    originalUserPrompt = trimmed,
-                                ),
-                            ),
+                            pendingActions = actions,
+                            isProcessingPendingActions = false,
                             isThinking = true,
                             isGeneratingResponse = false,
                             streamingMessage = null,
@@ -266,6 +276,8 @@ class LocalAgentViewModel @Inject constructor(
         activeTurnJob = modelScope.launch {
             try {
                 chatHistoryReady.await()
+                pendingActionDao.clearPendingActions()
+                _state.update { it.copy(pendingActions = emptyList(), isProcessingPendingActions = false) }
                 appendChatMessage(AgentChatEntry(true, trimmed))
                 if (!conversationGateway.isReady) loadModel()
                 if (!conversationGateway.isReady) {
@@ -279,11 +291,12 @@ class LocalAgentViewModel @Inject constructor(
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
-                    PendingAgentAction(nextActionId++, action.tool, action.arguments, trimmed)
+                    PendingAgentAction(UUID.randomUUID().toString(), action.tool, action.arguments, trimmed)
                 }
+                persistPendingActions(actions)
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
-                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
+                    current.copy(pendingActions = actions, isProcessingPendingActions = false, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -300,7 +313,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
-        if (results.isEmpty() || (_state.value.isThinking && _state.value.pendingActions.isEmpty())) return
+        if (results.isEmpty()) return
         _state.update { it.copy(isThinking = true, isGeneratingResponse = true, streamingMessage = null, pendingActions = emptyList()) }
         activeTurnJob = modelScope.launch {
             try {
@@ -312,11 +325,12 @@ class LocalAgentViewModel @Inject constructor(
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
-                    PendingAgentAction(nextActionId++, action.tool, action.arguments, originalPrompt)
+                    PendingAgentAction(UUID.randomUUID().toString(), action.tool, action.arguments, originalPrompt)
                 }
+                persistPendingActions(actions)
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
-                    current.copy(pendingActions = actions, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
+                    current.copy(pendingActions = actions, isProcessingPendingActions = false, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -352,6 +366,63 @@ class LocalAgentViewModel @Inject constructor(
             }
         } finally {
             if (retryStarted) _state.update { it.copy(isRetrying = false) }
+        }
+    }
+
+    /** Consumes a proposal only after the user taps Approve. Restored rows never execute themselves. */
+    fun approvePendingActions(onApproved: (List<PendingAgentAction>) -> Unit) {
+        if (_state.value.pendingActions.isEmpty() || _state.value.isProcessingPendingActions) return
+        _state.update { it.copy(isProcessingPendingActions = true, modelError = null) }
+        modelScope.launch {
+            try {
+                chatHistoryReady.await()
+                val approved = pendingActionDao.takePendingActions().mapNotNull { row ->
+                    runCatching { row.toPendingAgentAction() }
+                        .onFailure { error -> Timber.w(error, "Discarding malformed persisted Aura action") }
+                        .getOrNull()
+                }
+                _state.update { current ->
+                    current.copy(
+                        pendingActions = emptyList(),
+                        isProcessingPendingActions = false,
+                        // Keep the composer locked until the approved tool results return.
+                        isThinking = approved.isNotEmpty(),
+                        modelError = if (approved.isEmpty()) "These actions are no longer available. Ask Aura to prepare them again." else null,
+                    )
+                }
+                if (approved.isNotEmpty()) onApproved(approved)
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(isProcessingPendingActions = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.e(error, "Unable to consume approved Aura actions")
+                _state.update { current ->
+                    current.copy(isProcessingPendingActions = false, modelError = error.message ?: "Aura couldn't approve these actions. They remain queued for review.")
+                }
+            }
+        }
+    }
+
+    /** Explicitly discards an unapproved proposal without running any of its tools. */
+    fun dismissPendingActions() {
+        if (_state.value.isProcessingPendingActions || _state.value.pendingActions.isEmpty()) return
+        _state.update { it.copy(isProcessingPendingActions = true) }
+        modelScope.launch {
+            try {
+                chatHistoryReady.await()
+                val count = pendingActionDao.getPendingActions().size
+                pendingActionDao.clearPendingActions()
+                _state.update { current ->
+                    current.copy(pendingActions = emptyList(), isProcessingPendingActions = false, isThinking = false)
+                }
+                if (count > 0) appendChatMessage(AgentChatEntry(false, "Discarded $count proposed action(s). Nothing was changed."))
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(isProcessingPendingActions = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Unable to discard pending Aura actions")
+                _state.update { it.copy(isProcessingPendingActions = false, modelError = error.message ?: "Aura couldn't discard the pending actions.") }
+            }
         }
     }
 
@@ -432,8 +503,9 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             chatHistoryReady.await()
             try {
+                pendingActionDao.clearPendingActions()
                 messageDao.clearHistory()
-                _state.update { current -> current.copy(messages = emptyList(), pendingActions = emptyList()) }
+                _state.update { current -> current.copy(messages = emptyList(), pendingActions = emptyList(), isProcessingPendingActions = false, isThinking = false) }
                 appendChatMessage(AgentChatEntry(false, AGENT_WELCOME_MESSAGE))
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -442,6 +514,39 @@ class LocalAgentViewModel @Inject constructor(
                 _state.update { current -> current.copy(modelError = "Aura couldn't clear the saved chat history.") }
             }
         }
+    }
+
+    private suspend fun persistPendingActions(actions: List<PendingAgentAction>) {
+        val now = System.currentTimeMillis()
+        pendingActionDao.replacePendingActions(
+            actions.mapIndexed { index, action ->
+                AgentPendingActionEntity(
+                    id = action.id,
+                    sequence = index,
+                    tool = action.tool,
+                    argumentsJson = JSONObject(action.arguments).toString(),
+                    originalUserPrompt = action.originalUserPrompt,
+                    createdAtEpochMillis = now,
+                )
+            },
+        )
+    }
+
+    private fun AgentPendingActionEntity.toPendingAgentAction(): PendingAgentAction {
+        val json = JSONObject(argumentsJson)
+        val arguments = linkedMapOf<String, String>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = json.opt(key)
+            if (value is String) arguments[key] = value
+        }
+        return PendingAgentAction(
+            id = id,
+            tool = tool,
+            arguments = arguments,
+            originalUserPrompt = originalUserPrompt,
+        )
     }
 
     private suspend fun restoreChatHistory() {
@@ -454,6 +559,19 @@ class LocalAgentViewModel @Inject constructor(
             } else {
                 val welcome = persistChatMessage(AgentChatEntry(false, AGENT_WELCOME_MESSAGE))
                 _state.update { current -> current.copy(messages = listOf(welcome)) }
+            }
+            val pending = pendingActionDao.getPendingActions().mapNotNull { row ->
+                runCatching { row.toPendingAgentAction() }
+                    .onFailure { error -> Timber.w(error, "Ignoring malformed restored Aura action") }
+                    .getOrNull()
+            }
+            _state.update { current ->
+                current.copy(
+                    pendingActions = pending,
+                    isProcessingPendingActions = false,
+                    // Do not overwrite a prompt submitted while the history restoration job was finishing.
+                    isThinking = current.isThinking || pending.isNotEmpty(),
+                )
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

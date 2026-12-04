@@ -30,6 +30,7 @@ object DatabaseModule {
                 AuraGalleryDatabase.MIGRATION_9_10,
                 AuraGalleryDatabase.MIGRATION_10_11,
                 AuraGalleryDatabase.MIGRATION_11_12,
+                AuraGalleryDatabase.MIGRATION_12_13,
             )
             .build()
 
@@ -51,6 +52,10 @@ object DatabaseModule {
     @Provides
     fun provideAgentMessageDao(database: AuraGalleryDatabase): ai.sakana.aura.gallery.data.local.AgentMessageDao =
         database.agentMessageDao()
+
+    @Provides
+    fun provideAgentPendingActionDao(database: AuraGalleryDatabase): ai.sakana.aura.gallery.data.local.AgentPendingActionDao =
+        database.agentPendingActionDao()
 
     @Provides
     fun provideGenerationIntelligenceDao(database: AuraGalleryDatabase): ai.sakana.aura.gallery.data.local.GenerationIntelligenceDao =

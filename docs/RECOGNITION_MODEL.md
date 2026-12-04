@@ -55,7 +55,7 @@ The People screen presents suggested repeated-person groups separately from save
 
 ## 3. Room persistence
 
-The current Room schema is version 12. Personal recognition remains in its existing distinct tables:
+The current Room schema is version 13. Personal recognition remains in its existing distinct tables:
 
 - scene_embeddings — scene model version, source fingerprint, vector bytes and dimensions.
 - detected_faces — media URI, frame timestamp, face index, normalized bounds and face angles.
@@ -64,7 +64,7 @@ The current Room schema is version 12. Personal recognition remains in its exist
 - ai_sets and ai_set_memberships — user-managed visual/scene groups and their media members.
 - recognition_progress — resumable/progress state for library analysis.
 
-The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json. The authentic v7 and v11 exports are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
+The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json. The authentic v7, v11 and v12 exports are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
 
 
 ## 4. Generation Intelligence is a separate pipeline

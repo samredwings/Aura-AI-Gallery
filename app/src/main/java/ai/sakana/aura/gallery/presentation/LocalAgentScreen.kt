@@ -86,7 +86,8 @@ internal fun LocalAgentScreen(
     onDownloadTextModel: () -> Unit,
     onDownloadInpaintingModel: () -> Unit,
     onImportSkill: (String, String, String?) -> Unit,
-    onRunActions: (List<PendingAgentAction>) -> Unit,
+    onApproveActions: () -> Unit,
+    onDismissActions: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
     var colabUrl by remember(state.colabUrl) { mutableStateOf(state.colabUrl) }
@@ -175,10 +176,6 @@ internal fun LocalAgentScreen(
             threadListState.animateScrollToItem(last)
         }
     }
-    LaunchedEffect(state.pendingActions) {
-        if (state.pendingActions.isNotEmpty()) onRunActions(state.pendingActions)
-    }
-
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -216,13 +213,83 @@ internal fun LocalAgentScreen(
             }
         }
 
+        if (state.pendingActions.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                color = AuraTokens.Surface1,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Safelight.copy(alpha = 0.65f)),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "ACTION REVIEW · ${state.pendingActions.size}",
+                        color = AuraTokens.Safelight,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 9.sp,
+                    )
+                    Text(
+                        "Aura proposed these gallery actions for: ${state.pendingActions.first().originalUserPrompt}",
+                        color = AuraTokens.Paper,
+                        fontFamily = Manrope,
+                        fontSize = 11.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    state.pendingActions.forEach { action ->
+                        val details = action.arguments.entries.joinToString(" · ") { (key, value) ->
+                            "${key.replace('_', ' ')}: ${value.take(72)}"
+                        }
+                        Text(
+                            "• ${action.tool.replace('_', ' ')}${if (details.isBlank()) "" else " · $details"}",
+                            color = AuraTokens.PaperMuted,
+                            fontFamily = Manrope,
+                            fontSize = 10.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        "Nothing runs until you approve. Unapproved actions stay here if Aura closes or restarts.",
+                        color = AuraTokens.PaperFaint,
+                        fontFamily = Manrope,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = onApproveActions,
+                            enabled = !state.isProcessingPendingActions,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AuraTokens.Safelight,
+                                contentColor = AuraTokens.Void,
+                                disabledContainerColor = AuraTokens.Surface3,
+                                disabledContentColor = AuraTokens.PaperFaint,
+                            ),
+                        ) {
+                            if (state.isProcessingPendingActions) {
+                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("APPROVE & RUN", fontFamily = JetBrainsMono, fontSize = 9.sp)
+                            }
+                        }
+                        TextButton(
+                            onClick = onDismissActions,
+                            enabled = !state.isProcessingPendingActions,
+                        ) {
+                            Text("DISCARD", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
+        }
+
         AgentThread(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             listState = threadListState,
             scrollConnection = userScrollConnection,
             messages = state.messages,
             streamingMessage = state.streamingMessage,
-            isThinking = state.isThinking,
+            isThinking = state.isThinking && state.pendingActions.isEmpty(),
             isLoadingModel = state.isLoadingModel,
             isRetrying = state.isRetrying,
             errorMessage = state.modelError,
