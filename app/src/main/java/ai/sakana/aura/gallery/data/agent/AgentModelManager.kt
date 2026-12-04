@@ -10,25 +10,38 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
+import java.util.concurrent.ConcurrentHashMap
 
 @Singleton
 class AgentModelManager @Inject constructor(@ApplicationContext context: Context) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
     private val deviceProfile = AgentDeviceProfileReader.read(appContext)
+    private val verifiedFiles = ConcurrentHashMap<String, VerifiedModelFile>()
 
     fun compatibility(modelId: String): AgentModelCompatibility? {
         val spec = AgentModelCatalog.find(modelId) ?: return null
         return AgentModelDevicePolicy.evaluate(spec, deviceProfile)
     }
 
-    fun modelFile(modelId: String): File? {
-        val spec = AgentModelCatalog.find(modelId) ?: return null
-        if (compatibility(modelId)?.isSupported != true) return null
-        return File(appContext.filesDir, "ai-models/${spec.fileName}").takeIf { it.isFile && it.length() >= 80_000_000L }
+    suspend fun modelFile(modelId: String): File? = withContext(Dispatchers.IO) {
+        val spec = AgentModelCatalog.find(modelId) ?: return@withContext null
+        if (compatibility(modelId)?.isSupported != true) return@withContext null
+        val file = File(appContext.filesDir, "ai-models/${spec.fileName}")
+        val stamp = VerifiedModelFile(file.absolutePath, file.length(), file.lastModified())
+        if (verifiedFiles[modelId] == stamp) return@withContext file
+        if (AgentModelDownloadIntegrity.isUsableModelFile(file, spec.sha256, MIN_MODEL_BYTES)) {
+            verifiedFiles[modelId] = stamp
+            file
+        } else {
+            verifiedFiles.remove(modelId)
+            null
+        }
     }
 
     fun startDownload(modelId: String) {
@@ -48,4 +61,14 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
     fun cancelDownload(modelId: String) = workManager.cancelUniqueWork(workName(modelId))
 
     private fun workName(modelId: String) = "aura-local-model-$modelId"
+
+    private data class VerifiedModelFile(
+        val absolutePath: String,
+        val length: Long,
+        val lastModified: Long,
+    )
+
+    private companion object {
+        const val MIN_MODEL_BYTES = 80_000_000L
+    }
 }

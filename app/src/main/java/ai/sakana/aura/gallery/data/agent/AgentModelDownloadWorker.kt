@@ -44,9 +44,7 @@ class AgentModelDownloadWorker @AssistedInject constructor(
         val temporary = File(modelDirectory, "${spec.fileName}.${id}.download")
 
         try {
-            if (destination.isFile && destination.length() >= MIN_MODEL_BYTES &&
-                AgentModelDownloadIntegrity.matchesSha256(destination, spec.sha256)
-            ) {
+            if (AgentModelDownloadIntegrity.isUsableModelFile(destination, spec.sha256, MIN_MODEL_BYTES)) {
                 publishCompleteProgress(destination.length())
                 return@withContext Result.success(
                     workDataOf(KEY_MODEL_PATH to destination.absolutePath)
@@ -281,6 +279,9 @@ internal object AgentModelDownloadPolicy {
 
 /** Streams model files through SHA-256 so an existing cache is trusted only when verified. */
 internal object AgentModelDownloadIntegrity {
+    fun isUsableModelFile(file: File, expectedSha256: String, minimumBytes: Long): Boolean =
+        file.isFile && file.length() >= minimumBytes && matchesSha256(file, expectedSha256)
+
     fun matchesSha256(file: File, expectedSha256: String): Boolean {
         if (!file.isFile || expectedSha256.length != 64) return false
         val digest = MessageDigest.getInstance("SHA-256")

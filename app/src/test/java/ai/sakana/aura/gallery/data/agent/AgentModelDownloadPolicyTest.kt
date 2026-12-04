@@ -46,6 +46,23 @@ class AgentModelDownloadPolicyTest {
     }
 
     @Test
+    fun cachedModelMustMeetMinimumSizeAndMatchItsCatalogChecksum() {
+        val file = java.io.File.createTempFile("aura-model-cache", ".bin")
+        try {
+            file.writeBytes("verified model bytes".toByteArray())
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(file.readBytes())
+                .joinToString("") { "%02x".format(it) }
+
+            assertTrue(AgentModelDownloadIntegrity.isUsableModelFile(file, digest, minimumBytes = 1L))
+            assertFalse(AgentModelDownloadIntegrity.isUsableModelFile(file, "0".repeat(64), minimumBytes = 1L))
+            assertFalse(AgentModelDownloadIntegrity.isUsableModelFile(file, digest, minimumBytes = 1_000L))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun integrityCheckRequiresExactSha256() {
         val file = java.io.File.createTempFile("aura-model-integrity", ".bin")
         try {

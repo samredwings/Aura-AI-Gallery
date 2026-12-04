@@ -125,8 +125,11 @@ class LocalAgentViewModel @Inject constructor(
     }
     private val inpaintDownloadObserver = Observer<List<WorkInfo>> { infos ->
         val work = infos.firstOrNull()
-        val ready = modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
-        _state.update { current -> current.copy(inpaintDownload = work.toDownloadState(current.inpaintDownload), isInpaintingModelReady = ready) }
+        _state.update { current -> current.copy(inpaintDownload = work.toDownloadState(current.inpaintDownload)) }
+        modelScope.launch {
+            val ready = modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
+            _state.update { current -> current.copy(isInpaintingModelReady = ready) }
+        }
     }
 
     init {
@@ -142,15 +145,15 @@ class LocalAgentViewModel @Inject constructor(
             .observeForever(llmDownloadObserver)
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
             .observeForever(inpaintDownloadObserver)
-        updateInitialModelState()
+        modelScope.launch { updateInitialModelState() }
         colabCredentialStore.savedUrl()?.let { savedUrl ->
             _state.update { it.copy(colabUrl = savedUrl, colabConfigured = true, colabStatus = "Saved · reconnect to check") }
         }
         modelScope.launch {
             skillDao.observeSkills().collect { skills -> _state.update { it.copy(installedSkills = skills.size) } }
         }
-        if (modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null) {
-            modelScope.launch { loadModel() }
+        modelScope.launch {
+            if (modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null) loadModel()
         }
     }
 
@@ -487,7 +490,7 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
-    private fun updateInitialModelState() {
+    private suspend fun updateInitialModelState() {
         val llmCompatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
         val inpaintCompatibility = modelManager.compatibility(AgentModelCatalog.INPAINTING.id)
         val available = llmCompatibility?.isSupported == true && modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null

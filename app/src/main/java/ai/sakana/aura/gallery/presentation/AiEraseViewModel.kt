@@ -123,11 +123,10 @@ class AiEraseViewModel @Inject constructor(
             return
         }
         val credentials = if (engine == AiEraseEngine.COLAB_GPU) colabCredentialStore.load() else null
-        val localModelReady = engine == AiEraseEngine.ON_DEVICE &&
-            modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
-        val colabConfigured = credentials != null ||
-            (engine == AiEraseEngine.ON_DEVICE && colabCredentialStore.load() != null)
-        if (!AiEraseEngineRules.canRun(engine, localModelReady, colabConfigured)) {
+        val colabConfigured = credentials != null
+        if (engine == AiEraseEngine.COLAB_GPU &&
+            !AiEraseEngineRules.canRun(engine, localModelReady = false, colabConfigured = colabConfigured)
+        ) {
             if (!mask.isRecycled) mask.recycle()
             val message = when (engine) {
                 AiEraseEngine.ON_DEVICE -> "Download the LaMa inpainting model from Aura Agent first."
