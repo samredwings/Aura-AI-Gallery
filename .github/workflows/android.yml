@@ -123,10 +123,12 @@ jobs:
           retention-days: 14
 
   android-api-matrix:
+    needs: verify
     name: Android API ${{ matrix.api-level }} instrumentation
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         api-level: [33, 34, 36]
     steps:
