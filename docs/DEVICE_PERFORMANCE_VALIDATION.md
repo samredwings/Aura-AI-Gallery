@@ -71,6 +71,12 @@ Recorded API 35 / SwiftShader measurements:
 
 A prior Choreographer interval metric reported 0.0% within 16 ms; it measured vsync callback cadence rather than actual render duration and is superseded. The current benchmark uses Android FrameMetrics.TOTAL_DURATION and the ADB analyzer.
 
+## Automated Android API compatibility matrix
+
+The android-api-matrix GitHub Actions job runs the complete connected instrumentation suite on API 33, 34 and 36 emulators for each pushed commit. This supplements the primary API 35 migration run and exercises the MediaStore export, Room migration, agent persistence and generation-intelligence instrumentation against those platform levels. The pure MediaPermissionPolicyTest unit suite separately asserts legacy API 32, scoped-media API 33, selected-media API 34+ and API 36 permission resolution.
+
+This automated matrix is compatibility regression coverage, not a substitute for interactive permission acceptance. The open device acceptance still requires verifying the actual permission prompt, partial-photo picker, denial/repeated-denial settings route, revocation and re-grant behavior on representative API 33/34/36 devices. Record those results below when performed.
+
 ## Permission coverage record
 
 Android 15 / API 35 Pixel 9 emulator smoke testing covered full access, partial selection, denial, repeated-denial routing to app settings, full revocation, re-grant and album navigation. API 33, 34 and 36 runtime acceptance remains open. Keep permission results separate from physical performance results.
