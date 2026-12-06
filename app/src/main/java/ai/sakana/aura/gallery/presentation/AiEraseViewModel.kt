@@ -61,6 +61,9 @@ class AiEraseViewModel @Inject constructor(
     private val colabCredentialStore: ColabBridgeCredentialStore,
 ) : ViewModel() {
     private val colabBridgeClient = ColabBridgeClient()
+    private val previewBitmapLeases = BitmapLeaseRegistry<Bitmap> { bitmap ->
+        if (!bitmap.isRecycled) bitmap.recycle()
+    }
     private val _state = MutableStateFlow(AiEraseUiState(colabConfigured = colabCredentialStore.load() != null))
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
 
@@ -68,8 +71,13 @@ class AiEraseViewModel @Inject constructor(
         _state.update { it.copy(colabConfigured = colabCredentialStore.load() != null) }
     }
 
+    internal fun disposePreviewBitmap(bitmap: Bitmap) {
+        previewBitmapLeases.disposeWhenUnused(bitmap)
+    }
+
     internal fun detectText(bitmap: Bitmap, onDetected: (List<NormalizedTextRect>) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        previewBitmapLeases.retain(bitmap)
+        val detectionJob = viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 try {
@@ -104,6 +112,7 @@ class AiEraseViewModel @Inject constructor(
                 }
             }
         }
+        detectionJob.invokeOnCompletion { previewBitmapLeases.release(bitmap) }
     }
 
     /**
@@ -136,6 +145,7 @@ class AiEraseViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(isProcessing = true, error = null, savedVersionUri = null) }
+        previewBitmapLeases.retain(original)
         val processingJob = viewModelScope.launch(Dispatchers.IO) {
             var output: Bitmap? = null
             try {
@@ -221,6 +231,7 @@ class AiEraseViewModel @Inject constructor(
         }
         processingJob.invokeOnCompletion {
             if (!mask.isRecycled) mask.recycle()
+            previewBitmapLeases.release(original)
         }
     }
 
