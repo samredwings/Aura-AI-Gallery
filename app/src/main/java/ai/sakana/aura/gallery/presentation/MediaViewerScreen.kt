@@ -79,6 +79,7 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.domain.recognition.AiSet
 import ai.sakana.aura.gallery.domain.recognition.AiSetRules
 import ai.sakana.aura.gallery.domain.recognition.DetectedFace
@@ -100,6 +101,9 @@ internal fun MediaViewerScreen(
     onFavorite: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    versions: List<MediaVersionEntity> = emptyList(),
+    isRestoringVersion: Boolean = false,
+    onRestoreVersion: (MediaVersionEntity) -> Unit = {},
     itemPosition: Int = 1,
     itemCount: Int = 1,
     canNavigatePrevious: Boolean = false,
@@ -112,6 +116,7 @@ internal fun MediaViewerScreen(
     val density = LocalDensity.current
     var moreOpen by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
+    var showVersionHistory by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(
             Modifier.fillMaxWidth().height(58.dp).background(Color(0xFF171717)).padding(horizontal = 6.dp),
@@ -180,6 +185,12 @@ internal fun MediaViewerScreen(
                 ViewerAction(Icons.Outlined.MoreVert, "More", onClick = { moreOpen = true })
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                     DropdownMenuItem(text = { Text("Details") }, onClick = { showDetails = true; moreOpen = false })
+                    if (!item.isVideo) {
+                        DropdownMenuItem(
+                            text = { Text("Version history · ${versions.size}") },
+                            onClick = { showVersionHistory = true; moreOpen = false },
+                        )
+                    }
                     DropdownMenuItem(text = { Text("Open in another app") }, onClick = {
                         moreOpen = false
                         runCatching {
@@ -189,6 +200,85 @@ internal fun MediaViewerScreen(
                 }
             }
         }
+    }
+    if (showVersionHistory) {
+        AlertDialog(
+            onDismissRequest = { if (!isRestoringVersion) showVersionHistory = false },
+            title = { Text("Version history") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Every edit is saved as a separate photo. Restoring a version creates another new copy; the original and older versions stay unchanged.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                    )
+                    if (versions.isEmpty()) {
+                        Text("No saved edits yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    versions.forEach { version ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            AsyncImage(
+                                model = version.versionContentUri.toUri(),
+                                contentDescription = "Saved version preview",
+                                modifier = Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                val label = when (version.operation) {
+                                    "TONE_EDIT" -> "Tone edit"
+                                    "AI_ERASE" -> "AI Erase"
+                                    "RESTORE_VERSION" -> "Restored copy"
+                                    else -> version.operation.replace('_', ' ').lowercase()
+                                        .replaceFirstChar { it.uppercase() }
+                                }
+                                val created = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a", locale)
+                                    .withZone(ZoneId.systemDefault())
+                                    .format(java.time.Instant.ofEpochMilli(version.createdAtEpochMillis))
+                                Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                                Text(created, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                Text("Model: ${version.modelId}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                val detail = if (version.operation == "RESTORE_VERSION") {
+                                    "Restored from version #${version.prompt}"
+                                } else {
+                                    version.prompt
+                                }
+                                if (detail.isNotBlank()) {
+                                    Text(
+                                        detail,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { onRestoreVersion(version) },
+                                    enabled = !isRestoringVersion,
+                                ) {
+                                    Text(if (isRestoringVersion) "RESTORING…" else "RESTORE AS NEW COPY")
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showVersionHistory = false },
+                    enabled = !isRestoringVersion,
+                ) { Text("Close") }
+            },
+        )
     }
     if (showDetails) {
         AlertDialog(

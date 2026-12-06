@@ -59,6 +59,38 @@ class MediaVersionDaoTest {
     }
 
     @Test
+    fun versionHistoryIsOrderedNewestFirst() = runBlocking {
+        val source = "content://media/original/ordered"
+        dao.insertVersion(
+            MediaVersionEntity(
+                sourceContentUri = source,
+                versionContentUri = "content://media/edited/older",
+                operation = "TONE_EDIT",
+                prompt = "first",
+                modelId = "aura-tone-color-matrix-v1",
+                createdAtEpochMillis = 10L,
+            ),
+        )
+        dao.insertVersion(
+            MediaVersionEntity(
+                sourceContentUri = source,
+                versionContentUri = "content://media/edited/newer",
+                operation = "RESTORE_VERSION",
+                prompt = "1",
+                modelId = "aura-version-restore-v1",
+                createdAtEpochMillis = 20L,
+            ),
+        )
+
+        val history = dao.observeVersions(source).first()
+
+        assertEquals(
+            listOf("content://media/edited/newer", "content://media/edited/older"),
+            history.map(MediaVersionEntity::versionContentUri),
+        )
+    }
+
+    @Test
     fun duplicateDerivativeUriCannotBeRegisteredAgainstAnotherOriginal() = runBlocking {
         dao.insertVersion(
             MediaVersionEntity(

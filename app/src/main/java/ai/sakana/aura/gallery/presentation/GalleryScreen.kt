@@ -89,6 +89,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
+import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -154,6 +155,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         editing?.let { viewModel.observeEditHistory(it.contentUri) } ?: flowOf(null)
     }
     val editorHistory by editorHistoryFlow.collectAsState(initial = null)
+    val viewerVersionsFlow: Flow<List<MediaVersionEntity>> = remember(viewing?.contentUri) {
+        viewing?.takeUnless { it.isTrashed }?.let { viewModel.observeMediaVersions(it.contentUri) } ?: flowOf(emptyList())
+    }
+    val viewerVersions by viewerVersionsFlow.collectAsState(initial = emptyList())
     var pendingTrashUris by remember { mutableStateOf<List<String>?>(null) }
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
@@ -410,6 +415,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             percent = progress.percent,
             errorMessage = progress.errorMessage,
             onDismiss = viewModel::dismissExportProgress,
+            operationLabel = progress.operationLabel,
+            successLabel = progress.successLabel,
         )
     }
 
@@ -538,6 +545,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onFavorite = { viewModel.toggleFavorite(activeItem.contentUri) },
                 onEdit = { editing = activeItem },
                 onDelete = { pendingTrashUris = listOf(activeItem.contentUri) },
+                versions = viewerVersions,
+                isRestoringVersion = exportProgress?.isExporting == true,
+                onRestoreVersion = { version -> viewModel.restoreMediaVersion(activeItem, version) },
                 itemPosition = viewerIndex + 1,
                 itemCount = viewerItems.size,
                 canNavigatePrevious = viewerIndex > 0,

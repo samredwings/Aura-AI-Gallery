@@ -20,12 +20,12 @@ import ai.sakana.aura.gallery.design.Manrope
 /** Bottom sheet for MediaEditorExporter.saveToneEdit's onProgress(0..100) callback. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExportProgressSheet(percent: Int, errorMessage: String?, onDismiss: () -> Unit) {
+fun ExportProgressSheet(percent: Int, errorMessage: String?, onDismiss: () -> Unit, operationLabel: String = "Exporting edited copy", successLabel: String = "Saved") {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AuraTokens.Surface2) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp)) {
             val done = percent >= 100 && errorMessage == null
             Text(
-                when { errorMessage != null -> "Export failed"; done -> "Saved"; else -> "Exporting edited copy" },
+                when { errorMessage != null -> "Operation failed"; done -> successLabel; else -> operationLabel },
                 color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 15.sp,
             )
             Text(errorMessage ?: (percent.coerceIn(0, 100).toString() + "%"), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))

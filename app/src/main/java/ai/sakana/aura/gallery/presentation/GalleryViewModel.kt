@@ -20,6 +20,9 @@ import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.data.export.ExportOptions
 import ai.sakana.aura.gallery.data.export.ExportSettingsStore
 import ai.sakana.aura.gallery.data.export.MediaEditorExporter
+import ai.sakana.aura.gallery.data.export.MediaVersionRestorer
+import ai.sakana.aura.gallery.data.export.MediaVersionRestoreMetadata
+import ai.sakana.aura.gallery.data.export.ExportOperationGate
 import ai.sakana.aura.gallery.data.export.ToneEditVersionMetadata
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.repository.EditHistoryRepository
@@ -78,6 +81,8 @@ data class ExportProgressUiState(
     val percent: Int = 0,
     val isExporting: Boolean = true,
     val errorMessage: String? = null,
+    val operationLabel: String = "Exporting edited copy",
+    val successLabel: String = "Saved",
 )
 
 @HiltViewModel
@@ -155,6 +160,7 @@ class GalleryViewModel @Inject constructor(
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _exportProgress = MutableStateFlow<ExportProgressUiState?>(null)
     val exportProgress: StateFlow<ExportProgressUiState?> = _exportProgress.asStateFlow()
+    private val exportOperationGate = ExportOperationGate()
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
     private val _recognitionProgress = MutableStateFlow(RecognitionProgress())
@@ -328,6 +334,64 @@ class GalleryViewModel @Inject constructor(
 
     fun observeMediaVersions(contentUri: String): Flow<List<MediaVersionEntity>> =
         mediaVersionDao.observeVersions(contentUri)
+
+    fun restoreMediaVersion(sourceItem: MediaItem, version: MediaVersionEntity) {
+        if (_exportProgress.value?.isExporting == true || !exportOperationGate.tryAcquire()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _exportProgress.value = ExportProgressUiState(
+                percent = 0,
+                isExporting = true,
+                operationLabel = "Restoring previous version",
+            )
+            try {
+                val restoredUri = MediaVersionRestorer.restoreToNewCopy(
+                    context = applicationContext,
+                    sourceItem = sourceItem,
+                    version = version,
+                    onProgress = { percent ->
+                        _exportProgress.value = ExportProgressUiState(
+                            percent = percent.coerceIn(0, 99),
+                            isExporting = true,
+                            operationLabel = "Restoring previous version",
+                        )
+                    },
+                )
+                try {
+                    mediaVersionDao.insertVersion(
+                        MediaVersionRestoreMetadata.create(
+                            sourceContentUri = sourceItem.contentUri,
+                            restoredContentUri = restoredUri.toString(),
+                            restoredFrom = version,
+                            createdAtEpochMillis = System.currentTimeMillis(),
+                        ),
+                    )
+                } catch (historyError: Exception) {
+                    Timber.e(historyError, "Restored copy was saved, but version history could not be recorded")
+                    _errorMessage.value = "Restored copy saved, but Aura couldn't add it to version history."
+                }
+                _exportProgress.value = ExportProgressUiState(
+                    percent = 100,
+                    isExporting = false,
+                    operationLabel = "Restoring previous version",
+                    successLabel = "Restored as a new copy",
+                )
+                refresh()
+            } catch (cancelled: CancellationException) {
+                _exportProgress.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.e(error, "Previous media version restore failed")
+                _exportProgress.value = ExportProgressUiState(
+                    percent = _exportProgress.value?.percent ?: 0,
+                    isExporting = false,
+                    errorMessage = error.message ?: "The previous version couldn't be restored.",
+                    operationLabel = "Restoring previous version",
+                )
+            } finally {
+                exportOperationGate.release()
+            }
+        }
+    }
 
     fun recordMediaVersion(
         sourceContentUri: String,
@@ -589,7 +653,7 @@ class GalleryViewModel @Inject constructor(
         rotationDegrees: Int = 0,
         cropAspectRatio: Float? = null,
     ) {
-        if (_exportProgress.value?.isExporting == true) return
+        if (_exportProgress.value?.isExporting == true || !exportOperationGate.tryAcquire()) return
         viewModelScope.launch(Dispatchers.IO) {
             _exportProgress.value = ExportProgressUiState(percent = 0, isExporting = true)
             try {
@@ -646,6 +710,8 @@ class GalleryViewModel @Inject constructor(
                     isExporting = false,
                     errorMessage = error.message ?: "The edited copy couldn't be saved.",
                 )
+            } finally {
+                exportOperationGate.release()
             }
         }
     }
