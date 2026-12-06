@@ -81,6 +81,10 @@ This automated matrix is compatibility regression coverage, not a substitute for
 
 On 6 December 2026, the complete 34-test connected instrumentation suite passed on an Android 15 / API 35 Pixel 9 emulator. This includes MediaEditorExporterMediaStoreTest and MediaVersionRestorerMediaStoreTest. The restore test verified that the restored row is published (IS_PENDING=0), contains bytes identical to the selected prior derivative, leaves both the original and prior derivative byte-identical, and adds a RESTORE_VERSION row to Room history. The debug APK also installed and launched without a fatal app exception. Physical-device and user-driven viewer acceptance remain open.
 
+## EXIF orientation export record
+
+The API 35 MediaStore instrumentation suite also runs MediaEditorExporterExifOrientationTest. It creates an asymmetric JPEG with EXIF orientation 6 (90° clockwise), applies an additional 90° editor rotation, and verifies the exported pixels equal the composed 180° result, retain the expected 120×80 geometry, and carry ORIENTATION_NORMAL. The test passed on the Android 15 / API 35 Pixel 9 emulator. Unit tests separately cover all eight EXIF orientation transforms. This does not replace testing mirrored/rotated source images and optional edit metadata across a varied physical-device corpus.
+
 ## Permission coverage record
 
 Android 15 / API 35 Pixel 9 emulator smoke testing covered full access, partial selection, denial, repeated-denial routing to app settings, full revocation, re-grant and album navigation. API 33, 34 and 36 runtime acceptance remains open. Keep permission results separate from physical performance results.

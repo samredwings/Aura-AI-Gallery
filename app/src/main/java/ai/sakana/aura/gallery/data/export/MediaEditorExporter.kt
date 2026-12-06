@@ -96,18 +96,35 @@ object MediaEditorExporter {
         } ?: error("The original photo format could not be decoded.")
         onProgress(20)
 
-        val intermediates = ArrayList<Bitmap>(2)
+        val intermediates = ArrayList<Bitmap>(3)
         var edited: Bitmap? = null
         try {
-            var working = decoded
             val rotation = EditorCropRules.normalizeRotation(options.rotationDegrees)
+            val pixelsWereTransformed = rotation != 0 || options.cropAspectRatio != null
+            val sourceOrientation = if (pixelsWereTransformed) {
+                resolver.openInputStream(source)?.use { exif ->
+                    ExifInterface(exif).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL,
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            } else {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+            val exifCorrected = if (pixelsWereTransformed) {
+                ExifOrientationTransform.apply(decoded, sourceOrientation)
+            } else {
+                decoded
+            }
+            if (exifCorrected !== decoded) intermediates.add(exifCorrected)
+            var working = exifCorrected
             if (rotation != 0) {
                 working = Bitmap.createBitmap(
-                    decoded,
+                    working,
                     0,
                     0,
-                    decoded.width,
-                    decoded.height,
+                    working.width,
+                    working.height,
                     Matrix().apply { postRotate(rotation.toFloat()) },
                     true,
                 ).also(intermediates::add)
