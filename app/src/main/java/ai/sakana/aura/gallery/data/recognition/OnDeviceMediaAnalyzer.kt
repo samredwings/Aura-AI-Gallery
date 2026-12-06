@@ -148,9 +148,7 @@ class OnDeviceMediaAnalyzer @Inject constructor(
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap =
-        ExifOrientationTransform.apply(bitmap, orientation).also {
-            if (it !== bitmap) bitmap.recycle()
-        }
+        ExifOrientationTransform.applyAndRecycleSource(bitmap, orientation)
 
     private fun readVideoFrames(item: MediaItem): List<Pair<Long, Bitmap>> {
         if (!videoFrameExtractor.isEligibleForInitialAnalysis(item)) {

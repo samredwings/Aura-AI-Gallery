@@ -11,6 +11,40 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ExifOrientationTransformMediaTest {
     @Test
+    fun applyAndRecycleSourceReleasesRawPixelsAfterCreatingOrientedCopy() {
+        val source = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.RED)
+        }
+
+        val transformed = ExifOrientationTransform.applyAndRecycleSource(
+            source,
+            ExifInterface.ORIENTATION_ROTATE_90,
+        )
+
+        try {
+            assertEquals(true, source.isRecycled)
+            assertEquals(2, transformed.width)
+            assertEquals(3, transformed.height)
+        } finally {
+            if (!transformed.isRecycled) transformed.recycle()
+        }
+    }
+
+    @Test
+    fun applyAndRecycleSourcePreservesBitmapWhenOrientationIsNormal() {
+        val source = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888)
+
+        val transformed = ExifOrientationTransform.applyAndRecycleSource(
+            source,
+            ExifInterface.ORIENTATION_NORMAL,
+        )
+
+        assertEquals(source, transformed)
+        assertEquals(false, source.isRecycled)
+        source.recycle()
+    }
+
+    @Test
     fun appliesAllEightExifOrientationsToAsymmetricPixelGrid() {
         val colors = intArrayOf(
             Color.RED, Color.GREEN, Color.BLUE,

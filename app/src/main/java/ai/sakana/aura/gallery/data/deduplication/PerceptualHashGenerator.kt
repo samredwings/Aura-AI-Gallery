@@ -93,11 +93,10 @@ class AndroidGrayThumbnailSource(private val context: Context) : GrayThumbnailSo
                 )
             } ?: ExifInterface.ORIENTATION_NORMAL
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        val oriented = ExifOrientationTransform.apply(bitmap, orientation)
+        val oriented = ExifOrientationTransform.applyAndRecycleSource(bitmap, orientation)
         return try {
             toGrid(oriented)
         } finally {
-            if (oriented !== bitmap && !bitmap.isRecycled) bitmap.recycle()
             if (!oriented.isRecycled) oriented.recycle()
         }
     }

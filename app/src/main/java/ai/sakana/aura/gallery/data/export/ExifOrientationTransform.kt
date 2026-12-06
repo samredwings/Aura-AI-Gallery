@@ -29,6 +29,20 @@ internal object ExifOrientationTransform {
         }
     }
 
+    /**
+     * Applies orientation while taking ownership of [source]. The original is recycled after a
+     * transformed copy is created, and also when transformation throws; a no-op orientation
+     * returns the original unchanged so ownership remains with the caller.
+     */
+    fun applyAndRecycleSource(source: Bitmap, orientation: Int): Bitmap {
+        if (matrixValues(orientation, source.width, source.height) == null) return source
+        return try {
+            apply(source, orientation)
+        } finally {
+            if (!source.isRecycled) source.recycle()
+        }
+    }
+
     /** Returns [source] unchanged for normal/undefined orientation, otherwise a transformed copy. */
     fun apply(source: Bitmap, orientation: Int): Bitmap {
         val values = matrixValues(orientation, source.width, source.height) ?: return source

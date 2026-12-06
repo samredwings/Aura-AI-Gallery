@@ -127,9 +127,7 @@ internal fun AiEraseScreen(
                 val orientation = context.contentResolver.openInputStream(uri)?.use {
                     ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
                 } ?: ExifInterface.ORIENTATION_NORMAL
-                val oriented = ExifOrientationTransform.apply(decoded, orientation)
-                if (oriented !== decoded) decoded.recycle()
-                oriented
+                ExifOrientationTransform.applyAndRecycleSource(decoded, orientation)
             }
         }
         loaded.onSuccess { bitmap = it }.onFailure { loadError = it.message ?: "Unable to load the photo." }
