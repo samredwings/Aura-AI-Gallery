@@ -1,6 +1,9 @@
 package ai.sakana.aura.gallery.presentation
 
+import java.lang.ref.ReferenceQueue
+import java.lang.ref.WeakReference
 import java.util.Collections
+import java.util.HashSet
 import java.util.IdentityHashMap
 
 /**
@@ -14,7 +17,7 @@ internal class BitmapLeaseRegistry<T : Any>(
     private val lock = Any()
     private val leaseCounts = IdentityHashMap<T, Int>()
     private val disposalRequested = identitySet<T>()
-    private val disposed = identitySet<T>()
+    private val disposed = WeakIdentitySet<T>()
 
     fun retain(resource: T) {
         synchronized(lock) {
@@ -66,4 +69,41 @@ internal class BitmapLeaseRegistry<T : Any>(
         fun <T : Any> identitySet(): MutableSet<T> =
             Collections.newSetFromMap(IdentityHashMap<T, Boolean>())
     }
+}
+
+
+/** Keeps idempotent-disposal history without retaining recycled resources for the ViewModel life. */
+private class WeakIdentitySet<T : Any> {
+    private val queue = ReferenceQueue<T>()
+    private val entries = HashSet<IdentityWeakReference<T>>()
+
+    operator fun contains(value: T): Boolean {
+        reap()
+        return entries.contains(IdentityWeakReference(value))
+    }
+
+    fun add(value: T) {
+        reap()
+        entries.add(IdentityWeakReference(value, queue))
+    }
+
+    private fun reap() {
+        while (true) {
+            @Suppress("UNCHECKED_CAST")
+            val stale = queue.poll() as IdentityWeakReference<T>? ?: return
+            entries.remove(stale)
+        }
+    }
+}
+
+private class IdentityWeakReference<T : Any>(
+    value: T,
+    queue: ReferenceQueue<T>? = null,
+) : WeakReference<T>(value, queue) {
+    private val identityHash = System.identityHashCode(value)
+
+    override fun hashCode(): Int = identityHash
+
+    override fun equals(other: Any?): Boolean =
+        other is IdentityWeakReference<*> && get()?.let { it === other.get() } == true
 }
