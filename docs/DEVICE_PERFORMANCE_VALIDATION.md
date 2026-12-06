@@ -73,9 +73,13 @@ A prior Choreographer interval metric reported 0.0% within 16 ms; it measured vs
 
 ## Automated Android API compatibility matrix
 
-The android-api-matrix GitHub Actions job runs the complete connected instrumentation suite on API 33, 34 and 36 emulators for each pushed commit. It waits for the primary API 35 verification job and runs one emulator at a time: the first parallel attempt caused ADB/emulator installation failures when multiple emulator instances booted concurrently. The serial matrix supplements the primary API 35 run and exercises MediaStore export/version restore, Room migration, agent persistence and generation-intelligence instrumentation against those platform levels. The pure MediaPermissionPolicyTest unit suite separately asserts legacy API 32, scoped-media API 33, selected-media API 34+ and API 36 permission resolution.
+The android-api-matrix GitHub Actions job runs the complete connected instrumentation suite on API 34 and 36 emulators after the primary API 35 verification job, one emulator at a time. A repository-wide Actions concurrency group also prevents separate workflow runs from competing for emulator capacity. The initial API 33 emulator attempt did not reach Gradle tests: the emulator repeatedly failed to report boot completion and its ADB/settings service exited with a broken pipe. API 33 permission-policy resolution remains covered by the main pure MediaPermissionPolicyTest unit suite (along with legacy API 32 and selected-media API 34+ cases). Do not interpret that unit coverage as interactive API 33 permission acceptance.
 
 This automated matrix is compatibility regression coverage, not a substitute for interactive permission acceptance. The open device acceptance still requires verifying the actual permission prompt, partial-photo picker, denial/repeated-denial settings route, revocation and re-grant behavior on representative API 33/34/36 devices. Record those results below when performed.
+
+## Version-restore instrumentation record
+
+On 6 December 2026, the complete 34-test connected instrumentation suite passed on an Android 15 / API 35 Pixel 9 emulator. This includes MediaEditorExporterMediaStoreTest and MediaVersionRestorerMediaStoreTest. The restore test verified that the restored row is published (IS_PENDING=0), contains bytes identical to the selected prior derivative, leaves both the original and prior derivative byte-identical, and adds a RESTORE_VERSION row to Room history. The debug APK also installed and launched without a fatal app exception. Physical-device and user-driven viewer acceptance remain open.
 
 ## Permission coverage record
 

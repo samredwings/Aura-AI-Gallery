@@ -1,5 +1,9 @@
 name: Android verification
 
+concurrency:
+  group: aura-ai-gallery-android-verification
+  cancel-in-progress: false
+
 on:
   push:
     branches:
@@ -130,7 +134,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        api-level: [33, 34, 36]
+        api-level: [34, 36]
     steps:
       - name: Check out source
         uses: actions/checkout@v7
