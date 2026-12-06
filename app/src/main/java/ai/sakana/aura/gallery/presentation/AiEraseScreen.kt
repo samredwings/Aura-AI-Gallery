@@ -2,7 +2,6 @@ package ai.sakana.aura.gallery.presentation
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.data.export.ExifOrientationTransform
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
@@ -116,20 +116,12 @@ internal fun AiEraseScreen(
                 var decoded = context.contentResolver.openInputStream(uri)?.use { input ->
                     BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply { inSampleSize = sample })
                 } ?: error("This photo format isn't supported for local AI erase.")
-                val orientation = context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
-                    ?: ExifInterface.ORIENTATION_NORMAL
-                val rotation = when (orientation) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-                if (rotation != 0f) {
-                    val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(rotation) }, true)
-                    if (rotated !== decoded) decoded.recycle()
-                    decoded = rotated
-                }
-                decoded
+                val orientation = context.contentResolver.openInputStream(uri)?.use {
+                    ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                } ?: ExifInterface.ORIENTATION_NORMAL
+                val oriented = ExifOrientationTransform.apply(decoded, orientation)
+                if (oriented !== decoded) decoded.recycle()
+                oriented
             }
         }
         loaded.onSuccess { bitmap = it }.onFailure { loadError = it.message ?: "Unable to load the photo." }

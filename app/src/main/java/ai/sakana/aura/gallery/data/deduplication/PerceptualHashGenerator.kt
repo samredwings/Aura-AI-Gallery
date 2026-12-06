@@ -3,8 +3,10 @@ package ai.sakana.aura.gallery.data.deduplication
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import ai.sakana.aura.gallery.data.export.ExifOrientationTransform
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
 import kotlin.math.max
 
@@ -83,7 +85,21 @@ class AndroidGrayThumbnailSource(private val context: Context) : GrayThumbnailSo
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply { inSampleSize = max(1, max(bounds.outWidth, bounds.outHeight) / TARGET_EDGE) }
         val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        return try { toGrid(bitmap) } finally { bitmap.recycle() }
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val oriented = ExifOrientationTransform.apply(bitmap, orientation)
+        return try {
+            toGrid(oriented)
+        } finally {
+            if (oriented !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+            if (!oriented.isRecycled) oriented.recycle()
+        }
     }
 
     private fun loadVideoFrame(item: MediaItemEntity): IntArray? {

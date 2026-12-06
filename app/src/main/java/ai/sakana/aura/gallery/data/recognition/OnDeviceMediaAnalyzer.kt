@@ -3,10 +3,10 @@ package ai.sakana.aura.gallery.data.recognition
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import ai.sakana.aura.gallery.data.export.ExifOrientationTransform
 import android.os.Build
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.recognition.DetectedFace
@@ -147,21 +147,10 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         return applyExifOrientation(decoded, orientation)
     }
 
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-            ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(-90f); matrix.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
-            else -> return bitmap
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap =
+        ExifOrientationTransform.apply(bitmap, orientation).also {
+            if (it !== bitmap) bitmap.recycle()
         }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            .also { if (it !== bitmap) bitmap.recycle() }
-    }
 
     private fun readVideoFrames(item: MediaItem): List<Pair<Long, Bitmap>> {
         if (!videoFrameExtractor.isEligibleForInitialAnalysis(item)) {
