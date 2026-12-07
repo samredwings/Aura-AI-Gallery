@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 4 December 2026
+**Last reconciled:** 7 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -271,3 +271,18 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 - **In progress:** implementation exists but exit criteria are not met.
 - **Blocked:** an identified external input, decision or platform constraint prevents progress.
 - **Done with evidence:** implementation is committed and the relevant acceptance criteria are supported by
+
+## 7 December 2026 — Photos, Explore and Agent workflows
+
+- [x] Refresh Photos with an editorial library header and horizontal one-tap media filters.
+- [x] Add the Explore workspace with live library counts and direct routes into People, AI Sets, Generation Intelligence, Optimize, Recently Deleted, Settings and Aura Agent.
+- [x] Surface continuation-shot suggestions as a reviewable workflow; intersect groups with currently visible photos and require an explicit named confirmation before saving an AI Set.
+- [x] Add latest-photo shortcuts into the existing AI Erase and tone editor flows.
+- [x] Refine the Agent workspace status header without weakening its persisted action-approval step.
+- [x] Accept canonical explicit HTTPS `:443` Colab tunnel URLs and monitor bridge health on resume / once per foreground minute.
+- [x] Report and retry Android encrypted-preferences initialization failures without falling back to plaintext credential storage.
+- [x] Move Colab health and inpainting requests to a singleton injected OkHttp client with pooled connections, bounded timeouts, retries and redirects disabled.
+- [x] Add transport, endpoint, lifecycle-policy and network-configuration regression tests.
+- [ ] Complete physical-device UI/touch acceptance and a live Colab GPU session test.
+
+Verification on 7 December: 298/298 debug unit tests passed; `lintDebug`, `assembleDebug` and minified `assembleRelease` passed. Lint reported 76 warnings (no errors); R8 reported non-fatal Kotlin metadata compatibility warnings. The release APK is unsigned in the absence of release-signing credentials. No device was attached for manual UI verification. See [`docs/releases/2026-12-07-ui-and-agent-workflows.md`](docs/releases/2026-12-07-ui-and-agent-workflows.md). A fresh GitHub Actions run is required to validate the eventual main-branch commit.

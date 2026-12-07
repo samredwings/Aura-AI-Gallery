@@ -177,7 +177,13 @@ internal fun LocalAgentScreen(
         }
     }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            color = AuraTokens.Surface1,
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(42.dp)) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
@@ -210,6 +216,15 @@ internal fun LocalAgentScreen(
             )
             if (!state.isModelReady && !state.isLoadingModel) {
                 Text("Qwen powers chat and gallery actions. LaMa is a separate image-editing model for local object removal.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Surface(shape = RoundedCornerShape(50), color = AuraTokens.Safelight.copy(alpha = 0.10f)) {
+                    Text("PRIVATE WORKSPACE", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                }
+                Surface(shape = RoundedCornerShape(50), color = AuraTokens.Surface3) {
+                    Text("ACTIONS REQUIRE APPROVAL", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                }
+            }
             }
         }
 
@@ -342,11 +357,18 @@ internal fun LocalAgentScreen(
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AuraTokens.Safelight, unfocusedBorderColor = AuraTokens.Hairline, focusedLabelColor = AuraTokens.Safelight, unfocusedLabelColor = AuraTokens.PaperFaint),
                     )
                     Text(state.colabStatus, color = if (state.colabConnected) AuraTokens.Safelight else AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    state.colabStorageError?.let { storageError ->
+                        Text("ENCRYPTED CREDENTIAL STORAGE UNAVAILABLE", color = MaterialTheme.colorScheme.error, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        Text(storageError, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+                        TextButton(onClick = colabViewModel::retryColabSecureStorage) {
+                            Text("RETRY SECURE STORAGE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                    }
                     state.colabError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(
                             onClick = { colabViewModel.connectColab(colabUrl, colabToken); colabToken = "" },
-                            enabled = !state.colabChecking && colabUrl.isNotBlank(),
+                            enabled = !state.colabChecking && state.colabStorageError == null && colabUrl.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
                         ) {
                             if (state.colabChecking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)

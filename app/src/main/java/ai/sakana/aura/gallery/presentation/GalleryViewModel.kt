@@ -320,6 +320,7 @@ class GalleryViewModel @Inject constructor(
     }
 
     suspend fun findContinuationShotSuggestions(): List<ShotSequence> = mediaItemDao.getAvailableNotTrashed()
+        .filter { item -> item.mediaType == "IMAGE" }
         .map { item ->
             ShotCandidate(
                 id = item.id.toString(),

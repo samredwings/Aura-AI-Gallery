@@ -57,10 +57,10 @@ data class AiEraseUiState(
 class AiEraseViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val modelManager: AgentModelManager,
+    private val colabBridgeClient: ColabBridgeClient,
     private val mediaVersionDao: MediaVersionDao,
     private val colabCredentialStore: ColabBridgeCredentialStore,
 ) : ViewModel() {
-    private val colabBridgeClient = ColabBridgeClient()
     private val previewBitmapLeases = BitmapLeaseRegistry<Bitmap> { bitmap ->
         if (!bitmap.isRecycled) bitmap.recycle()
     }

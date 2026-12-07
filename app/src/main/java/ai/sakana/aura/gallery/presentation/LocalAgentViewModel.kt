@@ -8,6 +8,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
+import ai.sakana.aura.gallery.data.agent.ColabHealthPolicy
 import ai.sakana.aura.gallery.data.agent.ColabEndpointRules
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
@@ -39,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import timber.log.Timber
 import java.util.concurrent.Executors
 import java.util.UUID
@@ -94,6 +97,7 @@ data class LocalAgentUiState(
     val colabChecking: Boolean = false,
     val colabStatus: String = "Not connected",
     val colabError: String? = null,
+    val colabStorageError: String? = null,
 )
 
 @HiltViewModel
@@ -103,18 +107,19 @@ class LocalAgentViewModel @Inject constructor(
     private val skillDao: AgentSkillDao,
     private val messageDao: AgentMessageDao,
     private val pendingActionDao: AgentPendingActionDao,
+    private val colabBridgeClient: ColabBridgeClient,
     conversationRuntime: AgentConversationRuntime,
 ) : ViewModel() {
     private val conversationGateway = AgentConversationGateway(conversationRuntime)
     private val conversationOrchestrator = AgentConversationOrchestrator(streamPrompt = ::streamModelMessage, sendPrompt = ::sendModelMessage)
     private var activeTurnJob: Job? = null
+    private var colabHealthMonitorJob: Job? = null
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "aura-local-llm").apply { priority = Thread.NORM_PRIORITY - 1 }
     }
     private val modelDispatcher: ExecutorCoroutineDispatcher = executor.asCoroutineDispatcher()
     private val modelScope = CoroutineScope(SupervisorJob() + modelDispatcher)
     private val workManager = WorkManager.getInstance(context)
-    private val colabBridgeClient = ColabBridgeClient()
     private val colabCredentialStore = ColabBridgeCredentialStore(context)
 
     private val _state = MutableStateFlow(LocalAgentUiState())
@@ -151,6 +156,7 @@ class LocalAgentViewModel @Inject constructor(
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
             .observeForever(inpaintDownloadObserver)
         modelScope.launch { updateInitialModelState() }
+        _state.update { it.copy(colabStorageError = colabCredentialStore.initializationError) }
         colabCredentialStore.savedUrl()?.let { savedUrl ->
             _state.update { it.copy(colabUrl = savedUrl, colabConfigured = true, colabStatus = "Saved · reconnect to check") }
         }
@@ -187,7 +193,8 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun connectColab(url: String, token: String) {
-        if (_state.value.colabChecking) return
+        if (_state.value.colabChecking || _state.value.colabStorageError != null) return
+        stopColabHealthMonitor()
         _state.update { it.copy(colabChecking = true, colabError = null, colabStatus = "Checking Colab tunnel…") }
         modelScope.launch {
             runCatching {
@@ -210,19 +217,126 @@ class LocalAgentViewModel @Inject constructor(
                         colabError = null,
                     )
                 }
+                startColabHealthMonitor()
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 _state.update {
-                    it.copy(colabChecking = false, colabConnected = false, colabStatus = "Not connected", colabError = error.message ?: "Unable to connect to Colab.")
+                    it.copy(
+                        colabChecking = false,
+                        colabConnected = false,
+                        colabStatus = "Not connected",
+                        colabError = error.message ?: "Unable to connect to Colab.",
+                        colabStorageError = colabCredentialStore.initializationError
+                            ?: error.message?.takeIf { message -> message.contains("secure credential storage", ignoreCase = true) },
+                    )
                 }
             }
         }
     }
 
+    fun retryColabSecureStorage() {
+        colabCredentialStore.retryInitialization()
+        _state.update { current ->
+            current.copy(
+                colabStorageError = colabCredentialStore.initializationError,
+                colabError = if (colabCredentialStore.initializationError == null) null else current.colabError,
+            )
+        }
+    }
+
     fun disconnectColab() {
+        stopColabHealthMonitor()
         colabCredentialStore.clear()
         _state.update {
             it.copy(colabUrl = "", colabConfigured = false, colabConnected = false, colabChecking = false, colabStatus = "Not connected", colabError = null)
         }
+    }
+
+    /** Called by the host lifecycle so a stale tunnel is revalidated after returning to Aura. */
+    fun onAppResumed() {
+        if (!_state.value.colabConnected) return
+        startColabHealthMonitor()
+        modelScope.launch { checkColabHealth() }
+    }
+
+    /** Avoid periodic network work while the app is not visible. */
+    fun onAppBackgrounded() {
+        val wasHealthCheckRunning = _state.value.colabConnected && _state.value.colabChecking
+        stopColabHealthMonitor()
+        if (wasHealthCheckRunning) {
+            _state.update { current ->
+                if (!current.colabConnected) current
+                else current.copy(
+                    colabChecking = false,
+                    colabStatus = "Connected · recheck when resumed",
+                )
+            }
+        }
+    }
+
+    private fun startColabHealthMonitor() {
+        if (!_state.value.colabConnected || colabHealthMonitorJob?.isActive == true) return
+        colabHealthMonitorJob = modelScope.launch {
+            while (isActive && _state.value.colabConnected) {
+                delay(ColabHealthPolicy.CHECK_INTERVAL_MS)
+                if (!isActive || !_state.value.colabConnected) break
+                checkColabHealth()
+            }
+        }
+    }
+
+    private fun stopColabHealthMonitor() {
+        colabHealthMonitorJob?.cancel()
+        colabHealthMonitorJob = null
+    }
+
+    private suspend fun checkColabHealth() {
+        val snapshot = _state.value
+        if (!ColabHealthPolicy.shouldCheck(snapshot.colabConnected, snapshot.colabChecking)) return
+        val url = snapshot.colabUrl
+        val token = colabCredentialStore.tokenFor(url)
+        if (token.isNullOrBlank()) {
+            _state.update { current ->
+                if (current.colabUrl != url || !current.colabConnected) current
+                else current.copy(
+                    colabConnected = false,
+                    colabChecking = false,
+                    colabStatus = "Connection lost · reconnect",
+                    colabError = "The saved Colab token is unavailable. Reconnect to the running notebook.",
+                )
+            }
+            return
+        }
+
+        _state.update { current ->
+            if (current.colabUrl == url && current.colabConnected) {
+                current.copy(colabChecking = true, colabError = null, colabStatus = "Checking Colab tunnel…")
+            } else current
+        }
+        runCatching { colabBridgeClient.checkConnection(url, token) }
+            .onSuccess { health ->
+                _state.update { current ->
+                    if (current.colabUrl != url || !current.colabConnected) current
+                    else current.copy(
+                        colabChecking = false,
+                        colabConnected = true,
+                        colabStatus = "Connected · ${health.gpu} · ${if (health.modelLoaded) "model ready" else "model loading on Colab"}",
+                        colabError = null,
+                    )
+                }
+            }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                _state.update { current ->
+                    if (current.colabUrl != url || !current.colabConnected) current
+                    else current.copy(
+                        colabChecking = false,
+                        colabConnected = false,
+                        colabStatus = "Connection lost · reconnect",
+                        colabError = error.message ?: "Colab is no longer reachable. Reconnect to continue.",
+                    )
+                }
+            }
     }
 
     fun sendMessage(prompt: String) {
@@ -686,6 +800,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        stopColabHealthMonitor()
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.LOCAL_LLM.id}")
             .removeObserver(llmDownloadObserver)
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")

@@ -23,6 +23,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -125,7 +127,6 @@ internal fun LibraryScreen(
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var filterMenuOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(error) {
@@ -156,23 +157,31 @@ internal fun LibraryScreen(
     }
     Box(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().height(52.dp).padding(start = 18.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Aura", Modifier.weight(1f), color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 27.sp, lineHeight = 32.sp)
-            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
-                Icon(if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search, "Search media", tint = AuraTokens.PaperMuted)
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("AURA  /  PRIVATE LIBRARY", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 1.sp)
+                    Text("Your moments", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 34.sp, lineHeight = 38.sp)
+                    Text("${filtered.size} items · stored on this device", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                }
+                IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
+                    Icon(if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search, "Search media", tint = AuraTokens.PaperMuted)
+                }
+                IconButton(onClick = onMore) { Icon(Icons.Outlined.MoreVert, "More options", tint = AuraTokens.PaperMuted) }
             }
-            Box {
-                IconButton(onClick = { filterMenuOpen = true }) { Icon(Icons.Outlined.FilterList, "Filter media", tint = AuraTokens.PaperMuted) }
-                DropdownMenu(expanded = filterMenuOpen, onDismissRequest = { filterMenuOpen = false }) {
-                    listOf(LibraryFilter.ALL to "All media", LibraryFilter.PHOTOS to "Photos", LibraryFilter.VIDEOS to "Videos", LibraryFilter.FAVORITES to "Favorites").forEach { (value, label) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = { onFilter(value); filterMenuOpen = false })
-                    }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                listOf(
+                    LibraryFilter.ALL to "All media",
+                    LibraryFilter.PHOTOS to "Photos",
+                    LibraryFilter.VIDEOS to "Videos",
+                    LibraryFilter.FAVORITES to "Favorites",
+                ).forEach { (value, label) ->
+                    LibraryFilterPill(label = label, selected = filter == value, onClick = { onFilter(value) })
                 }
             }
-            IconButton(onClick = onMore) { Icon(Icons.Outlined.MoreVert, "More options", tint = AuraTokens.PaperMuted) }
         }
         if (searchOpen) {
             OutlinedTextField(
@@ -238,6 +247,25 @@ internal fun LibraryScreen(
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun LibraryFilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) AuraTokens.Safelight else AuraTokens.Surface2,
+        border = if (selected) null else BorderStroke(1.dp, AuraTokens.Hairline),
+    ) {
+        Text(
+            label,
+            Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            color = if (selected) AuraTokens.InkOnAmber else AuraTokens.PaperMuted,
+            fontFamily = Manrope,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
     }
 }

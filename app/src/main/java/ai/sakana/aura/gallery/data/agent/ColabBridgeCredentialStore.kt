@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery.data.agent
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -15,20 +16,45 @@ data class ColabBridgeCredentials(
 /** Shared encrypted credential storage for the Aura Agent connection screen and AI Erase. */
 @Singleton
 class ColabBridgeCredentialStore @Inject constructor(
-    @ApplicationContext context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
-    private val preferences = runCatching {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            PREFERENCES_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }.getOrNull()
+    @Volatile
+    private var preferences: SharedPreferences? = null
+
+    @Volatile
+    var initializationError: String? = null
+        private set
+
+    init {
+        initializePreferences()
+    }
+
+    /** Retries Android Keystore and encrypted-preferences setup without falling back to plaintext. */
+    @Synchronized
+    fun retryInitialization() {
+        initializePreferences()
+    }
+
+    @Synchronized
+    private fun initializePreferences() {
+        val result = runCatching {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                PREFERENCES_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
+        preferences = result.getOrNull()
+        initializationError = result.exceptionOrNull()?.let { error ->
+            error.message?.takeIf(String::isNotBlank)
+                ?: "Android secure storage could not be initialized. Check the device lock screen and retry."
+        }
+    }
 
     fun savedUrl(): String? = runCatching {
         preferences?.getString(KEY_COLAB_URL, null)?.takeIf(String::isNotBlank)

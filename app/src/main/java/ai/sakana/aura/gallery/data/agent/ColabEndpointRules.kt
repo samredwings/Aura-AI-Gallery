@@ -10,7 +10,7 @@ object ColabEndpointRules {
             throw IllegalArgumentException("Enter a valid Colab tunnel URL.")
         }
         require(uri.scheme.equals("https", ignoreCase = true)) { "Colab connections must use HTTPS." }
-        require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.port == -1) {
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null && (uri.port == -1 || uri.port == 443)) {
             "Use the HTTPS tunnel address only, without credentials or a custom port."
         }
         require(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") {

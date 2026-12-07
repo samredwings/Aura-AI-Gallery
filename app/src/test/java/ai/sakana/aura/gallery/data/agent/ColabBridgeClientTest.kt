@@ -1,37 +1,28 @@
 package ai.sakana.aura.gallery.data.agent
 
 import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.ArrayDeque
 
 class ColabBridgeClientTest {
-
     @Test
     fun executeInpaint_postsMultipartRequestAndReturnsImageBytes() = runBlocking {
-        val resultBytes = PNG_BYTES
-
-        val connection = FakeHttpURLConnection(
-            responseCodeValue = HttpURLConnection.HTTP_OK,
-            responseBytes = resultBytes,
-            responseContentType = "image/png",
-        )
-
-        var requestedUrl: URL? = null
-
-        val client = ColabBridgeClient { url ->
-            requestedUrl = url
-            connection
-        }
-
-        val result = client.executeInpaint(
+        val recorder = RecordingInterceptor(ResponseSpec(200, PNG_BYTES, "image/png"))
+        val result = newClient(recorder).executeInpaint(
             baseUrl = "https://aura.example/",
             token = "test-token",
             prompt = "Remove the person",
@@ -39,287 +30,203 @@ class ColabBridgeClientTest {
             maskBytes = PNG_BYTES,
         )
 
-        assertEquals("https://aura.example/v1/edit", requestedUrl?.toString())
-        assertEquals("Bearer test-token", connection.getRequestProperty("Authorization"))
-        assertTrue(
-            connection.getRequestProperty("Content-Type")
-                .startsWith("multipart/form-data; boundary=")
-        )
-        assertEquals(ColabBridgeClient.CONNECT_TIMEOUT_MS, connection.connectTimeout)
-        assertEquals(ColabBridgeClient.READ_TIMEOUT_MS, connection.readTimeout)
-
-        val body = connection.requestBody.toString(Charsets.UTF_8)
-
+        val request = recorder.requests.single()
+        assertEquals("https://aura.example/v1/edit", request.url.toString())
+        assertEquals("Bearer test-token", request.header("Authorization"))
+        assertTrue(request.header("Accept").orEmpty().contains("image/png"))
+        assertTrue(request.body?.contentType().toString().startsWith("multipart/form-data; boundary="))
+        val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
         assertTrue(body.contains("name=\"prompt\""))
         assertTrue(body.contains("Remove the person"))
-
         assertTrue(body.contains("name=\"steps\""))
         assertTrue(body.contains("\r\n\r\n25\r\n"))
-
         assertTrue(body.contains("name=\"guidance_scale\""))
-        assertTrue(!body.contains("name=\"guidance\""))
         assertTrue(body.contains("\r\n\r\n7.5\r\n"))
-
         assertTrue(body.contains("name=\"strength\""))
         assertTrue(body.contains("\r\n\r\n0.95\r\n"))
-
         assertTrue(body.contains("name=\"image\"; filename=\"image.png\""))
         assertTrue(body.contains("name=\"mask\"; filename=\"mask.png\""))
-
-        assertArrayEquals(resultBytes, result)
-        assertTrue(connection.disconnected)
+        assertArrayEquals(PNG_BYTES, result)
     }
 
     @Test
-    fun executeInpaint_reportsAuthenticationFailure() = runBlocking {
-        assertHttpFailure(
-            HttpURLConnection.HTTP_UNAUTHORIZED,
-            "Colab authentication failed"
-        )
-
-        assertHttpFailure(
-            HttpURLConnection.HTTP_FORBIDDEN,
-            "Colab authentication failed"
-        )
-    }
-
-    @Test
-    fun executeInpaint_reportsValidationFailure() = runBlocking {
-        assertHttpFailure(
-            422,
-            "could not validate"
-        )
-    }
-
-    @Test
-    fun executeInpaint_reportsOtherHttpFailures() = runBlocking {
-        assertHttpFailure(
-            HttpURLConnection.HTTP_INTERNAL_ERROR,
-            "HTTP 500"
-        )
+    fun executeInpaint_reportsAuthenticationValidationAndServerFailures() = runBlocking {
+        assertHttpFailure(401, "Colab authentication failed")
+        assertHttpFailure(403, "Colab authentication failed")
+        assertHttpFailure(422, "could not validate")
+        assertHttpFailure(500, "HTTP 500")
     }
 
     @Test
     fun checkConnection_rejectsInsecureOrNonCanonicalEndpointsBeforeConnecting() = runBlocking {
-        val rejectedUrls = listOf(
+        val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
+        val client = newClient(recorder)
+        listOf(
             "http://aura.example",
             "https://aura.example:8443",
             "https://user:password@aura.example",
             "https://aura.example/api",
-        )
-
-        rejectedUrls.forEach { url ->
-            var connectionRequested = false
+        ).forEach { url ->
             try {
-                ColabBridgeClient {
-                    connectionRequested = true
-                    FakeHttpURLConnection(responseCodeValue = HttpURLConnection.HTTP_OK)
-                }.checkConnection(url, "test-token")
+                client.checkConnection(url, "test-token")
                 fail("Expected endpoint to be rejected: $url")
             } catch (error: IllegalArgumentException) {
                 assertTrue(error.message.orEmpty().isNotBlank())
             }
-            assertTrue("Connection factory must not run for $url", !connectionRequested)
         }
+        assertTrue("Invalid endpoints must be rejected before networking", recorder.requests.isEmpty())
     }
 
     @Test
-    fun checkConnection_doesNotFollowRedirects() = runBlocking {
-        val connection = FakeHttpURLConnection(responseCodeValue = HttpURLConnection.HTTP_MOVED_TEMP)
-
+    fun healthAndEditRequestsNeverFollowRedirects() = runBlocking {
+        val healthRecorder = RecordingInterceptor(ResponseSpec(302, "redirect".toByteArray(), "text/plain", "https://evil.example/"))
         try {
-            ColabBridgeClient { connection }
-                .checkConnection("https://aura.example", "test-token")
-            fail("Expected the redirect response to be rejected")
+            newClient(healthRecorder).checkConnection("https://aura.example", "test-token")
+            fail("Expected health redirect to fail")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("HTTP 302"))
         }
+        assertEquals(1, healthRecorder.requests.size)
+        assertEquals("Bearer test-token", healthRecorder.requests.single().header("Authorization"))
 
-        assertTrue("Credentials must never be forwarded to a redirect target", !connection.instanceFollowRedirects)
-        assertTrue(connection.disconnected)
-    }
-
-    @Test
-    fun executeInpaint_doesNotFollowRedirects() = runBlocking {
-        val connection = FakeHttpURLConnection(responseCodeValue = HttpURLConnection.HTTP_MOVED_TEMP)
-
+        val editRecorder = RecordingInterceptor(ResponseSpec(302, "redirect".toByteArray(), "text/plain", "https://evil.example/"))
         try {
-            ColabBridgeClient { connection }.executeInpaint(
-                baseUrl = "https://aura.example",
-                token = "test-token",
-                prompt = "Inpaint",
-                imageBytes = PNG_BYTES,
-                maskBytes = PNG_BYTES,
+            newClient(editRecorder).executeInpaint(
+                "https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES,
             )
-            fail("Expected the redirect response to be rejected")
+            fail("Expected edit redirect to fail")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("HTTP 302"))
         }
-
-        assertTrue("Credentials and image bytes must never be forwarded to a redirect target", !connection.instanceFollowRedirects)
-        assertTrue(connection.disconnected)
+        assertEquals(1, editRecorder.requests.size)
+        assertEquals("Bearer test-token", editRecorder.requests.single().header("Authorization"))
     }
 
     @Test
-    fun checkConnection_parsesHealthPayload() = runBlocking {
-        val json = "{\"status\":\"ok\",\"model\":\"sdxl-inpainting\",\"model_loaded\":true,\"gpu\":\"T4\"}"
-        val connection = FakeHttpURLConnection(
-            responseCodeValue = HttpURLConnection.HTTP_OK,
-            responseBytes = json.toByteArray(Charsets.UTF_8),
-            responseContentType = "application/json",
-        )
-        val health = ColabBridgeClient { connection }
-            .checkConnection("https://aura.example", "test-token")
-
+    fun checkConnection_parsesHealthPayloadAndUsesOptionalDefaults() = runBlocking {
+        val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
+        val health = newClient(recorder).checkConnection("https://aura.example", "test-token")
         assertEquals("sdxl-inpainting", health.model)
         assertTrue(health.modelLoaded)
         assertEquals("T4", health.gpu)
-        assertEquals("Bearer test-token", connection.getRequestProperty("Authorization"))
-        assertTrue(connection.disconnected)
-    }
+        assertEquals("Bearer test-token", recorder.requests.single().header("Authorization"))
+        assertEquals("GET", recorder.requests.single().method)
 
-
-    @Test
-    fun checkConnection_usesDefaultsForMissingOrWronglyTypedOptionalFields() = runBlocking {
-        val json = """{"status":"ok","model":7,"model_loaded":"true","gpu":null}"""
-        val connection = FakeHttpURLConnection(
-            responseCodeValue = HttpURLConnection.HTTP_OK,
-            responseBytes = json.toByteArray(Charsets.UTF_8),
-            responseContentType = "application/json",
+        val defaultsRecorder = RecordingInterceptor(
+            ResponseSpec(200, """{"status":"ok","model":7,"model_loaded":"true","gpu":null}""".toByteArray(), "application/json"),
         )
-
-        val health = ColabBridgeClient { connection }
-            .checkConnection("https://aura.example", "test-token")
-
-        assertEquals("SDXL Inpainting", health.model)
-        assertEquals(false, health.modelLoaded)
-        assertEquals("GPU status unavailable", health.gpu)
+        val defaults = newClient(defaultsRecorder).checkConnection("https://aura.example", "test-token")
+        assertEquals("SDXL Inpainting", defaults.model)
+        assertFalse(defaults.modelLoaded)
+        assertEquals("GPU status unavailable", defaults.gpu)
     }
 
     @Test
     fun checkConnection_rejectsMalformedJsonAndNonOkStatus() = runBlocking {
-        val invalidPayloads = listOf(
+        listOf(
             "{not-json",
             """{"status":"error","message":"ok"}""",
             """{"status":true}""",
-        )
-
-        invalidPayloads.forEach { payload ->
-            val connection = FakeHttpURLConnection(
-                responseCodeValue = HttpURLConnection.HTTP_OK,
-                responseBytes = payload.toByteArray(Charsets.UTF_8),
-                responseContentType = "application/json",
-            )
-
+        ).forEach { payload ->
             try {
-                ColabBridgeClient { connection }
+                newClient(RecordingInterceptor(ResponseSpec(200, payload.toByteArray(), "application/json")))
                     .checkConnection("https://aura.example", "test-token")
-                fail("Expected invalid health payload to be rejected")
+                fail("Expected malformed health response to be rejected")
             } catch (error: IOException) {
                 assertTrue(error.message.orEmpty().isNotBlank())
             }
-
-            assertTrue(connection.disconnected)
         }
     }
 
     @Test
-    fun executeInpaint_rejectsNonImageResponseBytes() = runBlocking {
-        val connection = FakeHttpURLConnection(
-            responseCodeValue = HttpURLConnection.HTTP_OK,
-            responseBytes = byteArrayOf(1, 2, 3, 4),
-            responseContentType = "image/png",
-        )
-
+    fun executeInpaint_rejectsNonImageResponseBytesAndUnsupportedContentType() = runBlocking {
+        val invalidBody = byteArrayOf(1, 2, 3, 4)
         try {
-            ColabBridgeClient { connection }.executeInpaint(
-                baseUrl = "https://aura.example",
-                token = "test-token",
-                prompt = "Inpaint",
-                imageBytes = PNG_BYTES,
-                maskBytes = PNG_BYTES,
-            )
+            newClient(RecordingInterceptor(ResponseSpec(200, invalidBody, "image/png")))
+                .executeInpaint("https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES)
             fail("Expected invalid image response to be rejected")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("not a supported"))
         }
-
-        assertTrue(connection.disconnected)
+        try {
+            newClient(RecordingInterceptor(ResponseSpec(200, PNG_BYTES, "text/html")))
+                .executeInpaint("https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES)
+            fail("Expected unsupported content type to be rejected")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty().contains("unsupported response type"))
+        }
     }
 
-    private suspend fun assertHttpFailure(
-        status: Int,
-        expectedMessage: String,
-    ) {
-        val connection = FakeHttpURLConnection(
-            responseCodeValue = status,
-            errorBody = "invalid request",
+    @Test
+    fun executeInpaint_validatesPromptImagesAndUploadSizeBeforeNetworking() = runBlocking {
+        val recorder = RecordingInterceptor(ResponseSpec(200, PNG_BYTES, "image/png"))
+        val client = newClient(recorder)
+        val invalidRequests = listOf< suspend () -> Unit >(
+            { client.executeInpaint("https://aura.example", "token", " ", PNG_BYTES, PNG_BYTES) },
+            { client.executeInpaint("https://aura.example", "token", "edit", byteArrayOf(), PNG_BYTES) },
+            { client.executeInpaint("https://aura.example", "token", "edit", PNG_BYTES, byteArrayOf()) },
+            { client.executeInpaint("https://aura.example", "token", "edit", PNG_BYTES, ByteArray(ColabBridgeClient.MAX_UPLOAD_BYTES + 1)) },
         )
+        invalidRequests.forEach { request ->
+            try {
+                request()
+                fail("Expected invalid upload to be rejected")
+            } catch (error: IllegalArgumentException) {
+                assertTrue(error.message.orEmpty().isNotBlank())
+            }
+        }
+        assertTrue(recorder.requests.isEmpty())
+    }
 
-        val client = ColabBridgeClient { connection }
-
+    private suspend fun assertHttpFailure(status: Int, expectedMessage: String) {
+        val recorder = RecordingInterceptor(ResponseSpec(status, "invalid request".toByteArray(), "text/plain"))
         try {
-            client.executeInpaint(
-                baseUrl = "https://aura.example",
-                token = "test-token",
-                prompt = "Inpaint",
-                imageBytes = PNG_BYTES,
-                maskBytes = PNG_BYTES,
+            newClient(recorder).executeInpaint(
+                "https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES,
             )
-
             fail("Expected HTTP $status to fail")
-
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains(expectedMessage))
             assertTrue(error.message.orEmpty().contains("invalid request"))
         }
-
-        assertTrue(connection.disconnected)
     }
 
-    private class FakeHttpURLConnection(
-        url: URL = URL("https://aura.example/v1/edit"),
-        private val responseCodeValue: Int,
-        private val responseBytes: ByteArray = byteArrayOf(),
-        private val responseContentType: String = "application/octet-stream",
-        private val errorBody: String = "",
-    ) : HttpURLConnection(url) {
+    private fun newClient(recorder: RecordingInterceptor): ColabBridgeClient =
+        ColabBridgeClient(OkHttpClient.Builder().addInterceptor(recorder).followRedirects(false).followSslRedirects(false).build())
 
-        val requestBody = ByteArrayOutputStream()
+    private data class ResponseSpec(
+        val code: Int,
+        val bytes: ByteArray,
+        val contentType: String,
+        val location: String? = null,
+    )
 
-        var disconnected = false
-            private set
+    private class RecordingInterceptor(vararg responses: ResponseSpec) : Interceptor {
+        private val queuedResponses = ArrayDeque(responses.toList())
+        val requests = mutableListOf<Request>()
 
-        override fun disconnect() {
-            disconnected = true
+        @Synchronized
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            requests += request
+            if (queuedResponses.isEmpty()) throw IOException("No fake response was queued for ${request.url}")
+            val spec = queuedResponses.removeFirst()
+            val response = Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(spec.code)
+                .message("fake response")
+                .header("Content-Type", spec.contentType)
+                .body(spec.bytes.toResponseBody(spec.contentType.toMediaTypeOrNull()))
+            spec.location?.let { response.header("Location", it) }
+            return response.build()
         }
-
-        override fun usingProxy(): Boolean = false
-
-        override fun connect() = Unit
-
-        override fun getOutputStream() = requestBody
-
-        override fun getResponseCode(): Int = responseCodeValue
-
-        override fun getInputStream() = ByteArrayInputStream(responseBytes)
-
-        override fun getErrorStream() = ByteArrayInputStream(errorBody.toByteArray())
-
-        override fun getContentType(): String = responseContentType
     }
 
     companion object {
         private val PNG_BYTES = byteArrayOf(
-            0x89.toByte(),
-            0x50,
-            0x4E,
-            0x47,
-            0x0D,
-            0x0A,
-            0x1A,
-            0x0A,
-            0x01
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
         )
+        private val HEALTH_JSON = "{\"status\":\"ok\",\"model\":\"sdxl-inpainting\",\"model_loaded\":true,\"gpu\":\"T4\"}".toByteArray()
     }
 }

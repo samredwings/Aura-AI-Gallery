@@ -9,6 +9,10 @@ class ColabEndpointRulesTest {
         assertEquals("https://aura-example.trycloudflare.com", ColabEndpointRules.normalizeBaseUrl(" https://aura-example.trycloudflare.com/ "))
     }
 
+    @Test fun acceptsExplicitDefaultHttpsPort() {
+        assertEquals("https://aura-example.trycloudflare.com", ColabEndpointRules.normalizeBaseUrl("https://aura-example.trycloudflare.com:443"))
+    }
+
     @Test fun rejectsInsecureHttpUrls() {
         assertThrows(IllegalArgumentException::class.java) { ColabEndpointRules.normalizeBaseUrl("http://aura.example") }
     }

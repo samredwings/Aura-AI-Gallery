@@ -151,6 +151,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var aiErasing by remember { mutableStateOf<MediaItem?>(null) }
     var aiErasePrompt by remember { mutableStateOf("Remove the highlighted object, text or watermark from this photo.") }
     var continuationShotSuggestions by remember { mutableStateOf<List<ShotSequence>>(emptyList()) }
+    var showContinuationShotReview by rememberSaveable { mutableStateOf(false) }
+    var findingContinuationShots by remember { mutableStateOf(false) }
+    var continuationShotError by remember { mutableStateOf<String?>(null) }
     val editorHistoryFlow: Flow<List<EditHistoryEntity>?> = remember(editing?.contentUri) {
         editing?.let { viewModel.observeEditHistory(it.contentUri) } ?: flowOf(null)
     }
@@ -188,15 +191,20 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     )
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val resumedAccess = readMediaAccess(context)
-                access = resumedAccess
-                if (resumedAccess != MediaAccessLevel.DENIED) {
-                    permissionPermanentlyDenied = false
-                    // Refresh the catalogue after returning from another app or a permission prompt.
-                    // GalleryViewModel coalesces overlapping requests.
-                    viewModel.refresh()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    agentViewModel.onAppResumed()
+                    val resumedAccess = readMediaAccess(context)
+                    access = resumedAccess
+                    if (resumedAccess != MediaAccessLevel.DENIED) {
+                        permissionPermanentlyDenied = false
+                        // Refresh the catalogue after returning from another app or a permission prompt.
+                        // GalleryViewModel coalesces overlapping requests.
+                        viewModel.refresh()
+                    }
                 }
+                Lifecycle.Event.ON_PAUSE -> agentViewModel.onAppBackgrounded()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -643,13 +651,52 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     )
                 }
                 Destination.EXPLORE -> ScreenErrorBoundary(screenName = "Explore", errorMessage = error, onRetry = viewModel::refresh) {
-                    ExploreScreen(
-                    onAgent = { agentSheetVisible = true },
-                    onPeople = { destination = Destination.PEOPLE },
-                    onAiSets = { destination = Destination.AI_SETS },
-                    onGeneration = { destination = Destination.GENERATION },
-                    onOptimize = { destination = Destination.OPTIMIZE },
-                    onSettings = { destination = Destination.SETTINGS },
+                    AuraExploreScreen(
+                        mediaCount = visibleItems.size,
+                        peopleCount = savedPeople.size,
+                        aiSetCount = savedAiSets.size,
+                        deletedCount = visibleTrashedItems.size,
+                        hasPhotos = visibleItems.any { !it.isVideo },
+                        onAgent = { agentSheetVisible = true },
+                        onPeople = { destination = Destination.PEOPLE },
+                        onAiSets = { destination = Destination.AI_SETS },
+                        onGeneration = { destination = Destination.GENERATION },
+                        onOptimize = { destination = Destination.OPTIMIZE },
+                        onContinuationShots = {
+                            showContinuationShotReview = true
+                            findingContinuationShots = true
+                            continuationShotError = null
+                            coroutineScope.launch {
+                                val permittedPhotoUris = visibleItems.filterNot(MediaItem::isVideo)
+                                    .map(MediaItem::contentUri).toSet()
+                                runCatching { viewModel.findContinuationShotSuggestions() }
+                                    .onSuccess { sequences ->
+                                        continuationShotSuggestions = sequences.mapNotNull { sequence ->
+                                            val permittedUris = sequence.contentUris.filter(permittedPhotoUris::contains).distinct()
+                                            sequence.copy(contentUris = permittedUris).takeIf { permittedUris.size >= 2 }
+                                        }
+                                    }
+                                    .onFailure { continuationShotError = it.message ?: "Aura couldn't analyze continuation shots." }
+                                findingContinuationShots = false
+                            }
+                        },
+                        onAiEraseLatest = {
+                            visibleItems.filter { !it.isVideo }.maxByOrNull(MediaItem::dateTakenEpochMillis)?.let { target ->
+                                aiErasePrompt = "Remove the selected object, text or watermark from this photo."
+                                aiErasing = target
+                                editing = null
+                                viewing = null
+                            }
+                        },
+                        onEditLatest = {
+                            visibleItems.filter { !it.isVideo }.maxByOrNull(MediaItem::dateTakenEpochMillis)?.let { target ->
+                                editing = target
+                                aiErasing = null
+                                viewing = null
+                            }
+                        },
+                        onRecentlyDeleted = { showRecentlyDeleted = true },
+                        onSettings = { destination = Destination.SETTINGS },
                     )
                 }
                 Destination.AGENT -> ScreenErrorBoundary(screenName = "Aura Agent", onRetry = { destination = Destination.EXPLORE }) {
@@ -731,6 +778,17 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         }
     }
 
+    if (showContinuationShotReview) {
+        ContinuationShotReviewDialog(
+            suggestions = continuationShotSuggestions,
+            items = visibleItems,
+            isFinding = findingContinuationShots,
+            error = continuationShotError,
+            onDismiss = { showContinuationShotReview = false },
+            onSave = viewModel::saveAiSet,
+        )
+    }
+
     val agentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
     // The launcher is the collapsed peek detent. Opening always lands at the middle detent.
@@ -793,20 +851,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             SheetNavigationRow("Settings", "Backup, privacy and app settings", Icons.Outlined.Settings) { destination = Destination.SETTINGS; moreOpen = false }
             Spacer(Modifier.height(18.dp))
         }
-    }
-}
-
-@Composable
-private fun ExploreScreen(onAgent: () -> Unit, onPeople: () -> Unit, onAiSets: () -> Unit, onGeneration: () -> Unit, onOptimize: () -> Unit, onSettings: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(AuraTokens.Void).verticalScroll(rememberScrollState())) {
-        PageHeader("Explore", "PEOPLE · AI SETS · TOOLS")
-        ExploreAction("Aura Agent", "Operate Aura with private, on-device commands", Icons.Outlined.AutoAwesome, onAgent)
-        ExploreAction("People", "Group faces and manage identities on-device", Icons.Outlined.PeopleOutline, onPeople)
-        ExploreAction("AI Sets", "Find recurring scenes, outfits and visual setups", Icons.Outlined.AutoAwesome, onAiSets)
-        ExploreAction("Generation Intelligence", "Characters, generator metadata and media lineage", Icons.Outlined.CollectionsBookmark, onGeneration)
-        ExploreAction("Optimize", "Review storage usage and duplicate scans", Icons.Outlined.Tune, onOptimize)
-        ExploreAction("Settings", "Backup, permissions and privacy controls", Icons.Outlined.Settings, onSettings)
-        Text("People matches are provisional review suggestions, not confirmed identities. Person similarity and scene/setup similarity are separate signals; accuracy still needs evaluation against a real library.", Modifier.padding(horizontal = 20.dp, vertical = 16.dp), color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 11.sp)
     }
 }
 
@@ -1086,22 +1130,6 @@ private fun SceneClusterCard(
             Text("Unconfirmed scene suggestion", Modifier.weight(1f), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
             TextButton(onClick = onSave, enabled = cluster.mediaUris.distinct().size >= 2) { Text("SAVE AS AI SET") }
         }
-    }
-}
-
-@Composable
-private fun ExploreAction(title: String, description: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(AuraTokens.Surface1)
-            .clickable(onClick = onClick).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = AuraTokens.Safelight, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(description, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
-        }
-        Icon(Icons.Outlined.ChevronRight, null, tint = AuraTokens.PaperFaint)
     }
 }
 
