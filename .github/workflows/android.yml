@@ -37,10 +37,12 @@ jobs:
         uses: gradle/actions/wrapper-validation@v6
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-      - name: Validate physical-device benchmark script
+      - name: Validate physical-device benchmark and instrumentation diagnostics scripts
         run: |
           bash -n tools/benchmark-gallery-scroll.sh tools/test-benchmark-gallery-scroll.sh
           bash tools/test-benchmark-gallery-scroll.sh
+          bash -n tools/run-android-instrumentation-with-diagnostics.sh tools/test-android-instrumentation-diagnostics.sh
+          bash tools/test-android-instrumentation-diagnostics.sh
       - name: Check Kotlin source integrity
         run: |
           python3 -m unittest tools/test_kotlin_integrity.py
@@ -149,10 +151,15 @@ jobs:
           packages: platform-tools
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+      - name: Prepare Android API ${{ matrix.api-level }} instrumentation diagnostics
+        run: |
+          mkdir -p app/build/ci-instrumentation-diagnostics
+          printf 'API level: %s\nCommit: %s\n' '${{ matrix.api-level }}' '${{ github.sha }}' > app/build/ci-instrumentation-diagnostics/runner-context.txt
       - name: Run instrumentation suite on Android API ${{ matrix.api-level }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          AURA_TEST_API_LEVEL: ${{ matrix.api-level }}
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -161,4 +168,12 @@ jobs:
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           disable-animations: true
-          script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          script: bash tools/run-android-instrumentation-with-diagnostics.sh
+      - name: Upload Android API ${{ matrix.api-level }} instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: aura-gallery-api-${{ matrix.api-level }}-instrumentation-diagnostics-${{ github.run_number }}
+          path: app/build/ci-instrumentation-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
