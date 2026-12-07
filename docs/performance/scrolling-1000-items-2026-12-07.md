@@ -45,3 +45,20 @@ Initial gallery instrumentation also recorded:
 ## Decision
 
 **No performance patch accepted yet.** Next required evidence: Perfetto/Android Studio trace on a representative physical device (preferably 60 Hz and 120 Hz), then isolate UI-thread issue/draw and image decode/upload before trying one narrowly scoped fix. Re-run the same benchmark and all app tests after any implementation change.
+
+
+## Perfetto trace follow-up (same 1k-item emulator, 2026-12-07)
+
+A successful 18-second Perfetto trace was captured with ftrace graphics/view/scheduler/frequency categories, SurfaceFlinger frame timeline and GPU memory data sources. Trace file was 33.5 MB. Trace Processor attributed the app PID and RenderThread slices:
+
+- Main app thread: 0.94 s scheduled CPU time across trace; 582 `traversal` / `draw-VRI[MainActivity]` slices with about 12.18 s cumulative duration (overlapping frame spans, not CPU time); `postAndWait` cumulative 12.02 s.
+- RenderThread: 9.68 s scheduled CPU time; 549 `eglSwapBuffersWithDamageKHR` slices, 11.47 s cumulative; 549 `rcCreateSyncKHR encode` slices, 8.18 s cumulative; `dequeueBuffer`/flush also appear frequently.
+- GPU completion thread has 1.30 s cumulative `waitForever` slices.
+- Frame timeline tables contain 1,122 actual and 1,121 expected slices.
+- Subsequent `gfxinfo` sample: 2,460 frames, 1,169 janky (47.52%), median 44 ms, p90 57 ms, p95 61 ms, p99 69 ms; 596 slow UI-thread frames, 1,169 slow issue-draw-command frames, and only 3 slow bitmap uploads.
+
+### Updated diagnosis
+
+The trace strongly points to the emulator's graphics/GL submission and buffer-swap backpressure as a major confounder: long RenderThread EGL swap/encoder slices, main-thread `postAndWait`, and the virtual renderer reports `Pipeline=Skia (OpenGL)` / `ro.hardware.egl=emulation`. It does **not** establish that the same jank occurs on physical Android hardware, nor does it exonerate Compose/image loading. The very low slow-bitmap-upload count argues against bitmap upload being the dominant measured category in this run.
+
+**Engineering decision remains no production optimization based solely on emulator numbers.** Collect a matched Perfetto trace on a physical 60 Hz device and profile Compose main-thread work there. If physical trace shows expensive lazy-grid composition/layout or main-thread draw, optimize those measured spans; if RenderThread/driver stalls dominate there too, then evaluate image texture count/size and tile rendering with controlled A/Bs. The prior 256px Coil request trial was negligible and reverted.
