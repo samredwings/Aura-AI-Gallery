@@ -40,6 +40,10 @@ if [[ -d "$PROJECT_DIR/app/build/reports/androidTests" ]]; then
   mkdir -p "$DIAGNOSTICS_DIR/androidTest-reports"
   cp -R "$PROJECT_DIR/app/build/reports/androidTests/." "$DIAGNOSTICS_DIR/androidTest-reports/"
 fi
+if [[ -d "$PROJECT_DIR/app/build/outputs/connected_android_test_additional_output" ]]; then
+  mkdir -p "$DIAGNOSTICS_DIR/connected-android-test-additional-output"
+  cp -R "$PROJECT_DIR/app/build/outputs/connected_android_test_additional_output/." "$DIAGNOSTICS_DIR/connected-android-test-additional-output/"
+fi
 
 python3 - "$DIAGNOSTICS_DIR" "$API_LEVEL" "$gradle_status" <<'PY'
 from pathlib import Path
@@ -52,6 +56,35 @@ gradle_status = int(sys.argv[3])
 xml_files = sorted((root / "androidTest-results").glob("**/TEST-*.xml"))
 totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
 failed_cases = []
+utp_diagnostics = []
+logcat_diagnostics = []
+
+logcat_path = root / "adb-logcat.txt"
+if logcat_path.exists():
+    for line in logcat_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if any(marker in line for marker in (
+            "ANR in com.android.networkstack.process",
+            "ANR in system_server",
+            "FATAL EXCEPTION IN SYSTEM PROCESS",
+            "Lost network stack.",
+            "Can't find service: activity",
+            "Can't find service: package",
+        )):
+            logcat_diagnostics.append(line.strip())
+
+for utp_log in sorted((root / "androidTest-results").glob("**/utp*.log")):
+    try:
+        utp_lines = utp_log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as error:
+        utp_diagnostics.append(f"{utp_log.name}: could not read UTP log: {error}")
+        continue
+    for line in utp_lines:
+        if any(marker in line for marker in (
+            "ErrorName:", "ErrorCode:", "ErrorType:", "Message:",
+            "Failed to install APK:", "failed due to timeout", "Timed out waiting",
+            "INSTALL_FAILED_", "not enough space", "device offline",
+        )):
+            utp_diagnostics.append(f"{utp_log.name}: {line.strip()}")
 
 for report in xml_files:
     try:
@@ -83,7 +116,13 @@ if failed_cases:
     lines.append("Failed test cases:")
     for name, detail in failed_cases:
         lines.append(f"- {name}: {detail[:1200]}")
-elif not xml_files:
+if utp_diagnostics:
+    lines.append("Android Test Orchestrator (UTP) diagnostics:")
+    lines.extend(f"- {detail[:1200]}" for detail in utp_diagnostics[:40])
+if logcat_diagnostics:
+    lines.append("Android system/emulator logcat diagnostics:")
+    lines.extend(f"- {detail[:1200]}" for detail in logcat_diagnostics[:40])
+if not xml_files:
     lines.append("No instrumentation XML was produced. The Gradle log and emulator logcat are preserved in this folder.")
 elif gradle_status:
     lines.append("Gradle failed despite no XML test failure being recorded; inspect the captured Gradle and emulator logs.")
@@ -100,7 +139,13 @@ if failed_cases:
     for name, detail in failed_cases[:20]:
         message = f"API {api_level}: {name}: {detail[:1200]}"
         print(f"::error title=Android instrumentation failure::{command_escape(message)}")
-elif gradle_status:
+if utp_diagnostics:
+    message = f"API {api_level}: " + " | ".join(utp_diagnostics[:12])
+    print(f"::error title=Android Test Orchestrator infrastructure failure::{command_escape(message[:3000])}")
+if logcat_diagnostics:
+    message = f"API {api_level}: " + " | ".join(logcat_diagnostics[:12])
+    print(f"::error title=Android emulator system-service failure::{command_escape(message[:3000])}")
+elif gradle_status and not failed_cases and not utp_diagnostics:
     log_path = root / "gradle-instrumentation.log"
     tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-35:]) if log_path.exists() else "No Gradle log was captured."
     print(f"::error title=Android instrumentation command failed:: {command_escape(f'API {api_level}; exit {gradle_status}; {tail[:3000]}')}")

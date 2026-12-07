@@ -14,7 +14,15 @@ mkdir -p "$PROJECT_DIR" "$FAKE_BIN"
 cat > "$FAKE_BIN/gradle" <<'GRADLE'
 #!/usr/bin/env bash
 set -euo pipefail
-mkdir -p "$PWD/app/build/outputs/androidTest-results/connected/debug"
+mkdir -p "$PWD/app/build/outputs/androidTest-results/connected/debug/aura_api34(AVD) - 14"
+cat > "$PWD/app/build/outputs/androidTest-results/connected/debug/aura_api34(AVD) - 14/utp.0.log" <<'UTP'
+ErrorName: Test APK installation Error
+ErrorCode: 2002
+ErrorType: TEST
+Message: Failed to install APK: [/tmp/app-debug.apk] on device emulator-5558.
+WARNING: adb command [install-multiple] failed due to timeout.
+Timed out waiting for 360000 ms
+UTP
 cat > "$PWD/app/build/outputs/androidTest-results/connected/debug/TEST-sandbox.xml" <<'XML'
 <testsuite name="SandboxInstrumentation" tests="2" failures="1" errors="0" skipped="0">
   <testcase classname="ai.sakana.aura.gallery.MediaStoreTest" name="exportsDerivativeWithoutChangingOriginal">
@@ -32,7 +40,7 @@ cat > "$FAKE_BIN/adb" <<'ADB'
 set -euo pipefail
 case "${1:-}" in
   devices) printf 'List of devices attached\nemulator-5554 device\n' ;;
-  logcat) printf '12-07 03:00:00.000 E AndroidRuntime: FATAL EXCEPTION: main\n12-07 03:00:00.001 E AndroidRuntime: Process: ai.sakana.aura.gallery\n' ;;
+  logcat) printf '12-07 03:00:00.000 E ActivityManager: ANR in com.android.networkstack.process\n12-07 03:00:00.001 E AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: main\n12-07 03:00:00.002 E ConnectivityModuleConnector: Lost network stack.\n12-07 03:00:00.003 E ActivityManager: cmd: Can\047t find service: activity\n12-07 03:00:00.004 E AndroidRuntime: FATAL EXCEPTION: main\n12-07 03:00:00.005 E AndroidRuntime: Process: ai.sakana.aura.gallery\n' ;;
   shell) printf '35\n' ;;
   *) exit 0 ;;
 esac
@@ -66,8 +74,12 @@ done
 
 grep -q 'Simulated instrumentation failure on API 34' "$DIAGNOSTICS_DIR/gradle-instrumentation.log"
 grep -q 'Process: ai.sakana.aura.gallery' "$DIAGNOSTICS_DIR/adb-logcat.txt"
+grep -q 'ANR in com.android.networkstack.process' "$DIAGNOSTICS_DIR/summary.txt"
+grep -q 'Lost network stack' "$DIAGNOSTICS_DIR/summary.txt"
 grep -q 'MediaStoreTest.exportsDerivativeWithoutChangingOriginal' "$DIAGNOSTICS_DIR/summary.txt"
 grep -q 'AssertionError: original row missing' "$DIAGNOSTICS_DIR/summary.txt"
+grep -q 'Test APK installation Error' "$DIAGNOSTICS_DIR/summary.txt"
+grep -q 'Timed out waiting for 360000 ms' "$DIAGNOSTICS_DIR/summary.txt"
 grep -q '::error' "$TEMP_DIR/runner-output.txt"
 
 printf 'PASS: instrumentation diagnostics capture, test-failure summary, GitHub annotation, and exit-code preservation\n'
