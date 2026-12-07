@@ -124,6 +124,34 @@ object AgentActionPolicy {
         )
     }
 
+    /** A model-generated save action is allowed only when the current user turn asks to save/create a group. */
+    fun authorizeContinuationSave(userRequest: String): Boolean {
+        val normalized = userRequest.lowercase(Locale.ROOT)
+            .replace(Regex("""\b(?:don|doesn|didn|isn|aren|wasn|weren|shouldn|mustn|wouldn|couldn|won|can)['’]t\b"""), "do not")
+            .replace(Regex("""\bcannot\b"""), "can not")
+            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .trim()
+        if (normalized.isBlank()) return false
+
+        val negated = Regex(
+            """\b(?:do not|can not|never|avoid|without|no need to|not)\b(?:\s+\w+){0,5}\s+\b(?:save|create|add|store|keep)\b""",
+        )
+        val reversedNegation = Regex(
+            """\b(?:save|create|add|store|keep)\b(?:\s+\w+){0,4}\s+\b(?:not|never|no)\b""",
+        )
+        if (negated.containsMatchIn(normalized) || reversedNegation.containsMatchIn(normalized)) return false
+        val discussionOnly = Regex(
+            """\b(?:should|shall|might|may)\s+i\b|\b(?:maybe|perhaps)\b|\b(?:i might|i may|i should|i could)\b""",
+        )
+        if (discussionOnly.containsMatchIn(normalized)) return false
+
+        val asksToPersist = Regex("""\b(?:save|create|add|store|keep)\b""").containsMatchIn(normalized)
+        val identifiesCurrentGroup = Regex(
+            """\b(?:this|that|these|those|it|them|group|sequence|shot|shots|continuation|ai set|set|collection|album)\b""",
+        ).containsMatchIn(normalized)
+        return asksToPersist && identifiesCurrentGroup
+    }
+
     private fun containsPhrase(value: String, vararg phrases: String): Boolean =
         phrases.any { phrase -> value == phrase || value.startsWith("$phrase ") || value.endsWith(" $phrase") || value.contains(" $phrase ") }
 }

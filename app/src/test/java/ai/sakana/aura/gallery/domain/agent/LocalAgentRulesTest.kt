@@ -50,6 +50,24 @@ class LocalAgentRulesTest {
     }
 
     @Test
+    fun continuation_sets_require_explicit_save_intent_and_respect_negation() {
+        assertTrue(AgentActionPolicy.authorizeContinuationSave("Save the continuation shots as an AI Set"))
+        assertTrue(AgentActionPolicy.authorizeContinuationSave("Create a set from group 2"))
+        assertTrue(AgentActionPolicy.authorizeContinuationSave("Add these to my saved AI Sets"))
+        assertTrue(AgentActionPolicy.authorizeContinuationSave("Save it"))
+        assertTrue(AgentActionPolicy.authorizeContinuationSave("Can you save it?"))
+        assertTrue(AgentActionPolicy.authorizeContinuationSave("Please save the group"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("Find continuation shots"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("Show me the continuation groups"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("Don't save them yet; just show me"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("Never add these shots to a set"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("No need to create a collection"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("Should I save this continuation group?"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("Maybe save these shots for later"))
+        assertFalse(AgentActionPolicy.authorizeContinuationSave("I might create an AI Set from these"))
+    }
+
+    @Test
     fun media_version_rules_never_allow_overwriting_the_source() {
         assertTrue(MediaVersionRules.validate("content://source", "content://edited/1", "AI_ERASE", "remove logo", "lama-v1"))
         assertFalse(MediaVersionRules.validate("content://source", "content://source", "AI_ERASE", "remove logo", "lama-v1"))

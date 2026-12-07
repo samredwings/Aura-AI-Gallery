@@ -367,6 +367,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         org.json.JSONObject().put("ok", true).put("suggestions", groups).toString()
                     }
                     "save_continuation_set" -> {
+                        if (!AgentActionPolicy.authorizeContinuationSave(originalPrompt)) {
+                            error("I won't save a continuation set unless your request explicitly asks me to save, create, or add the suggested group.")
+                        }
                         val index = args["group_index"]?.toIntOrNull() ?: error("Choose a continuation group index from the suggestions first.")
                         val group = continuationShotSuggestions.getOrNull(index) ?: error("That continuation group is no longer available. Run the search again.")
                         val name = args["name"].orEmpty().ifBlank { "Continuation ${index + 1}" }
