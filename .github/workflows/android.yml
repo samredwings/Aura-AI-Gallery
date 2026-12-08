@@ -32,7 +32,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
+          packages: platform-tools cmake;3.22.1 ndk;30.0.16248370
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
       - name: Set up Gradle
@@ -149,7 +149,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
+          packages: platform-tools cmake;3.22.1 ndk;30.0.16248370
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Enable KVM group permissions
