@@ -25,6 +25,14 @@ class VideoFrameExtractorTest {
     }
 
     @Test
+    fun `generation indexing samples at most six evenly spaced timestamps`() {
+        val timestamps = extractor.computeSampleTimestampsMillis(12_000L, sampleCount = 6)
+        assertEquals(6, timestamps.size)
+        assertEquals(listOf(1_000L, 3_000L, 5_000L, 7_000L, 9_000L, 11_000L), timestamps)
+        assertEquals(6, extractor.computeSampleTimestampsMillis(12_000L, sampleCount = 99).size)
+    }
+
+    @Test
     fun `skips videos longer than the initial analysis duration limit`() {
         val longVideo = MediaItem(
             id = 2L,

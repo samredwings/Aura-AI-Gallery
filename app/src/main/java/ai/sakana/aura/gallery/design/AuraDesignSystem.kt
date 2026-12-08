@@ -20,10 +20,10 @@ object AuraTokens {
     val Paper = Color(0xFFF4F2EE)
     val PaperMuted = Color(0xFFA8A5A0)
     val PaperFaint = Color(0xFF7C7A74)
-    val Safelight = Color(0xFFE0A24A)
-    val InkOnAmber = Color(0xFF1A1206)
-    val AuraA = Color(0xFF7FA8FF)
-    val AuraB = Color(0xFFC9A2FF)
+    val Safelight = Color(0xFF4D7DFF)
+    val InkOnAccent = Color(0xFF07132E)
+    val AuraA = Color(0xFF356DFF)
+    val AuraB = Color(0xFF91B0FF)
     val Hairline = Paper.copy(alpha = 0.09f)
     val HairlineStrong = Paper.copy(alpha = 0.18f)
 }
@@ -103,7 +103,7 @@ private val AuraTypography = Typography(
 
 private val AuraColorScheme = darkColorScheme(
     primary = AuraTokens.Safelight,
-    onPrimary = AuraTokens.InkOnAmber,
+    onPrimary = AuraTokens.InkOnAccent,
     background = AuraTokens.Void,
     onBackground = AuraTokens.Paper,
     surface = AuraTokens.Surface1,
@@ -111,7 +111,7 @@ private val AuraColorScheme = darkColorScheme(
     surfaceVariant = AuraTokens.Surface2,
     onSurfaceVariant = AuraTokens.PaperMuted,
     outline = AuraTokens.PaperFaint,
-    error = AuraTokens.Safelight,
+    error = Color(0xFFEF6B73),
 )
 
 @Composable

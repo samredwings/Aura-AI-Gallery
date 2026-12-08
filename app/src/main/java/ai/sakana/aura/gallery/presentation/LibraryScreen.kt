@@ -9,6 +9,7 @@ import android.content.ContextWrapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import android.content.Intent
@@ -29,6 +30,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -84,6 +87,8 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.layout.GridDensityRules
+import kotlin.math.sqrt
 import ai.sakana.aura.gallery.domain.recognition.AiSet
 import ai.sakana.aura.gallery.domain.recognition.AiSetRules
 import ai.sakana.aura.gallery.domain.recognition.DetectedFace
@@ -103,6 +108,10 @@ import androidx.compose.ui.unit.Velocity
 import ai.sakana.aura.gallery.diagnostics.PerformanceMetrics
 
 internal enum class LibraryFilter { ALL, PHOTOS, VIDEOS, FAVORITES }
+
+private const val GRID_PREFERENCES = "aura_library_preferences"
+private const val GRID_COLUMNS_KEY = "grid_columns"
+private const val DEFAULT_GRID_COLUMNS = 3
 
 @Composable
 internal fun LibraryScreen(
@@ -127,6 +136,21 @@ internal fun LibraryScreen(
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var gridColumnCount by rememberSaveable {
+        mutableIntStateOf(
+            GridDensityRules.clampColumns(
+                context.getSharedPreferences(GRID_PREFERENCES, Context.MODE_PRIVATE)
+                    .getInt(GRID_COLUMNS_KEY, DEFAULT_GRID_COLUMNS),
+            ),
+        )
+    }
+    LaunchedEffect(gridColumnCount) {
+        context.getSharedPreferences(GRID_PREFERENCES, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(GRID_COLUMNS_KEY, gridColumnCount)
+            .apply()
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(error) {
@@ -182,6 +206,37 @@ internal fun LibraryScreen(
                     LibraryFilterPill(label = label, selected = filter == value, onClick = { onFilter(value) })
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "PINCH TO RESIZE",
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.7.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { gridColumnCount = (gridColumnCount - 1).coerceAtLeast(GridDensityRules.MIN_COLUMNS) },
+                        enabled = gridColumnCount > GridDensityRules.MIN_COLUMNS,
+                        modifier = Modifier.size(32.dp),
+                    ) { Icon(Icons.Outlined.Remove, "Larger thumbnails", tint = AuraTokens.PaperMuted) }
+                    Text(
+                        "$gridColumnCount COLUMNS",
+                        color = AuraTokens.AuraA,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 8.sp,
+                    )
+                    IconButton(
+                        onClick = { gridColumnCount = (gridColumnCount + 1).coerceAtMost(GridDensityRules.MAX_COLUMNS) },
+                        enabled = gridColumnCount < GridDensityRules.MAX_COLUMNS,
+                        modifier = Modifier.size(32.dp),
+                    ) { Icon(Icons.Outlined.Add, "More columns", tint = AuraTokens.PaperMuted) }
+                }
+            }
         }
         if (searchOpen) {
             OutlinedTextField(
@@ -226,6 +281,8 @@ internal fun LibraryScreen(
                 selectedUris = selectedUris,
                 onOpen = onOpenViewer,
                 onToggleSelected = onToggleSelected,
+                columnCount = gridColumnCount,
+                onColumnCountChange = { gridColumnCount = it },
             )
         }
         if (selectedUris.isNotEmpty()) {
@@ -262,7 +319,7 @@ private fun LibraryFilterPill(label: String, selected: Boolean, onClick: () -> U
         Text(
             label,
             Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            color = if (selected) AuraTokens.InkOnAmber else AuraTokens.PaperMuted,
+            color = if (selected) AuraTokens.InkOnAccent else AuraTokens.PaperMuted,
             fontFamily = Manrope,
             fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -278,8 +335,12 @@ internal fun DateGroupedMediaGrid(
     onToggleSelected: (MediaItem) -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: () -> Unit = {},
+    columnCount: Int = DEFAULT_GRID_COLUMNS,
+    onColumnCountChange: (Int) -> Unit = {},
 ) {
     val gridState = rememberLazyGridState()
+    val latestColumnCount by rememberUpdatedState(columnCount)
+    val latestOnColumnCountChange by rememberUpdatedState(onColumnCountChange)
     val context = LocalContext.current
     val window = remember(context) { context.findActivityWindow() }
     val pullDistance = remember { mutableFloatStateOf(0f) }
@@ -325,8 +386,45 @@ internal fun DateGroupedMediaGrid(
     Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize().background(AuraTokens.Hairline).nestedScroll(pullConnection),
+        columns = GridCells.Fixed(GridDensityRules.clampColumns(columnCount)),
+        modifier = Modifier.fillMaxSize()
+            .background(AuraTokens.Hairline)
+            .nestedScroll(pullConnection)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var previousSpan = 0f
+                    var accumulatedScale = 1f
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.size >= 2) {
+                            val centerX = pressed.sumOf { it.position.x.toDouble() }.toFloat() / pressed.size
+                            val centerY = pressed.sumOf { it.position.y.toDouble() }.toFloat() / pressed.size
+                            val span = sqrt(
+                                pressed.sumOf { change ->
+                                    val dx = change.position.x - centerX
+                                    val dy = change.position.y - centerY
+                                    (dx * dx + dy * dy).toDouble()
+                                }.toFloat() / pressed.size,
+                            )
+                            if (previousSpan > 0f && span > 0f) {
+                                accumulatedScale *= span / previousSpan
+                                val next = GridDensityRules.adjustForPinch(latestColumnCount, accumulatedScale)
+                                if (next != latestColumnCount) {
+                                    latestOnColumnCountChange(next)
+                                    accumulatedScale = 1f
+                                }
+                            }
+                            // Consume only multi-pointer events; ordinary one-finger scroll is untouched.
+                            event.changes.forEach { it.consume() }
+                            previousSpan = span
+                        } else {
+                            previousSpan = 0f
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
         contentPadding = PaddingValues(bottom = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -427,7 +525,7 @@ internal fun MediaGridTile(item: MediaItem, selected: Boolean, onClick: () -> Un
         }
         if (selected) {
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(AuraTokens.Safelight, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Check, null, tint = AuraTokens.InkOnAmber, modifier = Modifier.size(14.dp))
+                Icon(Icons.Outlined.Check, null, tint = AuraTokens.InkOnAccent, modifier = Modifier.size(14.dp))
             }
         }
     }

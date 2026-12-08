@@ -3,10 +3,11 @@ package ai.sakana.aura.gallery.data.local
 import ai.sakana.aura.gallery.domain.generation.GenerationIntelligenceRules
 import ai.sakana.aura.gallery.domain.generation.MediaRelationshipType
 import ai.sakana.aura.gallery.domain.generation.ParsedGenerationMetadata
+import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
+import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.Flow
 
 /** Enforces domain rules before generation metadata and relationships reach Room. */
 @Singleton
@@ -17,6 +18,35 @@ class GenerationIntelligenceRepository @Inject constructor(
     fun observeCharacterMembers(): Flow<List<GenerationCharacterMemberEntity>> = dao.observeAllCharacterMembers()
     fun observeRelationships(): Flow<List<MediaRelationshipEntity>> = dao.observeAllRelationships()
     fun observeProvenance(): Flow<List<GenerationProvenanceEntity>> = dao.observeAllProvenance()
+    fun observeVideoKeyframeCount(): Flow<Int> = dao.observeVisualFeatureCount(VIDEO_KEYFRAME_FEATURE_MODEL_ID)
+
+    suspend fun getVideoKeyframes(mediaItemId: Long): List<GenerationVisualFeatureEntity> =
+        if (mediaItemId > 0L) dao.getVisualFeatures(mediaItemId, VIDEO_KEYFRAME_FEATURE_MODEL_ID) else emptyList()
+
+    /** Replaces only this video's keyframe features; unrelated visual models remain intact. */
+    suspend fun saveVideoKeyframes(
+        mediaItemId: Long,
+        sourceFingerprint: String,
+        features: List<GenerationVisualFeatureEntity>,
+    ): Boolean {
+        if (mediaItemId <= 0L || !sourceFingerprint.matches(SHA256_PATTERN)) return false
+        if (features.size > MAX_VIDEO_KEYFRAMES) return false
+        if (features.any { feature ->
+                feature.mediaItemId != mediaItemId ||
+                    feature.featureModelId != VIDEO_KEYFRAME_FEATURE_MODEL_ID ||
+                    feature.subjectIndex != 0 ||
+                    feature.frameTimeMillis < 0L ||
+                    feature.sourceFingerprint != sourceFingerprint ||
+                    feature.dimensions !in 1..4096 ||
+                    feature.vectorBytes.size != feature.dimensions * Float.SIZE_BYTES ||
+                    feature.analyzedAtEpochMillis <= 0L ||
+                    runCatching { SceneVectorCodec.decode(feature.vectorBytes, feature.dimensions) }.isFailure
+            }
+        ) return false
+        if (features.map(GenerationVisualFeatureEntity::frameTimeMillis).distinct().size != features.size) return false
+        dao.replaceVisualFeatures(mediaItemId, VIDEO_KEYFRAME_FEATURE_MODEL_ID, features)
+        return true
+    }
 
     suspend fun createCharacter(name: String, coverMediaItemId: Long?, now: Long = System.currentTimeMillis()): String? {
         val normalizedName = name.trim()
@@ -170,3 +200,6 @@ class GenerationIntelligenceRepository @Inject constructor(
         const val MAX_SEED_LENGTH = 128
     }
 }
+
+internal const val VIDEO_KEYFRAME_FEATURE_MODEL_ID = "mobilenet_v3_small_scene_video_6_v1"
+internal const val MAX_VIDEO_KEYFRAMES = 6

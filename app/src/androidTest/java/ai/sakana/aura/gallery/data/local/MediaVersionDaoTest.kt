@@ -59,6 +59,27 @@ class MediaVersionDaoTest {
     }
 
     @Test
+    fun generatedImageCanObserveItsOwnPromptAndModelMetadata() = runBlocking {
+        val generatedUri = "content://media/images/aura-generated/77"
+        val version = MediaVersionEntity(
+            sourceContentUri = "aura://image-studio/job-abc",
+            versionContentUri = generatedUri,
+            operation = "TEXT_TO_IMAGE",
+            prompt = "A mountain lake at dawn",
+            modelId = "hf-inference:owner/model",
+            createdAtEpochMillis = 30L,
+        )
+        dao.insertVersion(version)
+
+        val history = dao.observeVersions(generatedUri).first()
+
+        assertEquals(1, history.size)
+        assertEquals("TEXT_TO_IMAGE", history.single().operation)
+        assertEquals(version.prompt, history.single().prompt)
+        assertEquals(version.modelId, history.single().modelId)
+    }
+
+    @Test
     fun versionHistoryIsOrderedNewestFirst() = runBlocking {
         val source = "content://media/original/ordered"
         dao.insertVersion(

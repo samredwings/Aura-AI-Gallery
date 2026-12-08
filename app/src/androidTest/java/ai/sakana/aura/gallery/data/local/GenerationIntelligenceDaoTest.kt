@@ -1,11 +1,13 @@
 package ai.sakana.aura.gallery.data.local
 
 import androidx.room.Room
+import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -171,6 +173,65 @@ class GenerationIntelligenceDaoTest {
         assertEquals("AURA_JOB", afterManualLink?.originKind)
         assertEquals("AURA_RECORDED", afterManualLink?.metadataTrust)
         assertEquals("job-123", afterManualLink?.jobId)
+    }
+
+    @Test
+    fun videoKeyframesAreBoundedReplacedAndScopedToTheirFeatureModel() = runBlocking {
+        val repository = GenerationIntelligenceRepository(dao)
+        val fingerprint = "a".repeat(64)
+        val original = listOf(100L, 300L).mapIndexed { index, timestamp ->
+            GenerationVisualFeatureEntity(
+                mediaItemId = 1L,
+                featureModelId = VIDEO_KEYFRAME_FEATURE_MODEL_ID,
+                subjectIndex = 0,
+                frameTimeMillis = timestamp,
+                sourceFingerprint = fingerprint,
+                vectorBytes = SceneVectorCodec.encode(floatArrayOf(1f, index.toFloat() + 1f)),
+                dimensions = 2,
+                analyzedAtEpochMillis = 10L,
+            )
+        }
+        assertTrue(repository.saveVideoKeyframes(1L, fingerprint, original))
+        assertEquals(2, repository.getVideoKeyframes(1L).size)
+
+        val unrelated = GenerationVisualFeatureEntity(
+            mediaItemId = 1L,
+            featureModelId = "another-model-v1",
+            subjectIndex = 0,
+            frameTimeMillis = 0L,
+            sourceFingerprint = fingerprint,
+            vectorBytes = SceneVectorCodec.encode(floatArrayOf(0f, 1f)),
+            dimensions = 2,
+            analyzedAtEpochMillis = 11L,
+        )
+        dao.upsertVisualFeature(unrelated)
+
+        val replacement = listOf(
+            GenerationVisualFeatureEntity(
+                mediaItemId = 1L,
+                featureModelId = VIDEO_KEYFRAME_FEATURE_MODEL_ID,
+                subjectIndex = 0,
+                frameTimeMillis = 500L,
+                sourceFingerprint = fingerprint,
+                vectorBytes = SceneVectorCodec.encode(floatArrayOf(0.5f, 0.5f)),
+                dimensions = 2,
+                analyzedAtEpochMillis = 12L,
+            ),
+        )
+        assertTrue(repository.saveVideoKeyframes(1L, fingerprint, replacement))
+        assertEquals(listOf(500L), repository.getVideoKeyframes(1L).map { it.frameTimeMillis })
+        val unrelatedAfterReplacement = dao.getVisualFeatures(1L, "another-model-v1").single()
+        assertEquals(unrelated.featureModelId, unrelatedAfterReplacement.featureModelId)
+        assertEquals(unrelated.frameTimeMillis, unrelatedAfterReplacement.frameTimeMillis)
+        assertArrayEquals(unrelated.vectorBytes, unrelatedAfterReplacement.vectorBytes)
+        assertEquals(1, repository.observeVideoKeyframeCount().first())
+
+        val tooMany = (0 until MAX_VIDEO_KEYFRAMES + 1).map { index ->
+            replacement.single().copy(frameTimeMillis = 600L + index)
+        }
+        assertFalse(repository.saveVideoKeyframes(1L, fingerprint, tooMany))
+        assertFalse(repository.saveVideoKeyframes(1L, "not-a-fingerprint", replacement))
+        assertEquals(listOf(500L), repository.getVideoKeyframes(1L).map { it.frameTimeMillis })
     }
 
     @Test

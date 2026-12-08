@@ -174,7 +174,8 @@ The release APK built by CI is minified but unsigned. The workflow does not curr
 - [ ] Validate model download and inference across supported device/memory classes.
 - [ ] Add accessibility and localization reviews.
 - [ ] Complete dependency, security, privacy, memory, performance and install/update reviews.
-- [ ] Implement general prompt-driven generative image editing only as a separately scoped feature; the existing agent and AI Erase are not a general image generator.
+- [x] Add a separately scoped Hugging Face Inference text-to-image workflow with encrypted token storage, explicit cloud consent, the documented hf-inference route/payload, bounded image response validation, non-destructive MediaStore output and prompt/model metadata; see `docs/IMAGE_STUDIO.md`.
+- [ ] Implement general prompt-driven image-to-image editing, variation and provider-backed inpainting only as a separate scope; the current Image Studio adapter is text-to-image only.
 
 ### Local model device-compatibility policy
 
@@ -198,11 +199,11 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 - [x] Run all 28 Android instrumentation tests on an API 35 emulator; smoke-test Explore/Albums navigation, character creation/persistence, Lineage controls and actual Automatic1111 PNG import through MediaStore.
 - [ ] Capture `AURA_JOB` parent/job provenance directly from a first-party generation workflow; no such image-generation job pipeline exists in this app yet.
 - [ ] Select and validate a dedicated character/subject feature model that tolerates face changes; do not use SFace as fictional-character identity.
-- [ ] Build bounded video keyframe/scene-change indexing and parent-video frame relationships.
+- [x] Build bounded, user-triggered video keyframe/scene-change indexing (up to six 224px frames per video; 100 videos per run) stored as visual features on the parent-video row; this is scene context, not character identity.
 - [ ] Add labelled changed-face variations, unrelated look-alikes, outfits/styles, false-merge/false-split and user-correction evaluation.
 - [ ] Complete privacy, licensing, cache/encryption, memory, battery and physical-device validation.
 
-**M6 boundary:** supported PNG metadata import, user-managed fictional-character groups, manual lineage and a Smart Collections front door are implemented. API 35 instrumentation passes 28/28 and an actual tagged PNG was imported through the UI. Imported metadata remains untrusted until explicitly confirmed; similarity is not identity proof. Automatic fictional-character matching and video keyframe intelligence are not shipped. Physical-device validation remains open. See `docs/GENERATION_INTELLIGENCE.md`.
+**M6 boundary:** supported PNG metadata import, user-managed fictional-character groups, manual lineage, Smart Collections and bounded on-device video keyframe indexing are implemented. The video index stores scene/composition features on existing video rows; it does not identify fictional characters. Imported metadata remains untrusted until explicitly confirmed; visual similarity is not identity proof. Automatic fictional-character matching, dedicated subject-model evaluation and physical-device resource validation remain open. See `docs/GENERATION_INTELLIGENCE.md`.
 
 ## M7 — NCNN Aura Vision Engine
 
@@ -313,3 +314,5 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 - [ ] Complete physical-device UI/touch acceptance and a live Colab GPU session test.
 
 Verification through 8 December: the hardening follow-up passed 309/309 debug unit tests and 39/39 connected instrumentation tests on Android 15/API 35; lint reported 0 errors and 76 warnings; debug and minified release APKs plus Android-test compilation passed. R8 still reports non-fatal Kotlin metadata compatibility warnings. The release APK remains unsigned without protected signing credentials. Physical-device, live Colab and Compose interaction acceptance remain open. See [`docs/releases/2026-12-07-ui-and-agent-workflows.md`](docs/releases/2026-12-07-ui-and-agent-workflows.md) and [`docs/releases/2026-12-08-hardening.md`](docs/releases/2026-12-08-hardening.md).
+
+- [ ] Complete provider live-call, LocalDream/Space, fictional-character identity, physical-device and signed-release acceptance for the 8 December integration.

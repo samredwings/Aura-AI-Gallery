@@ -59,6 +59,7 @@ internal fun AuraExploreScreen(
     onPeople: () -> Unit,
     onAiSets: () -> Unit,
     onGeneration: () -> Unit,
+    onImageStudio: () -> Unit,
     onOptimize: () -> Unit,
     onContinuationShots: () -> Unit,
     onAiEraseLatest: () -> Unit,
@@ -156,6 +157,14 @@ internal fun AuraExploreScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExploreSectionLabel("VISUAL WORKFLOWS", "Start an edit or find related shots")
+            ExploreFeatureCard(
+                title = "Image Studio",
+                description = "Generate a new image from a text prompt using Hugging Face Inference. Source photos are not uploaded in this first cloud workflow.",
+                detail = "TEXT-TO-IMAGE · SEPARATE GALLERY OUTPUT",
+                icon = Icons.Outlined.AutoAwesome,
+                accent = AuraTokens.AuraA,
+                onClick = onImageStudio,
+            )
             ExploreFeatureCard(
                 title = "Find continuation shots",
                 description = "Review candidate sequences using capture timing, aspect ratio and perceptual similarity. Save only the groups you confirm.",

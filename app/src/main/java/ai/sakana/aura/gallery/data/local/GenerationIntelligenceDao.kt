@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -70,6 +71,28 @@ interface GenerationIntelligenceDao {
 
     @Query("SELECT * FROM generation_visual_features WHERE mediaItemId = :mediaItemId ORDER BY featureModelId, frameTimeMillis")
     suspend fun getVisualFeatures(mediaItemId: Long): List<GenerationVisualFeatureEntity>
+
+    @Query("SELECT * FROM generation_visual_features WHERE mediaItemId = :mediaItemId AND featureModelId = :featureModelId ORDER BY frameTimeMillis")
+    suspend fun getVisualFeatures(mediaItemId: Long, featureModelId: String): List<GenerationVisualFeatureEntity>
+
+    @Query("SELECT COUNT(*) FROM generation_visual_features WHERE featureModelId = :featureModelId")
+    fun observeVisualFeatureCount(featureModelId: String): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVisualFeatures(features: List<GenerationVisualFeatureEntity>)
+
+    @Query("DELETE FROM generation_visual_features WHERE mediaItemId = :mediaItemId AND featureModelId = :featureModelId")
+    suspend fun deleteVisualFeatures(mediaItemId: Long, featureModelId: String)
+
+    @Transaction
+    suspend fun replaceVisualFeatures(
+        mediaItemId: Long,
+        featureModelId: String,
+        features: List<GenerationVisualFeatureEntity>,
+    ) {
+        deleteVisualFeatures(mediaItemId, featureModelId)
+        if (features.isNotEmpty()) upsertVisualFeatures(features)
+    }
 
     @Query("DELETE FROM generation_visual_features WHERE mediaItemId = :mediaItemId")
     suspend fun deleteVisualFeatures(mediaItemId: Long)

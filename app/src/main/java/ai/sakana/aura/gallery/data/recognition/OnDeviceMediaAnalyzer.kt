@@ -65,6 +65,18 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         FaceDetection.getClient(options)
     }
 
+    /** Scene/composition embedding for one generation-index frame. This is not character identity. */
+    fun embedSceneFrame(bitmap: Bitmap): FloatArray {
+        require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+            "A valid frame bitmap is required for scene embedding."
+        }
+        val vector = synchronized(inferenceLock) {
+            embedder.embed(BitmapImageBuilder(bitmap).build())
+                .embeddingResult().embeddings().firstOrNull()?.floatEmbedding()
+        } ?: throw IllegalStateException("The scene model returned no embedding vector.")
+        return averageAndNormalize(listOf(vector))
+    }
+
     fun analyze(item: MediaItem): MediaAnalysisResult {
         val frames = if (item.isVideo) readVideoFrames(item) else listOf(0L to readImage(item.contentUri))
         if (frames.isEmpty()) throw IOException("No decodable frames were found for this media item.")

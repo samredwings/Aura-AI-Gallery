@@ -15,12 +15,12 @@ fun OnDeviceMediaAnalyzer.analyzeVideoFramesWithDedup(
     embedSceneBitmap: (Bitmap) -> FloatArray,
     allowLargeVideos: Boolean = false,
 ): List<VideoFrameEmbeddingResult> {
-    val sampled = videoFrameExtractor.extractFrames(item, allowLargeVideos)
+    val sampled = videoFrameExtractor.extractGenerationFrames(item, allowLargeVideos)
     val accepted = ArrayList<VideoFrameEmbeddingResult>()
     var previousVector: FloatArray? = null
 
-    sampled.forEach { frame ->
-        try {
+    try {
+        sampled.forEach { frame ->
             val vector = embedSceneBitmap(frame.bitmap224)
             val prev = previousVector
             val isDuplicate = prev != null && cosineDot(prev, vector) > VideoFrameExtractor.TEMPORAL_DEDUP_COSINE_THRESHOLD
@@ -32,11 +32,12 @@ fun OnDeviceMediaAnalyzer.analyzeVideoFramesWithDedup(
                 )
                 previousVector = vector
             }
-        } finally {
-            frame.bitmap224.recycle()
         }
+        return accepted
+    } finally {
+        // Recycle every sampled bitmap, including frames not reached after a failed inference.
+        sampled.forEach { frame -> if (!frame.bitmap224.isRecycled) frame.bitmap224.recycle() }
     }
-    return accepted
 }
 
 internal fun SFaceFaceEmbedder.embedFacesInBatches(

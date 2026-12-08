@@ -110,13 +110,14 @@ internal fun MediaViewerScreen(
     canNavigateNext: Boolean = false,
     onNavigatePrevious: () -> Unit = {},
     onNavigateNext: () -> Unit = {},
+    initialShowDetails: Boolean = false,
 ) {
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
     val density = LocalDensity.current
-    var moreOpen by remember { mutableStateOf(false) }
-    var showDetails by remember { mutableStateOf(false) }
-    var showVersionHistory by remember { mutableStateOf(false) }
+    var moreOpen by remember(item.contentUri) { mutableStateOf(false) }
+    var showDetails by remember(item.contentUri, initialShowDetails) { mutableStateOf(initialShowDetails) }
+    var showVersionHistory by remember(item.contentUri) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(
             Modifier.fillMaxWidth().height(58.dp).background(Color(0xFF171717)).padding(horizontal = 6.dp),
@@ -260,11 +261,20 @@ internal fun MediaViewerScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                TextButton(
-                                    onClick = { onRestoreVersion(version) },
-                                    enabled = !isRestoringVersion,
-                                ) {
-                                    Text(if (isRestoringVersion) "RESTORING…" else "RESTORE AS NEW COPY")
+                                if (version.versionContentUri == item.contentUri) {
+                                    Text(
+                                        "Current generated output",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                } else {
+                                    TextButton(
+                                        onClick = { onRestoreVersion(version) },
+                                        enabled = !isRestoringVersion,
+                                    ) {
+                                        Text(if (isRestoringVersion) "RESTORING…" else "RESTORE AS NEW COPY")
+                                    }
                                 }
                             }
                         }

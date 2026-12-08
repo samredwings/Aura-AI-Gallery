@@ -29,17 +29,32 @@ class VideoFrameExtractor @Inject constructor(
     }
 
     /** Returns a bounded, evenly spaced sample set regardless of source video duration. */
-    fun computeSampleTimestampsMillis(durationMillis: Long): List<Long> {
+    fun computeSampleTimestampsMillis(
+        durationMillis: Long,
+        sampleCount: Int = MAX_VIDEO_SAMPLE_COUNT,
+    ): List<Long> {
         if (durationMillis <= 0L) return emptyList()
-        return (0 until MAX_VIDEO_SAMPLE_COUNT).map { index ->
-            val fraction = (index + 0.5) / MAX_VIDEO_SAMPLE_COUNT.toDouble()
+        val boundedCount = sampleCount.coerceIn(1, MAX_GENERATION_FRAME_COUNT)
+        return (0 until boundedCount).map { index ->
+            val fraction = (index + 0.5) / boundedCount.toDouble()
             (durationMillis * fraction).toLong().coerceIn(0L, durationMillis - 1L)
         }.distinct()
     }
 
+    /** Generation indexing keeps at most six 224px samples attached to the source video. */
+    fun extractGenerationFrames(
+        item: MediaItem,
+        allowLargeVideos: Boolean = false,
+    ): List<SampledVideoFrame> = extractFrames(
+        item = item,
+        allowLargeVideos = allowLargeVideos,
+        sampleCount = MAX_GENERATION_FRAME_COUNT,
+    )
+
     fun extractFrames(
         item: MediaItem,
         allowLargeVideos: Boolean = false,
+        sampleCount: Int = MAX_VIDEO_SAMPLE_COUNT,
     ): List<SampledVideoFrame> {
         if (!isEligibleForInitialAnalysis(item, allowLargeVideos)) return emptyList()
         val retriever = MediaMetadataRetriever()
@@ -50,7 +65,7 @@ class VideoFrameExtractor @Inject constructor(
                 ?: 0L
             if (durationMs <= 0L) throw IOException("Video duration could not be read.")
 
-            val timestamps = computeSampleTimestampsMillis(durationMs)
+            val timestamps = computeSampleTimestampsMillis(durationMs, sampleCount)
             val frames = ArrayList<SampledVideoFrame>(timestamps.size)
             try {
                 timestamps.forEach { timeMs ->
@@ -91,6 +106,7 @@ class VideoFrameExtractor @Inject constructor(
     companion object {
         const val SCENE_INPUT_SIZE = 224
         const val MAX_VIDEO_SAMPLE_COUNT = 3
+        const val MAX_GENERATION_FRAME_COUNT = 6
         const val MAX_INITIAL_VIDEO_BYTES = 500L * 1024L * 1024L
         const val MAX_INITIAL_VIDEO_DURATION_MS = 10L * 60L * 1_000L
         const val TEMPORAL_DEDUP_COSINE_THRESHOLD = 0.95f

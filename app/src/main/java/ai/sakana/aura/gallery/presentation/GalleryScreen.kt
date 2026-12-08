@@ -108,7 +108,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import timber.log.Timber
 
-private enum class Destination { PHOTOS, ALBUMS, EXPLORE, AGENT, PEOPLE, AI_SETS, GENERATION, OPTIMIZE, SETTINGS }
+private enum class Destination { PHOTOS, ALBUMS, EXPLORE, AGENT, PEOPLE, AI_SETS, GENERATION, IMAGE_STUDIO, OPTIMIZE, SETTINGS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,6 +118,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val agentViewModel: LocalAgentViewModel = hiltViewModel()
     val aiEraseViewModel: AiEraseViewModel = hiltViewModel()
     val generationViewModel: GenerationIntelligenceViewModel = hiltViewModel()
+    val imageStudioViewModel: ImageStudioViewModel = hiltViewModel()
     val agentState by agentViewModel.state.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     var access by remember { mutableStateOf(readMediaAccess(context)) }
@@ -157,9 +158,13 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var destination by remember { mutableStateOf(Destination.PHOTOS) }
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val agentShortcutMedia = remember(selected, visibleItems) {
+        selected.singleOrNull()?.let { uri -> visibleItems.firstOrNull { it.contentUri == uri } }
+    }
     var activeAlbum by remember { mutableStateOf<ai.sakana.aura.gallery.domain.grouping.MediaAlbum?>(null) }
     var showRecentlyDeleted by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<MediaItem?>(null) }
+    var showMediaInfoInitially by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MediaItem?>(null) }
     var aiErasing by remember { mutableStateOf<MediaItem?>(null) }
     var aiErasePrompt by remember { mutableStateOf("Remove the highlighted object, text or watermark from this photo.") }
@@ -601,7 +606,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         ScreenErrorBoundary(screenName = "Media viewer", onRetry = { viewing = null }) {
             MediaViewerScreen(
                 item = activeItem,
-                onBack = { viewing = null },
+                onBack = { viewing = null; showMediaInfoInitially = false },
                 onShare = { shareMedia(context, listOf(activeItem)) },
                 onFavorite = { viewModel.toggleFavorite(activeItem.contentUri) },
                 onEdit = { editing = activeItem },
@@ -611,12 +616,15 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onRestoreVersion = { version -> viewModel.restoreMediaVersion(activeItem, version) },
                 itemPosition = viewerIndex + 1,
                 itemCount = viewerItems.size,
+                initialShowDetails = showMediaInfoInitially,
                 canNavigatePrevious = viewerIndex > 0,
                 canNavigateNext = viewerIndex < viewerItems.lastIndex,
                 onNavigatePrevious = {
+                    showMediaInfoInitially = false
                     MediaViewerNavigation.targetIndex(viewerIndex, viewerItems.size, -1)?.let { viewing = viewerItems[it] }
                 },
                 onNavigateNext = {
+                    showMediaInfoInitially = false
                     MediaViewerNavigation.targetIndex(viewerIndex, viewerItems.size, 1)?.let { viewing = viewerItems[it] }
                 },
             )
@@ -652,12 +660,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     Scaffold(
         containerColor = AuraTokens.Void,
         bottomBar = {
-            Column(Modifier.fillMaxWidth().background(AuraTokens.Void)) {
-                AgentLaunchPill(agentState, onClick = { agentSheetVisible = true })
-                AuraBottomBar(destination) {
-                    destination = it
-                    selected = emptySet()
-                }
+            AuraBottomBar(destination) {
+                destination = it
+                selected = emptySet()
             }
         },
     ) { contentPadding ->
@@ -674,7 +679,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     filter = filter,
                     onRefresh = viewModel::refresh,
                     onFilter = { filter = it },
-                    onOpenViewer = { viewing = it },
+                    onOpenViewer = { showMediaInfoInitially = false; viewing = it },
                     onToggleSelected = { item ->
                         selected = if (item.contentUri in selected) selected - item.contentUri else selected + item.contentUri
                     },
@@ -711,6 +716,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onPeople = { destination = Destination.PEOPLE },
                         onAiSets = { destination = Destination.AI_SETS },
                         onGeneration = { destination = Destination.GENERATION },
+                        onImageStudio = { destination = Destination.IMAGE_STUDIO },
                         onOptimize = { destination = Destination.OPTIMIZE },
                         onContinuationShots = {
                             showContinuationShotReview = true
@@ -796,6 +802,17 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onOpenAiSets = { destination = Destination.AI_SETS },
                     )
                 }
+                Destination.IMAGE_STUDIO -> ScreenErrorBoundary(screenName = "Image Studio", onRetry = viewModel::refresh) {
+                    ImageStudioScreen(
+                        viewModel = imageStudioViewModel,
+                        onBack = { destination = Destination.EXPLORE },
+                        onSaved = viewModel::refresh,
+                        onOpenGallery = {
+                            destination = Destination.PHOTOS
+                            filter = LibraryFilter.ALL
+                        },
+                    )
+                }
                 Destination.AI_SETS -> ScreenErrorBoundary(screenName = "AI Sets", onRetry = viewModel::refresh) {
                     AiSetsScreen(
                     items = visibleItems,
@@ -824,6 +841,28 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 Destination.SETTINGS -> ScreenErrorBoundary(screenName = "Settings", errorMessage = error, onRetry = viewModel::refresh) {
                     SettingsScreen(context, visibleItems, onBack = { destination = Destination.EXPLORE })
                 }
+            }
+            if (destination != Destination.AGENT) {
+                FloatingAgentActions(
+                    state = agentState,
+                    canEdit = agentShortcutMedia != null && !agentShortcutMedia.isVideo,
+                    canViewInfo = agentShortcutMedia != null,
+                    onEdit = {
+                        agentShortcutMedia?.takeUnless(MediaItem::isVideo)?.let { item ->
+                            editing = item
+                            selected = emptySet()
+                        }
+                    },
+                    onViewInfo = {
+                        agentShortcutMedia?.let { item ->
+                            showMediaInfoInitially = true
+                            viewing = item
+                            selected = emptySet()
+                        }
+                    },
+                    onChat = { agentSheetVisible = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
             }
         }
     }
@@ -1333,7 +1372,7 @@ internal fun AmberButton(text: String, onClick: () -> Unit, height: Int = 48, en
         enabled = enabled,
         modifier = Modifier.height(height.dp),
         shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.InkOnAmber),
+        colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.InkOnAccent),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Text(text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.2.sp)
@@ -1353,59 +1392,6 @@ internal fun HairlineButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = AuraTokens.Paper.copy(alpha = if (enabled) 1f else 0.38f), fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun AgentLaunchPill(state: LocalAgentUiState, onClick: () -> Unit) {
-    val statusColor = when {
-        state.modelError != null -> Color(0xFFDB665E)
-        state.isModelReady -> AuraTokens.Safelight
-        state.colabConnected -> Color(0xFF8FB9D4)
-        else -> AuraTokens.PaperFaint
-    }
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 7.dp)
-            .height(48.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(AuraTokens.Surface1)
-            .border(1.dp, AuraTokens.Hairline, RoundedCornerShape(999.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(statusColor))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "ASK AURA",
-                color = AuraTokens.Paper,
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 9.sp,
-                letterSpacing = 0.9.sp,
-            )
-            val latestPreview = state.messages.lastOrNull()
-                ?.takeIf { state.messages.size > 1 }
-                ?.text
-                ?.replace('\n', ' ')
-                ?.let { if (it.length > 64) it.take(61) + "…" else it }
-            Text(
-                latestPreview?.takeIf(String::isNotBlank) ?: when {
-                    state.isLoadingModel -> "Loading local model…"
-                    state.isModelReady -> "Find, group or edit your gallery"
-                    state.colabConnected -> "Personal Colab GPU linked"
-                    else -> "Open your private gallery assistant"
-                },
-                color = AuraTokens.PaperMuted,
-                fontFamily = Manrope,
-                fontSize = 9.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(Icons.Outlined.AutoAwesome, contentDescription = "Open Aura Agent", tint = AuraTokens.Safelight, modifier = Modifier.size(17.dp))
     }
 }
 

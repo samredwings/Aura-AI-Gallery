@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -88,6 +90,8 @@ fun GenerationIntelligenceScreen(
     val members by viewModel.characterMembers.collectAsState()
     val relationships by viewModel.relationships.collectAsState()
     val provenance by viewModel.provenance.collectAsState()
+    val videoKeyframeCount by viewModel.videoKeyframeCount.collectAsState()
+    val videoIndexState by viewModel.videoKeyframeIndexState.collectAsState()
     val status by viewModel.status.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var relationshipFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,8 +137,16 @@ fun GenerationIntelligenceScreen(
         }
         when (GenerationTab.entries[tab]) {
             GenerationTab.COLLECTIONS -> CollectionsPanel(
-                characters, members, relationships, provenance,
-                onOpenPeople, onOpenAiSets,
+                viewModel = viewModel,
+                items = items,
+                characters = characters,
+                members = members,
+                relationships = relationships,
+                provenance = provenance,
+                videoKeyframeCount = videoKeyframeCount,
+                videoIndexState = videoIndexState,
+                onOpenPeople = onOpenPeople,
+                onOpenAiSets = onOpenAiSets,
                 onOpenCharacters = { tab = 1 },
                 onOpenLineage = { filter -> relationshipFilter = filter; tab = 2 },
             )
@@ -146,10 +158,14 @@ fun GenerationIntelligenceScreen(
 
 @Composable
 private fun CollectionsPanel(
+    viewModel: GenerationIntelligenceViewModel,
+    items: List<MediaItem>,
     characters: List<GenerationCharacterEntity>,
     members: List<GenerationCharacterMemberEntity>,
     relationships: List<MediaRelationshipEntity>,
     provenance: List<GenerationProvenanceEntity>,
+    videoKeyframeCount: Int,
+    videoIndexState: VideoKeyframeIndexState,
     onOpenPeople: () -> Unit,
     onOpenAiSets: () -> Unit,
     onOpenCharacters: () -> Unit,
@@ -162,6 +178,75 @@ private fun CollectionsPanel(
             "Collections are references to your library, not duplicate files. Similarity never proves identity, and character groups stay separate from personal People groups.",
             color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 12.sp,
         )
+        val availableVideos = items.count(MediaItem::isVideo)
+        if (availableVideos > 0) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface2),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = AuraTokens.AuraA)
+                        Spacer(Modifier.width(8.dp))
+                        Text("VIDEO KEYFRAME INDEX", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("$videoKeyframeCount FRAMES", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                    Text(
+                        "Index up to six representative 224px frames per video, locally. Frames stay attached to the parent video; no duplicate gallery items or face-identity inference are created.",
+                        color = AuraTokens.PaperFaint,
+                        fontFamily = Manrope,
+                        fontSize = 11.sp,
+                    )
+                    if (videoIndexState.isRunning) {
+                        Text(
+                            "INDEXING ${videoIndexState.processedVideos}/${videoIndexState.totalVideos} · ${videoIndexState.indexedKeyframes} KEYFRAMES",
+                            color = AuraTokens.AuraA,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.sp,
+                        )
+                        TextButton(
+                            onClick = viewModel::cancelVideoKeyframeIndex,
+                            modifier = Modifier.align(Alignment.End),
+                        ) { Text("CANCEL INDEX", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+                    } else {
+                        Text(
+                            "$availableVideos videos available · up to 100 per run",
+                            color = AuraTokens.PaperMuted,
+                            fontFamily = Manrope,
+                            fontSize = 10.sp,
+                        )
+                    }
+                    Button(
+                        onClick = { viewModel.indexVideoKeyframes(items) },
+                        enabled = !videoIndexState.isRunning,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AuraTokens.AuraA,
+                            contentColor = AuraTokens.InkOnAccent,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (videoIndexState.isRunning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 2.dp,
+                                color = AuraTokens.InkOnAccent,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("INDEXING VIDEOS", fontFamily = Manrope, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("INDEX VIDEO KEYFRAMES", fontFamily = Manrope, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
         SmartCollectionCard("People", "Personal-photo face groups", Icons.Outlined.PeopleOutline, null, onOpenPeople)
         SmartCollectionCard("Characters", "Fictional visual subjects managed by you", Icons.Outlined.AutoAwesome, "${characters.size} characters · ${members.size} memberships", onOpenCharacters)
         SmartCollectionCard(
@@ -177,8 +262,8 @@ private fun CollectionsPanel(
             "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType == "SAME_SCENE" }} confirmed links",
         ) { onOpenLineage("SAME_SCENE") }
         SmartCollectionCard(
-            "Video Sequences", "User-linked clip continuity; keyframe indexing is future work", Icons.Outlined.VideoLibrary,
-            "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType == "CONTINUATION_OF" }} confirmed links",
+            "Video Sequences", "Locally indexed scene keyframes plus user-linked clip continuity", Icons.Outlined.VideoLibrary,
+            "$videoKeyframeCount frames · ${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType == "CONTINUATION_OF" }} confirmed links",
         ) { onOpenLineage("CONTINUATION_OF") }
         SmartCollectionCard("AI Sets", "Existing on-device scene collections", Icons.Outlined.FolderSpecial, null, onOpenAiSets)
         val imported = provenance.count { it.originKind == "EMBEDDED_METADATA" }

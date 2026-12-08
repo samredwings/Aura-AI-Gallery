@@ -177,3 +177,11 @@ The database is a foundation, not a claim that automatic character recognition i
 7. **Hardening:** model licensing, data retention, local storage security, accessibility, migration and representative-device performance.
 
 Do not promote automatic generation matching to production until the labelled evaluation, privacy review and physical-device budgets pass.
+
+## Bounded video keyframe indexing (incremental M6 delivery)
+
+The Smart Collections workflow now offers a user-triggered, on-device video keyframe index. A run is capped at 100 distinct videos. Each eligible video contributes up to six representative 224px frames; temporally adjacent, near-identical scene vectors are deduplicated. The resulting feature records are stored against the original video row under a dedicated versioned MobileNet scene-feature model identifier. They are not inserted into MediaStore and do not appear as additional gallery photos.
+
+Re-indexing compares a fingerprint derived from the video's URI and MediaStore metadata. When that fingerprint changes, only the old keyframes for this feature model are replaced inside a Room transaction; other visual-feature models and any user-reviewed character/relationship records are left untouched. The index can be cancelled; already committed video records remain available.
+
+**Identity limitation:** these are scene/composition embeddings from the existing MobileNet V3 Small model. They help describe sampled visual context and do not identify a fictional character, do not prove that two frames show the same subject, and do not tolerate changed faces as an identity model would. SFace/ML Kit personal-photo recognition remains separate. A dedicated fictional-character/subject representation, labelled false-merge/false-split evaluation, user correction loop and physical-device resource measurements are still required before automatic character matching can be enabled.
