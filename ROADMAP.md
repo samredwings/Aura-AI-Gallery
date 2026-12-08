@@ -8,9 +8,9 @@ This roadmap describes the current Android source, not the historic account bran
 
 ## Current repository and CI status
 
-- GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
+- GitHub's live branch inventory was checked on 8 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
 - Room database version is 14. The checked-in v7 schema is the historical migration baseline; v14 is the current generated schema, with v13 retained as the immediate migration source for character-reference links, v12 retained for durable Local Agent pending actions, and v11 retained as the v11→v12 Generation Intelligence migration source.
-- Prior 4 December main-branch validation: workflow runs #296 (streaming/export implementation) and #297 (documentation) passed. Runs #298 (cached-model integrity) and #299 (the subsequent status-document commit) were in progress when this wave began. Every push to main starts a fresh workflow; a previous green run does not validate later commits. Consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for the current HEAD result.
+- Latest completed green source baseline checked during this audit: workflow run #350 passed on commit `f9b6ded7571469f8756d283189a67b1b8b2f7325`. Later audit-hardening commits trigger their own Actions runs; a previous green run never validates a later SHA. Consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for the current HEAD result.
 - CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
 
 ## M0 — Android build foundation
@@ -23,11 +23,12 @@ This roadmap describes the current Android source, not the historic account bran
 - [x] Keep the application ID ai.sakana.aura.gallery and SDK floor at API 26.
 - [x] Add GitHub Actions build, lint, unit-test, debug APK and minified release APK jobs.
 - [x] Upload a debug APK artifact from main pushes.
+- [x] Add a tag-triggered signed-release workflow; GitHub signing secrets and first tagged release remain required for publication.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
 - [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v14); retain v7, v11, v12 and v13 as migration sources for their respective historical transitions.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
-The release APK built by CI is minified but unsigned. The workflow does not currently publish a signed release artifact.
+The main-push verification workflow builds a minified unsigned release APK for R8 validation. A separate version-tag workflow signs and publishes a release APK when the documented GitHub signing secrets are configured.
 
 ## M1 — Real gallery and media access
 

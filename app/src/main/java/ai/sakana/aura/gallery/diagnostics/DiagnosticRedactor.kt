@@ -11,6 +11,9 @@ internal object DiagnosticRedactor {
     private val secretAssignment = Regex(
         "(?i)\\b(api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret)\\b(\\s*[:=]\\s*)(\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;&]+)",
     )
+    private val userContentAssignment = Regex(
+        "(?i)\\b(prompt|negative[_-]?prompt|query|ocr[_-]?text|transcript|file[_-]?name|filename|display[_-]?name|media[_-]?name)\\b(\\s*[:=]\\s*)(\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;&]+)",
+    )
 
     fun redact(value: String): String = value
         .replace(contentUri, "<redacted-media-uri>")
@@ -23,5 +26,8 @@ internal object DiagnosticRedactor {
         }
         .replace(secretAssignment) { match ->
             match.groupValues[1] + match.groupValues[2] + "<redacted>"
+        }
+        .replace(userContentAssignment) { match ->
+            match.groupValues[1] + match.groupValues[2] + "<redacted-user-content>"
         }
 }

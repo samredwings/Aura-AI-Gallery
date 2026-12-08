@@ -24,7 +24,7 @@ internal class DiagnosticFileTree(private val logFile: File) : Timber.Tree() {
             append(' ')
             append(priorityLabel)
             append('/')
-            append(tag ?: "Aura")
+            append(DiagnosticRedactor.redact(tag ?: "Aura").take(MAX_TAG_CHARS))
             append(": ")
             append(safeMessage)
             if (t != null) {
@@ -36,13 +36,14 @@ internal class DiagnosticFileTree(private val logFile: File) : Timber.Tree() {
 
         try {
             DiagnosticLogStore.append(logFile, entry)
-        } catch (error: Exception) {
-            // Never allow a diagnostics write failure to crash the application or recurse into Timber.
-            Log.w("AuraDiagnostics", "Unable to append diagnostic log", error)
+        } catch (_: Exception) {
+            // Never persist exception details from a diagnostics write failure.
+            Log.w("AuraDiagnostics", "Unable to append diagnostic log")
         }
     }
 
     private companion object {
+        const val MAX_TAG_CHARS = 128
         const val MAX_MESSAGE_CHARS = 8_000
         const val MAX_STACK_CHARS = 16_000
     }

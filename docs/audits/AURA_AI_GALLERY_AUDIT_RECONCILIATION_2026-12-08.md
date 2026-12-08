@@ -23,6 +23,16 @@ This reconciliation compares the uploaded Live Repository Risk & Gap Audit and t
 | Earlier M-05 pending actions lost on process death | Room entity/DAO and ViewModel persistence/restore path are present | Fixed in source; add process recreation acceptance coverage |
 | Earlier M-06 message history unbounded | `AgentMessageDao.appendMessage()` accepts a retention limit and deletes beyond the newest 500 | Fixed |
 | Earlier M-07 DI modules missing | `DatabaseModule` and `NetworkModule` exist | Obsolete claim |
+| Earlier C-02 Generation Intelligence schema was dead code | `GenerationIntelligenceRepository`, `GenerationIntelligenceViewModel`, and `GenerationIntelligenceScreen` connect Room-backed metadata, character, relationship, and video-keyframe data to the app | Obsolete claim |
+| Earlier M-02 raw Colab HTTP client | `ColabBridgeClient` uses the injected OkHttp client and shared connection pool | Fixed |
+| Earlier N-01 escaped test filename | Current MediaStore test uses normal Kotlin interpolation for its unique source filename | Fixed |
+| Earlier N-02 explicit HTTPS port 443 rejected | `ColabEndpointRules` accepts the default `:443` port | Fixed |
+| Earlier N-05 secure storage startup errors hidden | Hugging Face and Colab stores expose initialization errors and retry actions; this change also distinguishes later read failures | Fixed in source |
+| Earlier N-06 catalog SHA-256 unused | Cached model readiness checks use the catalog SHA-256 before the model is accepted | Fixed |
+| Earlier N-07 native ProGuard coverage unknown | Current rules include MediaPipe, LiteRT-LM, ONNX and NCNN JNI coverage; minified release packaging passed in run #350 | No current gap confirmed |
+| Earlier N-04 stale roadmap baseline | Roadmap status text is refreshed in this reconciliation | Corrected |
+| Earlier N-08 no signed-release workflow | Added tag-triggered signed-release workflow; it requires the documented GitHub Actions signing secrets and a first tagged-release verification | Workflow added; signing secrets and release run remain pending |
+| Earlier N-03 monolithic GalleryScreen | `GalleryScreen.kt` remains approximately 80 KB and combines many presentation responsibilities | Maintainability debt intentionally deferred; separate refactor needed |
 
 ## Findings confirmed at the baseline and fixed in this change set
 
@@ -38,4 +48,4 @@ This reconciliation compares the uploaded Live Repository Risk & Gap Audit and t
 
 ## Verification boundaries
 
-The reviewed baseline's GitHub Actions run #350 succeeded. This proves the workflow's configured checks on that SHA, not physical-device acceptance, live network capture, or every possible Android Keystore failure mode. The new commit must receive its own CI run before the fixes are considered build-verified.
+The reviewed baseline's GitHub Actions run #350 succeeded. This proves the workflow's configured checks on that SHA, not physical-device acceptance, live network capture, or every possible Android Keystore failure mode. The follow-up secure-read and stream-limit changes are committed on main and require their own green CI run. The signed-release workflow also requires the documented repository secrets and a tagged release to verify publication.

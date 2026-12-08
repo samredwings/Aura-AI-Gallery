@@ -1,14 +1,27 @@
 # Aura Gallery release signing
 
-The Android release build is minified. It is signed only when all four signing values are present in the environment of the Gradle process. Keep the keystore, passwords, private key and base64-encoded keystore outside the repository. Never commit them to Git, include them in an artifact or share them in logs.
+The Android release build is minified. It is signed only when all four signing values are present in the Gradle process environment. Keep the keystore, passwords, private key and base64-encoded keystore outside the repository. Never commit them to Git, include them in an artifact or share them in logs.
 
-## Current repository and CI behavior
+## GitHub signed-release workflow
 
-The current GitHub Actions workflow builds a minified release APK with :app:assembleRelease, but it does not read repository signing secrets, create a temporary keystore or publish a signed release artifact. The workflow currently publishes the debug APK artifact only.
+A separate workflow at `.github/workflows/release.yml` runs when a version tag matching `v*` is pushed. It materializes the signing keystore in the runner's temporary directory, passes the signing values to Gradle, verifies the APK signature with `apksigner`, and publishes the APK to a GitHub Release. The temporary keystore is removed after the job.
 
-Adding values as GitHub repository secrets does not, by itself, enable CI signing. The workflow must explicitly map secrets into the Gradle environment, materialize the keystore securely on the runner and clean it up. That integration is not currently implemented.
+Configure these GitHub Actions repository secrets before pushing a release tag:
 
-Without signing variables, the CI release APK is unsigned and is useful for build/minification verification only. Do not distribute it as a production release.
+- `AURA_RELEASE_KEYSTORE_BASE64` — base64-encoded JKS or PKCS12 keystore contents.
+- `AURA_RELEASE_STORE_PASSWORD` — keystore password.
+- `AURA_RELEASE_KEY_ALIAS` — signing key alias.
+- `AURA_RELEASE_KEY_PASSWORD` — signing key password.
+
+Optional secret:
+
+- `AURA_RELEASE_STORE_TYPE` — `JKS` or `PKCS12`; defaults to `PKCS12`.
+
+The release workflow fails before building if the required secrets are missing. It does not create or rotate signing keys. Use the existing production signing identity for updates to an existing app; losing that key can prevent compatible updates.
+
+## Main-push verification behavior
+
+The regular Android verification workflow builds a minified release APK to validate R8 and release packaging, but does not sign or publish that APK. It continues to upload debug APK artifacts for testing. Only the version-tag workflow produces the signed GitHub Release artifact.
 
 ## Local signing environment
 
@@ -49,22 +62,22 @@ Create a key only when no existing signing identity is available. Keep the outpu
 
 Use the matching alias and passwords in the environment. For an existing JKS keystore, use AURA_RELEASE_STORE_TYPE=JKS. The keystore path must remain outside the Git worktree.
 
-## Base64 handling when CI signing is implemented
+## Base64 encoding
 
-If a future workflow explicitly supports a base64 keystore secret, Linux can encode a PKCS12 file with:
+Linux:
 
     base64 -w 0 /secure/path/aura-release.p12
 
-On macOS:
+macOS:
 
     base64 < /secure/path/aura-release.p12 | tr -d '\n'
 
-Do not add the output to source files, workflow logs or artifacts. A future CI implementation should decode it into a runner-temporary directory with restrictive permissions and remove it in an always-run cleanup step.
+Do not add the output to source files, workflow logs or artifacts.
 
 ## Artifact distinction
 
-- aura-gallery-debug-apk-<run-number> — current GitHub Actions debug APK artifact, intended for testing.
-- Minified release APK — built by CI to validate release/minification; unsigned in the current workflow.
-- Signed release APK — produced only by a local Gradle build with all four signing environment values, unless a future workflow explicitly implements secure CI signing.
+- Main-push debug APK — short-lived Actions artifact, intended for testing.
+- Main-push minified release APK — unsigned build output for R8/release packaging verification only.
+- Version-tag signed release APK — signature-verified and published to GitHub Releases by `.github/workflows/release.yml`.
 
 No signing key, private key, password or production credential is included in this repository.

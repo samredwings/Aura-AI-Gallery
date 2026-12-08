@@ -34,4 +34,17 @@ class DiagnosticRedactorTest {
         assertFalse(redacted.contains("another-secret"))
         assertTrue(redacted.contains("<redacted>"))
     }
+
+    @Test
+    fun redactsPromptsQueriesOcrAndMediaNames() {
+        val raw = """prompt="private photo prompt" query='family at home' ocr_text="address 123" filename=family.jpg"""
+
+        val redacted = DiagnosticRedactor.redact(raw)
+
+        assertFalse(redacted.contains("private photo prompt"))
+        assertFalse(redacted.contains("family at home"))
+        assertFalse(redacted.contains("address 123"))
+        assertFalse(redacted.contains("family.jpg"))
+        assertTrue(redacted.contains("<redacted-user-content>"))
+    }
 }

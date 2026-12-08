@@ -13,7 +13,11 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
-GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). [Workflow run #295](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/47071152874) passed the configured Android checks for commit `2d6e4cf677098931c02065dbc723353adadf59fc`. Workflow run #296 also passed for the 4 December streaming/export fixes at `5efd2bee0ef223c67ea389fbb7419d54a9863ff9`. The latest cached-model integrity commit `5f2698facf31c10fddf65fd14122129a8a54bfdb` is being validated by workflow run #298. Earlier runs do not validate later source changes.
+GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). Workflow run #350 passed the configured Android checks for source commit `f9b6ded7571469f8756d283189a67b1b8b2f7325` on 8 December. The subsequent audit-hardening and secure-credential fixes are validated independently by the workflow attached to their exact commit; earlier green runs do not validate later source changes.
+
+## Signed releases
+
+Version tags matching `v*` trigger the signed-release workflow. Configure GitHub Actions secrets `AURA_RELEASE_KEYSTORE_BASE64`, `AURA_RELEASE_STORE_PASSWORD`, `AURA_RELEASE_KEY_ALIAS`, and `AURA_RELEASE_KEY_PASSWORD` before creating a release tag. The main-push verification workflow continues to build unsigned release APKs for minification checks only.
 
 ## What is implemented
 
@@ -21,7 +25,7 @@ GitHub Actions is the authoritative record for each pushed `main` commit; see th
 - Permission-aware media access, including Android 14+ partial photo/video selection and hiding cached media when all media permissions are revoked.
 - On-device scene feature extraction for photos and sampled video frames; visual similarity clusters are presented as suggestions and can be reviewed into user-managed AI Sets.
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
-- Initial Room v12 Generation Intelligence workflow: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. Automatic changed-face character matching and video keyframe continuity remain future work.
+- Room-backed Generation Intelligence: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. Automatic changed-face character matching and video keyframe continuity remain future work.
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history, named presets and a per-photo **Version history** panel in the media viewer. Restore a saved derivative as another new MediaStore copy; the original and previously saved versions remain unchanged. Transparent sources retain alpha through PNG output, and opaque sources use JPEG.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference; cached model files are SHA-256-verified before runtime use.
@@ -58,7 +62,7 @@ The current Room database version is 14. The authoritative exports are app/schem
 - [Google Colab GPU Bridge](docs/GOOGLE_COLAB_GPU_BRIDGE.md) — personal Colab setup, API contract, connection security and current integration scope.
 - [Recognition models](docs/RECOGNITION_MODEL.md) — personal scene and face model provenance, preprocessing and validation limits.
 - [Generation Intelligence](docs/GENERATION_INTELLIGENCE.md) — supported PNG generator metadata, trust review, fictional-character groups, manual lineage, Smart Collections and remaining recognition work.
-- [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the current unsigned CI behavior.
+- [Release signing](docs/RELEASE_SIGNING.md) — local signing configuration and the tag-triggered signed GitHub release workflow.
 - [Historical build review](docs/archive/BUILD_REVIEW_2026-11-19.md) — the 19 November snapshot only.
 - [Archived handoff and build records](docs/archive/) — historical provenance only, not current ownership maps or implementation checklists.
 
