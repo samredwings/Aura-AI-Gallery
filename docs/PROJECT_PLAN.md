@@ -156,3 +156,12 @@ Release builds are unsigned unless all four release-signing environment variable
 4. Commit and push completed work directly to main; do not create a feature branch for routine work.
 5. Verify the published commit and workflow status before reporting completion.
 6. Use status labels consistently: not started, in progress, blocked, or done with evidence.
+
+
+## NCNN Vision Engine (M7)
+
+NCNN is an optional, additive runtime for selected on-device computer-vision and image-enhancement models. It does not replace the existing LiteRT-LM Local Agent, MediaPipe scene embeddings, ML Kit face detection/OCR or ONNX Runtime face/inpainting paths.
+
+The detailed and authoritative phased plan is [NCNN_UPGRADE_BLUEPRINT.md](NCNN_UPGRADE_BLUEPRINT.md). Its first committed slice is the pure Kotlin execution policy in `data/vision/ncnn/NcnnExecutionPolicy.kt`, with JVM tests. This layer checks native-runtime availability, per-model ABI/RAM/app-heap requirements, and selects Vulkan only when the native NCNN probe reports it ready; CPU remains the fallback.
+
+At this stage no NCNN native binary, JNI bridge, model weight, download worker or user-facing NCNN feature is integrated. The next gate is to pin an official Android package and verified SHA-256, record third-party notices, then build/test the CMake/JNI bridge for the app's supported ABIs. Model integration is blocked on separate weight-license/provenance review and device quality/performance acceptance.
