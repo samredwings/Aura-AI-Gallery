@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import timber.log.Timber
+import okhttp3.Call
 import java.util.concurrent.Executors
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -114,6 +115,10 @@ class LocalAgentViewModel @Inject constructor(
     private val conversationOrchestrator = AgentConversationOrchestrator(streamPrompt = ::streamModelMessage, sendPrompt = ::sendModelMessage)
     private var activeTurnJob: Job? = null
     private var colabHealthMonitorJob: Job? = null
+    @Volatile private var colabHealthCheckJob: Job? = null
+    @Volatile private var colabConnectJob: Job? = null
+    @Volatile private var activeColabHealthCall: Call? = null
+    private val colabHealthGeneration = AtomicLong(0L)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "aura-local-llm").apply { priority = Thread.NORM_PRIORITY - 1 }
     }
@@ -195,18 +200,30 @@ class LocalAgentViewModel @Inject constructor(
     fun connectColab(url: String, token: String) {
         if (_state.value.colabChecking || _state.value.colabStorageError != null) return
         stopColabHealthMonitor()
+        colabHealthGeneration.incrementAndGet()
+        activeColabHealthCall?.cancel()
+        activeColabHealthCall = null
+        colabConnectJob?.cancel()
+        val generation = colabHealthGeneration.get()
         _state.update { it.copy(colabChecking = true, colabError = null, colabStatus = "Checking Colab tunnel…") }
-        modelScope.launch {
+        val job = modelScope.launch {
             runCatching {
                 val normalizedUrl = ColabEndpointRules.normalizeBaseUrl(url)
                 val normalizedToken = if (token.isBlank()) {
                     colabCredentialStore.tokenFor(normalizedUrl)
                         ?: error("Paste the access token from your running Colab notebook.")
                 } else ColabEndpointRules.validateToken(token)
-                val health = colabBridgeClient.checkConnection(normalizedUrl, normalizedToken)
+                val health = colabBridgeClient.checkConnection(normalizedUrl, normalizedToken) { call ->
+                    activeColabHealthCall = call
+                    if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get())) call.cancel()
+                }
+                if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get())) {
+                    throw CancellationException("Colab check was cancelled because Aura left the foreground.")
+                }
                 colabCredentialStore.save(normalizedUrl, normalizedToken)
                 normalizedUrl to health
             }.onSuccess { (normalizedUrl, health) ->
+                if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get())) return@onSuccess
                 _state.update {
                     it.copy(
                         colabUrl = normalizedUrl,
@@ -220,6 +237,7 @@ class LocalAgentViewModel @Inject constructor(
                 startColabHealthMonitor()
             }.onFailure { error ->
                 if (error is CancellationException) throw error
+                if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get())) return@onFailure
                 _state.update {
                     it.copy(
                         colabChecking = false,
@@ -230,6 +248,13 @@ class LocalAgentViewModel @Inject constructor(
                             ?: error.message?.takeIf { message -> message.contains("secure credential storage", ignoreCase = true) },
                     )
                 }
+            }
+        }
+        colabConnectJob = job
+        job.invokeOnCompletion {
+            if (colabConnectJob === job) {
+                colabConnectJob = null
+                activeColabHealthCall = null
             }
         }
     }
@@ -245,6 +270,13 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun disconnectColab() {
+        colabHealthGeneration.incrementAndGet()
+        activeColabHealthCall?.cancel()
+        activeColabHealthCall = null
+        colabConnectJob?.cancel()
+        colabConnectJob = null
+        colabHealthCheckJob?.cancel()
+        colabHealthCheckJob = null
         stopColabHealthMonitor()
         colabCredentialStore.clear()
         _state.update {
@@ -256,19 +288,29 @@ class LocalAgentViewModel @Inject constructor(
     fun onAppResumed() {
         if (!_state.value.colabConnected) return
         startColabHealthMonitor()
-        modelScope.launch { checkColabHealth() }
+        launchColabHealthCheck()
     }
 
     /** Avoid periodic network work while the app is not visible. */
     fun onAppBackgrounded() {
-        val wasHealthCheckRunning = _state.value.colabConnected && _state.value.colabChecking
+        val wasHealthCheckRunning = _state.value.colabChecking
+        colabHealthGeneration.incrementAndGet()
+        activeColabHealthCall?.cancel()
+        activeColabHealthCall = null
+        colabConnectJob?.cancel()
+        colabConnectJob = null
+        colabHealthCheckJob?.cancel()
+        colabHealthCheckJob = null
         stopColabHealthMonitor()
         if (wasHealthCheckRunning) {
             _state.update { current ->
-                if (!current.colabConnected) current
-                else current.copy(
+                if (current.colabConnected) current.copy(
                     colabChecking = false,
                     colabStatus = "Connected · recheck when resumed",
+                ) else current.copy(
+                    colabChecking = false,
+                    colabStatus = "Not connected",
+                    colabError = null,
                 )
             }
         }
@@ -280,7 +322,7 @@ class LocalAgentViewModel @Inject constructor(
             while (isActive && _state.value.colabConnected) {
                 delay(ColabHealthPolicy.CHECK_INTERVAL_MS)
                 if (!isActive || !_state.value.colabConnected) break
-                checkColabHealth()
+                launchColabHealthCheck()
             }
         }
     }
@@ -290,14 +332,30 @@ class LocalAgentViewModel @Inject constructor(
         colabHealthMonitorJob = null
     }
 
-    private suspend fun checkColabHealth() {
+    private fun launchColabHealthCheck() {
+        if (colabHealthCheckJob?.isActive == true) return
+        val generation = colabHealthGeneration.get()
+        val job = modelScope.launch {
+            checkColabHealth(generation)
+        }
+        colabHealthCheckJob = job
+        job.invokeOnCompletion {
+            if (colabHealthCheckJob === job) {
+                colabHealthCheckJob = null
+                activeColabHealthCall = null
+            }
+        }
+    }
+
+    private suspend fun checkColabHealth(generation: Long) {
+        if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get())) return
         val snapshot = _state.value
         if (!ColabHealthPolicy.shouldCheck(snapshot.colabConnected, snapshot.colabChecking)) return
         val url = snapshot.colabUrl
         val token = colabCredentialStore.tokenFor(url)
         if (token.isNullOrBlank()) {
             _state.update { current ->
-                if (current.colabUrl != url || !current.colabConnected) current
+                if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get()) || current.colabUrl != url || !current.colabConnected) current
                 else current.copy(
                     colabConnected = false,
                     colabChecking = false,
@@ -313,10 +371,15 @@ class LocalAgentViewModel @Inject constructor(
                 current.copy(colabChecking = true, colabError = null, colabStatus = "Checking Colab tunnel…")
             } else current
         }
-        runCatching { colabBridgeClient.checkConnection(url, token) }
+        runCatching {
+            colabBridgeClient.checkConnection(url, token) { call ->
+                activeColabHealthCall = call
+                if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get())) call.cancel()
+            }
+        }
             .onSuccess { health ->
                 _state.update { current ->
-                    if (current.colabUrl != url || !current.colabConnected) current
+                    if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get()) || current.colabUrl != url || !current.colabConnected) current
                     else current.copy(
                         colabChecking = false,
                         colabConnected = true,
@@ -328,7 +391,7 @@ class LocalAgentViewModel @Inject constructor(
             .onFailure { error ->
                 if (error is CancellationException) throw error
                 _state.update { current ->
-                    if (current.colabUrl != url || !current.colabConnected) current
+                    if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get()) || current.colabUrl != url || !current.colabConnected) current
                     else current.copy(
                         colabChecking = false,
                         colabConnected = false,

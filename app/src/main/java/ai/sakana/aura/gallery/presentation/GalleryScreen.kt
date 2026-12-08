@@ -86,6 +86,7 @@ import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
+import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
@@ -120,12 +121,24 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val agentState by agentViewModel.state.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     var access by remember { mutableStateOf(readMediaAccess(context)) }
+    var grantedMediaTypes by remember { mutableStateOf(readGrantedMediaTypes(context)) }
+    var partialAccessSnapshotReady by remember { mutableStateOf(access != MediaAccessLevel.PARTIAL) }
     var mediaPermissionRequestCount by rememberSaveable { mutableIntStateOf(0) }
     var permissionPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
     val items by viewModel.mediaItems.collectAsState()
     val trashedItems by viewModel.trashedItems.collectAsState()
-    val visibleItems = if (MediaPermissionPolicy.canDisplayCachedMedia(access)) items else emptyList()
-    val visibleTrashedItems = if (MediaPermissionPolicy.canDisplayCachedMedia(access)) trashedItems else emptyList()
+    val visibleItems = when {
+        access == MediaAccessLevel.DENIED -> emptyList()
+        access == MediaAccessLevel.PARTIAL && !partialAccessSnapshotReady -> emptyList()
+        else -> items.filter { it.mediaType in grantedMediaTypes }
+    }
+    val latestVisibleItems by rememberUpdatedState(visibleItems)
+    val latestAccess by rememberUpdatedState(access)
+    val visibleTrashedItems = when {
+        access == MediaAccessLevel.DENIED -> emptyList()
+        access == MediaAccessLevel.PARTIAL && !partialAccessSnapshotReady -> emptyList()
+        else -> trashedItems.filter { it.mediaType in grantedMediaTypes }
+    }
     val webSearchPrivateValues = remember(visibleItems, visibleTrashedItems) {
         (visibleItems + visibleTrashedItems).flatMap { item ->
             listOfNotNull(item.contentUri, item.displayName, item.relativePath)
@@ -175,7 +188,16 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val permissionRequest = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
         { results ->
+            val previousAccess = access
             access = readMediaAccess(context)
+            grantedMediaTypes = readGrantedMediaTypes(context)
+            if (previousAccess == MediaAccessLevel.PARTIAL && access == MediaAccessLevel.PARTIAL) {
+                partialAccessSnapshotReady = false
+                coroutineScope.launch {
+                    val refreshed = viewModel.refreshAndAwait()
+                    if (access == MediaAccessLevel.PARTIAL) partialAccessSnapshotReady = refreshed
+                }
+            }
             val denied = results.filterValues { !it }.keys
             val activity = context as? android.app.Activity
             val permissionsWithRationale = if (activity == null) emptySet() else denied.filter {
@@ -194,13 +216,21 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     agentViewModel.onAppResumed()
+                    val previousAccess = access
                     val resumedAccess = readMediaAccess(context)
                     access = resumedAccess
-                    if (resumedAccess != MediaAccessLevel.DENIED) {
+                    grantedMediaTypes = readGrantedMediaTypes(context)
+                    if (resumedAccess == MediaAccessLevel.PARTIAL && previousAccess == MediaAccessLevel.PARTIAL) {
+                        // The user can change the selected-photo allow-list in Settings without
+                        // changing the coarse PARTIAL enum. Hide cached rows until it is rescanned.
+                        partialAccessSnapshotReady = false
+                        coroutineScope.launch {
+                            val refreshed = viewModel.refreshAndAwait()
+                            if (access == MediaAccessLevel.PARTIAL) partialAccessSnapshotReady = refreshed
+                        }
+                    } else if (resumedAccess == MediaAccessLevel.FULL) {
                         permissionPermanentlyDenied = false
-                        // Refresh the catalogue after returning from another app or a permission prompt.
-                        // GalleryViewModel coalesces overlapping requests.
-                        viewModel.refresh()
+                        if (previousAccess == MediaAccessLevel.FULL) viewModel.refresh()
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> agentViewModel.onAppBackgrounded()
@@ -211,9 +241,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(access) {
-        if (access != MediaAccessLevel.DENIED) {
+        if (access == MediaAccessLevel.PARTIAL) {
+            partialAccessSnapshotReady = false
+            partialAccessSnapshotReady = viewModel.refreshAndAwait() && access == MediaAccessLevel.PARTIAL
+        } else if (access == MediaAccessLevel.FULL) {
+            partialAccessSnapshotReady = true
             viewModel.refresh()
         } else {
+            partialAccessSnapshotReady = false
             // Keep the local catalogue for a possible future re-grant, but never render cached
             // device-media metadata or stale screens after Android revokes every media grant.
             selected = emptySet()
@@ -225,6 +260,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             pendingTrashUris = null
             pendingWebSearchQuery = null
             webSearchError = null
+            continuationShotSuggestions = emptyList()
+            showContinuationShotReview = false
+            findingContinuationShots = false
+            continuationShotError = null
         }
     }
 
@@ -355,17 +394,24 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         }
                     }
                     "find_continuation_shots" -> {
-                        continuationShotSuggestions = viewModel.findContinuationShotSuggestions()
+                        val permittedPhotoUris = latestVisibleItems.filterNot(MediaItem::isVideo)
+                            .map(MediaItem::contentUri).toSet()
+                        continuationShotSuggestions = ContinuationShotAccessPolicy.filter(
+                            viewModel.findContinuationShotSuggestions(),
+                            permittedPhotoUris,
+                        ).map { sequence ->
+                            sequence.copy(contentUris = sequence.contentUris.take(AgentToolResultSanitizer.MAX_GROUP_MEDIA_ITEMS))
+                        }
                         val groups = org.json.JSONArray()
                         continuationShotSuggestions
                             .take(AgentToolResultSanitizer.MAX_SUGGESTION_GROUPS)
                             .forEachIndexed { index, sequence ->
                             val members = visibleItems
-                                .filter { it.contentUri in sequence.contentUris }
+                                .filter { it.contentUri in sequence.contentUris && !it.isVideo }
                                 .take(AgentToolResultSanitizer.MAX_GROUP_MEDIA_ITEMS)
                             groups.put(org.json.JSONObject()
                                 .put("group_index", index)
-                                .put("count", sequence.contentUris.size)
+                                .put("count", members.size)
                                 .put("start_time", sequence.startEpochMillis)
                                 .put("end_time", sequence.endEpochMillis)
                                 .put("media", org.json.JSONArray().also { array ->
@@ -380,9 +426,13 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         }
                         val index = args["group_index"]?.toIntOrNull() ?: error("Choose a continuation group index from the suggestions first.")
                         val group = continuationShotSuggestions.getOrNull(index) ?: error("That continuation group is no longer available. Run the search again.")
+                        if (latestAccess == MediaAccessLevel.DENIED) error("Grant Aura media access again before saving continuation shots.")
+                        val currentlyPermittedUris = latestVisibleItems.filterNot(MediaItem::isVideo)
+                            .map(MediaItem::contentUri).toSet()
+                        val safeUris = ContinuationShotAccessPolicy.requirePermitted(group.contentUris, currentlyPermittedUris)
                         val name = args["name"].orEmpty().ifBlank { "Continuation ${index + 1}" }
-                        viewModel.saveAiSetForAgent(name, group.contentUris)
-                        "Saved '$name' as a user-confirmed AI Set with ${group.contentUris.size} shots."
+                        viewModel.saveAiSetForAgent(name, safeUris, currentlyPermittedUris)
+                        "Saved '$name' as a user-confirmed AI Set with ${safeUris.size} shots."
                     }
                     "move_media_to_trash" -> {
                         if (!AgentActionPolicy.authorizeTrash(originalPrompt)) error("I won't move media to Trash because your original request didn't explicitly ask to delete, trash, or move it to Recently Deleted.")
@@ -785,7 +835,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             isFinding = findingContinuationShots,
             error = continuationShotError,
             onDismiss = { showContinuationShotReview = false },
-            onSave = viewModel::saveAiSet,
+            onSave = { name, uris ->
+                if (latestAccess == MediaAccessLevel.DENIED) error("Grant Aura media access again before saving continuation shots.")
+                val currentlyPermittedUris = latestVisibleItems.filterNot(MediaItem::isVideo)
+                    .map(MediaItem::contentUri).toSet()
+                viewModel.saveAiSetAndAwait(name, uris, currentlyPermittedUris)
+            },
         )
     }
 
@@ -1381,6 +1436,13 @@ private fun NavItem(label: String, selected: Boolean, icon: ImageVector, onClick
         Spacer(Modifier.height(3.dp))
         Text(label, color = if (selected) AuraTokens.Safelight else AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+
+private fun readGrantedMediaTypes(context: Context): Set<String> {
+    val granted = MediaPermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT).filter {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }.toSet()
+    return MediaPermissionPolicy.visibleMediaTypes(Build.VERSION.SDK_INT, granted)
 }
 
 private fun readMediaAccess(context: Context): MediaAccessLevel {

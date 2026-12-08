@@ -13,6 +13,7 @@ import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.agent.ShotCandidate
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.domain.agent.ShotSequenceGrouper
+import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.data.local.MediaItemDao
 import ai.sakana.aura.gallery.data.local.MediaVersionDao
@@ -156,6 +157,7 @@ class GalleryViewModel @Inject constructor(
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    private val _lastRefreshSucceeded = MutableStateFlow(false)
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _exportProgress = MutableStateFlow<ExportProgressUiState?>(null)
@@ -234,6 +236,7 @@ class GalleryViewModel @Inject constructor(
         refreshRequestCoalescer.reset()
         refreshJob = viewModelScope.launch {
             _isRefreshing.value = true
+            _lastRefreshSucceeded.value = false
             try {
                 do {
                     _errorMessage.value = null
@@ -243,6 +246,7 @@ class GalleryViewModel @Inject constructor(
                         val scanStartedAt = SystemClock.elapsedRealtime()
                         Timber.i("Gallery refresh started")
                         refreshMediaStore()
+                        _lastRefreshSucceeded.value = true
                         val itemCountAfter = mediaItems.value.size
                         PerformanceMetrics.recordMediaStoreScan(
                             metric = metric,
@@ -255,6 +259,7 @@ class GalleryViewModel @Inject constructor(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
+                        _lastRefreshSucceeded.value = false
                         reportGalleryFailure("refresh device gallery", error, "Aura couldn't refresh your gallery. Check access and try again.")
                     }
                 } while (refreshRequestCoalescer.consumeQueuedPass())
@@ -263,6 +268,13 @@ class GalleryViewModel @Inject constructor(
                 refreshJob = null
             }
         }
+    }
+
+    /** Waits for the active/coalesced MediaStore scan and reports whether the latest pass succeeded. */
+    suspend fun refreshAndAwait(): Boolean {
+        refresh()
+        refreshJob?.join()
+        return _lastRefreshSucceeded.value
     }
 
     fun addPickedMedia(uris: List<Uri>) {
@@ -755,10 +767,24 @@ class GalleryViewModel @Inject constructor(
         super.onCleared()
     }
 
-    suspend fun saveAiSetForAgent(name: String, mediaUris: List<String>) {
+    suspend fun saveAiSetForAgent(
+        name: String,
+        mediaUris: List<String>,
+        currentlyPermittedUris: Set<String>,
+    ): String {
         require(name.isNotBlank()) { "Name the continuation set before saving it." }
-        require(mediaUris.distinct().size >= 2) { "At least two photos are needed for a continuation set." }
-        saveAiSet(name, mediaUris.distinct())
+        return saveAiSetAndAwait(name, mediaUris, currentlyPermittedUris)
+    }
+
+    /** Completes only after Room has committed the AI Set, and rejects stale media grants. */
+    suspend fun saveAiSetAndAwait(
+        name: String,
+        mediaUris: List<String>,
+        currentlyPermittedUris: Set<String>,
+    ): String {
+        require(name.isNotBlank()) { "Name the continuation set before saving it." }
+        val safeUris = ContinuationShotAccessPolicy.requirePermitted(mediaUris, currentlyPermittedUris)
+        return saveAiSet.invoke(name, safeUris)
     }
 
     fun saveAiSet(name: String, mediaUris: List<String>) = launchAiSetOperation("save AI Set") {

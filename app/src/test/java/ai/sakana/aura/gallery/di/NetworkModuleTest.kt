@@ -9,15 +9,15 @@ import org.junit.Test
 
 class NetworkModuleTest {
     @Test
-    fun sharedClientUsesBoundedTimeoutsPoolingRetriesAndNoRedirects() {
+    fun sharedClientUsesLongInferenceTimeoutsWithoutAutomaticRetriesOrRedirects() {
         val pool = NetworkModule.provideConnectionPool()
         val client = NetworkModule.provideOkHttpClient(pool)
 
         assertEquals(ColabBridgeClient.CONNECT_TIMEOUT_MS, client.connectTimeoutMillis)
         assertEquals(ColabBridgeClient.READ_TIMEOUT_MS, client.readTimeoutMillis)
-        assertEquals(ColabBridgeClient.READ_TIMEOUT_MS, client.writeTimeoutMillis)
-        assertEquals(ColabBridgeClient.READ_TIMEOUT_MS + ColabBridgeClient.CONNECT_TIMEOUT_MS, client.callTimeoutMillis)
-        assertTrue(client.retryOnConnectionFailure)
+        assertEquals(ColabBridgeClient.WRITE_TIMEOUT_MS, client.writeTimeoutMillis)
+        assertEquals(ColabBridgeClient.INFERENCE_CALL_TIMEOUT_MS, client.callTimeoutMillis)
+        assertFalse(client.retryOnConnectionFailure)
         assertFalse(client.followRedirects)
         assertFalse(client.followSslRedirects)
         assertSame(pool, client.connectionPool)

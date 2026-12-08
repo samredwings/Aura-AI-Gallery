@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun ContinuationShotReviewDialog(
@@ -68,11 +71,14 @@ internal fun ContinuationShotReviewDialog(
     isFinding: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onSave: (String, List<String>) -> Unit,
+    onSave: suspend (String, List<String>) -> Unit,
 ) {
     val mediaByUri = remember(items) { items.associateBy(MediaItem::contentUri) }
     var selectedForSave by remember { mutableStateOf<ShotSequence?>(null) }
     var setName by remember(selectedForSave) { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
     val dateFormat = remember {
         DateTimeFormatter.ofPattern("d MMM · HH:mm", Locale.getDefault()).withZone(ZoneId.systemDefault())
     }
@@ -168,7 +174,11 @@ internal fun ContinuationShotReviewDialog(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     TextButton(
-                                        onClick = { selectedForSave = sequence; setName = "Continuation ${index + 1}" },
+                                        onClick = {
+                                            selectedForSave = sequence
+                                            setName = "Continuation ${index + 1}"
+                                            saveError = null
+                                        },
                                         enabled = groupItems.size >= AiSetRules.MIN_SET_SIZE,
                                     ) {
                                         Text("SAVE AS AI SET", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
@@ -189,7 +199,7 @@ internal fun ContinuationShotReviewDialog(
 
     selectedForSave?.let { sequence ->
         AlertDialog(
-            onDismissRequest = { selectedForSave = null },
+            onDismissRequest = { if (!isSaving) selectedForSave = null },
             title = { Text("Save continuation set") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -199,20 +209,35 @@ internal fun ContinuationShotReviewDialog(
                         onValueChange = { setName = it.take(AiSetRules.MAX_NAME_LENGTH) },
                         label = { Text("Set name") },
                         singleLine = true,
+                        enabled = !isSaving,
                     )
+                    saveError?.let { Text(it, color = AuraTokens.PaperMuted, fontSize = 11.sp) }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onSave(setName.trim(), sequence.contentUris.distinct())
-                        selectedForSave = null
+                        if (isSaving) return@Button
+                        coroutineScope.launch {
+                            isSaving = true
+                            saveError = null
+                            try {
+                                onSave(setName.trim(), sequence.contentUris.distinct())
+                                selectedForSave = null
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                saveError = error.message ?: "The AI Set could not be saved. Your selection is still available."
+                            } finally {
+                                isSaving = false
+                            }
+                        }
                     },
-                    enabled = setName.isNotBlank() && sequence.contentUris.distinct().size >= AiSetRules.MIN_SET_SIZE,
+                    enabled = !isSaving && setName.isNotBlank() && sequence.contentUris.distinct().size >= AiSetRules.MIN_SET_SIZE,
                     colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
-                ) { Text("SAVE SET") }
+                ) { Text(if (isSaving) "SAVING…" else "SAVE SET") }
             },
-            dismissButton = { TextButton(onClick = { selectedForSave = null }) { Text("CANCEL") } },
+            dismissButton = { TextButton(onClick = { if (!isSaving) selectedForSave = null }, enabled = !isSaving) { Text("CANCEL") } },
         )
     }
 }

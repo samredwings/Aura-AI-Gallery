@@ -103,6 +103,65 @@ class MediaPermissionPolicyTest {
         assertEquals(true, MediaPermissionPolicy.canDisplayCachedMedia(MediaAccessLevel.FULL))
     }
 
+
+    @Test
+    fun `api 33 image-only grant never exposes cached video rows`() {
+        val types = MediaPermissionPolicy.visibleMediaTypes(33, setOf(MediaPermissionPolicy.READ_MEDIA_IMAGES))
+        assertEquals(setOf("IMAGE"), types)
+        assertEquals(setOf("IMAGE"), MediaPermissionPolicy.fullyGrantedMediaTypes(33, setOf(MediaPermissionPolicy.READ_MEDIA_IMAGES)))
+    }
+
+    @Test
+    fun `selected-media permission allows both collections but is not a broad grant`() {
+        val selected = setOf(MediaPermissionPolicy.READ_MEDIA_VISUAL_USER_SELECTED)
+        assertEquals(setOf("IMAGE", "VIDEO"), MediaPermissionPolicy.visibleMediaTypes(34, selected))
+        assertEquals(emptySet<String>(), MediaPermissionPolicy.fullyGrantedMediaTypes(34, selected))
+    }
+
+    @Test
+    fun `full media grants are retained during a transient scan failure`() {
+        val full = setOf(MediaPermissionPolicy.READ_MEDIA_IMAGES, MediaPermissionPolicy.READ_MEDIA_VIDEO)
+        assertEquals(setOf("IMAGE", "VIDEO"), MediaPermissionPolicy.fullyGrantedMediaTypes(36, full))
+    }
+
+
+
+    @Test
+    fun `selected-media scan failures are surfaced instead of trusting cached rows`() {
+        assertEquals(
+            setOf("IMAGE"),
+            MediaPermissionPolicy.restrictedMediaTypesWithIncompleteScan(
+                completedTypes = setOf("VIDEO"),
+                visibleTypes = setOf("IMAGE", "VIDEO"),
+                fullyGrantedTypes = emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun `selected-media collection is invalidated if its live allow-list scan fails`() {
+        assertEquals(
+            setOf("IMAGE"),
+            MediaPermissionPolicy.mediaTypesToInvalidate(
+                completedTypes = setOf("VIDEO"),
+                visibleTypes = setOf("IMAGE", "VIDEO"),
+                fullyGrantedTypes = setOf("VIDEO"),
+            ),
+        )
+    }
+
+    @Test
+    fun `fully granted collection is retained if its provider scan fails`() {
+        assertEquals(
+            emptySet<String>(),
+            MediaPermissionPolicy.mediaTypesToInvalidate(
+                completedTypes = emptySet(),
+                visibleTypes = setOf("IMAGE", "VIDEO"),
+                fullyGrantedTypes = setOf("IMAGE", "VIDEO"),
+            ),
+        )
+    }
+
     @Test
     fun `first permission denial does not route directly to settings`() {
         assertEquals(

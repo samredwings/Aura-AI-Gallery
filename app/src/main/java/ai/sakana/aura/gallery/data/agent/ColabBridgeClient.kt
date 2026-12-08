@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -37,6 +38,7 @@ class ColabBridgeClient @Inject constructor(
     suspend fun checkConnection(
         baseUrl: String,
         token: String,
+        onCallCreated: (Call) -> Unit = {},
     ): ColabBridgeHealth = withContext(Dispatchers.IO) {
         val normalizedBaseUrl = validateCredentials(baseUrl, token)
         val request = Request.Builder()
@@ -48,6 +50,8 @@ class ColabBridgeClient @Inject constructor(
         val call = client.newCall(request).apply {
             timeout().timeout(HEALTH_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         }
+        // The owner can cancel the socket immediately when the app backgrounds.
+        onCallCreated(call)
 
         try {
             call.execute().use { response ->
@@ -267,7 +271,9 @@ class ColabBridgeClient @Inject constructor(
     companion object {
         const val HEALTH_TIMEOUT_MS = 12_000
         const val CONNECT_TIMEOUT_MS = 20_000
-        const val READ_TIMEOUT_MS = 120_000
+        const val READ_TIMEOUT_MS = 10 * 60_000
+        const val WRITE_TIMEOUT_MS = 120_000
+        const val INFERENCE_CALL_TIMEOUT_MS = 12 * 60_000
         const val DEFAULT_STEPS = 25
         const val DEFAULT_GUIDANCE_SCALE = 7.5
         const val DEFAULT_STRENGTH = 0.95

@@ -16,6 +16,48 @@ object MediaPermissionPolicy {
         else -> listOf(READ_EXTERNAL_STORAGE)
     }
 
+
+    /** Media collections that Android currently permits this app to query. */
+    fun visibleMediaTypes(apiLevel: Int, grantedPermissions: Set<String>): Set<String> = when {
+        apiLevel < 33 -> if (READ_EXTERNAL_STORAGE in grantedPermissions) setOf("IMAGE", "VIDEO") else emptySet()
+        else -> buildSet {
+            val selectedAccess = apiLevel >= 34 && READ_MEDIA_VISUAL_USER_SELECTED in grantedPermissions
+            if (READ_MEDIA_IMAGES in grantedPermissions || selectedAccess) add("IMAGE")
+            if (READ_MEDIA_VIDEO in grantedPermissions || selectedAccess) add("VIDEO")
+        }
+    }
+
+    /** Collections with broad grants remain safe to retain if a transient provider scan fails. */
+    fun fullyGrantedMediaTypes(apiLevel: Int, grantedPermissions: Set<String>): Set<String> = when {
+        apiLevel < 33 -> if (READ_EXTERNAL_STORAGE in grantedPermissions) setOf("IMAGE", "VIDEO") else emptySet()
+        else -> buildSet {
+            if (READ_MEDIA_IMAGES in grantedPermissions) add("IMAGE")
+            if (READ_MEDIA_VIDEO in grantedPermissions) add("VIDEO")
+        }
+    }
+
+    /** Selected-only collections are unsafe to show if their current allow-list scan failed. */
+    fun restrictedMediaTypesWithIncompleteScan(
+        completedTypes: Set<String>,
+        visibleTypes: Set<String>,
+        fullyGrantedTypes: Set<String>,
+    ): Set<String> = (visibleTypes - completedTypes) - fullyGrantedTypes
+
+    /**
+     * Returns stale collections whose old cached rows must be invalidated after a scan.
+     * Inaccessible collections are always hidden; a selected-media collection is also hidden
+     * when its live allow-list could not be re-read. Broadly granted collections may retain rows
+     * after transient provider failures.
+     */
+    fun mediaTypesToInvalidate(
+        completedTypes: Set<String>,
+        visibleTypes: Set<String>,
+        fullyGrantedTypes: Set<String>,
+    ): Set<String> = buildSet {
+        addAll(setOf("IMAGE", "VIDEO") - visibleTypes)
+        addAll(restrictedMediaTypesWithIncompleteScan(completedTypes, visibleTypes, fullyGrantedTypes))
+    }
+
     /** A denied permission with no rationale after a prior request should route to Settings. */
     fun shouldOpenAppSettings(
         hasRequestedBefore: Boolean,

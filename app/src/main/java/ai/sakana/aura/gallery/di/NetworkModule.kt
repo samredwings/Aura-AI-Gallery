@@ -23,9 +23,11 @@ object NetworkModule {
         .connectionPool(connectionPool)
         .connectTimeout(ColabBridgeClient.CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .readTimeout(ColabBridgeClient.READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-        .writeTimeout(ColabBridgeClient.READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-        .callTimeout(ColabBridgeClient.READ_TIMEOUT_MS.toLong() + ColabBridgeClient.CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .retryOnConnectionFailure(true)
+        .writeTimeout(ColabBridgeClient.WRITE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .callTimeout(ColabBridgeClient.INFERENCE_CALL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        // Image-generation POSTs are expensive and may not be idempotent. Never replay them
+        // automatically after an ambiguous transport failure.
+        .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)
         .build()

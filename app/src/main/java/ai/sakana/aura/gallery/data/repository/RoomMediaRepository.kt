@@ -3,8 +3,11 @@ package ai.sakana.aura.gallery.data.repository
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.database.sqlite.SQLiteException
 import android.net.Uri
+import java.io.IOException
 import androidx.room.withTransaction
 import ai.sakana.aura.gallery.data.local.AuraGalleryDatabase
 import ai.sakana.aura.gallery.data.local.MediaItemDao
@@ -12,6 +15,7 @@ import ai.sakana.aura.gallery.data.local.MediaItemEntity
 import ai.sakana.aura.gallery.data.local.MediaItemRefreshState
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreDataSource
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreReconciliationPolicy
+import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
 import ai.sakana.aura.gallery.data.picker.PickerMediaMetadataReader
 import ai.sakana.aura.gallery.diagnostics.GalleryErrorReporter
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -54,9 +58,26 @@ class RoomMediaRepository @Inject constructor(
     override suspend fun refreshMediaStore() = withRoomErrorReporting("refresh media store") {
         withContext(Dispatchers.IO) {
             val plan = MediaStoreReconciliationPolicy.createPlan(mediaStore.readMedia())
+            val grantedPermissions = MediaPermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT)
+                .filter { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+                .toSet()
+            val visibleTypes = MediaPermissionPolicy.visibleMediaTypes(Build.VERSION.SDK_INT, grantedPermissions)
+            val fullyGrantedTypes = MediaPermissionPolicy.fullyGrantedMediaTypes(Build.VERSION.SDK_INT, grantedPermissions)
+            val restrictedScanFailures = MediaPermissionPolicy.restrictedMediaTypesWithIncompleteScan(
+                completedTypes = plan.mediaTypesToReconcile,
+                visibleTypes = visibleTypes,
+                fullyGrantedTypes = fullyGrantedTypes,
+            )
+            // A selected-media grant is a live allow-list, not blanket access to cached rows.
+            // If that collection cannot be re-read, fail closed rather than exposing old URIs.
+            val typesToInvalidate = plan.mediaTypesToReconcile + MediaPermissionPolicy.mediaTypesToInvalidate(
+                completedTypes = plan.mediaTypesToReconcile,
+                visibleTypes = visibleTypes,
+                fullyGrantedTypes = fullyGrantedTypes,
+            )
             val newlyDiscovered = database.withTransaction {
                 val existingByUri = dao.getRefreshStateSnapshot().associateBy(MediaItemRefreshState::contentUri)
-                for (mediaType in plan.mediaTypesToReconcile) {
+                for (mediaType in typesToInvalidate) {
                     dao.markMediaStoreUnavailable(mediaType)
                 }
                 val updated = MediaStoreRefreshMerger.merge(plan.itemsToUpsert, existingByUri)
@@ -65,6 +86,9 @@ class RoomMediaRepository @Inject constructor(
             }
             RecognitionWorker.enqueueIfNeeded(context, newlyDiscovered)
             if (newlyDiscovered > 0) DedupWorker.schedule(context)
+            if (restrictedScanFailures.isNotEmpty()) {
+                throw IOException("Aura couldn't verify the current selected-media access. Refresh again before viewing those items.")
+            }
         }
     }
 

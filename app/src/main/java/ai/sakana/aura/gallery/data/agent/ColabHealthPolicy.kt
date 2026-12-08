@@ -6,4 +6,7 @@ object ColabHealthPolicy {
 
     fun shouldCheck(isConnected: Boolean, isChecking: Boolean): Boolean =
         isConnected && !isChecking
+
+    fun shouldApplyResult(requestGeneration: Long, currentGeneration: Long): Boolean =
+        requestGeneration == currentGeneration
 }

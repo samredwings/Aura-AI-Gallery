@@ -15,6 +15,12 @@ class ColabHealthPolicyTest {
     }
 
     @Test
+    fun resultsFromAnOlderForegroundSessionAreDiscarded() {
+        assertTrue(ColabHealthPolicy.shouldApplyResult(requestGeneration = 4L, currentGeneration = 4L))
+        assertFalse(ColabHealthPolicy.shouldApplyResult(requestGeneration = 4L, currentGeneration = 5L))
+    }
+
+    @Test
     fun healthCheckCadenceIsOneMinute() {
         assertEquals(60_000L, ColabHealthPolicy.CHECK_INTERVAL_MS)
     }

@@ -102,6 +102,18 @@ class ColabBridgeClientTest {
         assertEquals("Bearer test-token", editRecorder.requests.single().header("Authorization"))
     }
 
+
+    @Test
+    fun checkConnection_allowsLifecycleOwnerToCancelTheActiveCall() = runBlocking {
+        val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
+        try {
+            newClient(recorder).checkConnection("https://aura.example", "test-token") { call -> call.cancel() }
+            fail("Expected the lifecycle-cancelled health check to abort")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty().contains("Canceled", ignoreCase = true))
+        }
+    }
+
     @Test
     fun checkConnection_parsesHealthPayloadAndUsesOptionalDefaults() = runBlocking {
         val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
