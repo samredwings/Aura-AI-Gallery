@@ -19,7 +19,7 @@ find_package(ncnn CONFIG REQUIRED)
 
 add_library(aura_ncnn SHARED ncnn_jni.cpp)
 target_compile_features(aura_ncnn PRIVATE cxx_std_17)
-target_compile_definitions(aura_ncnn PRIVATE AURA_NCNN_VERSION="${AURA_NCNN_VERSION}")
+target_compile_definitions(aura_ncnn PRIVATE "AURA_NCNN_VERSION=\\\"${AURA_NCNN_VERSION}\\\"")
 
 # The exported NCNN target carries the Vulkan/glslang link dependencies and order.
 target_link_libraries(aura_ncnn PRIVATE ncnn)
