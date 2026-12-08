@@ -213,9 +213,9 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 - [x] Define NCNN as an additive vision runtime; preserve LiteRT-LM, MediaPipe, ML Kit and ONNX Runtime.
 - [x] Add a pure Kotlin, fail-closed device/model execution policy with Vulkan selection only after a native capability probe and CPU fallback.
 - [x] Add focused JVM tests for runtime availability, ABI, RAM, app heap, Vulkan selection and CPU preference.
-- [ ] Pin the official NCNN Android package, exact release/commit, archive SHA-256 and third-party notices.
-- [ ] Add reproducible CMake/Gradle native dependency setup without committing prebuilt binaries.
-- [ ] Add the JNI bridge, runtime lifecycle, native smoke test and explicit CPU/Vulkan capability probe.
+- [x] Pin the official Tencent NCNN 20261020 Android Vulkan package, release asset and published archive SHA-256; record upstream license/provenance.
+- [x] Add a Gradle download/extract task with SHA-256 validation and ABI-specific CMake package resolution; keep binaries in the build directory, not Git.
+- [x] Add the initial JNI bridge, lazy native version/CPU/Vulkan probe, R8 keep rule and Android instrumentation smoke test. Full lifecycle/session support remains open.
 - [ ] Verify native packaging for `arm64-v8a`, `armeabi-v7a` and `x86_64`; reject an ABI if its package is unavailable.
 - [ ] Add the separate NCNN model catalog/download manager with per-file SHA-256, license/provenance metadata and atomic installation.
 - [ ] Prototype single-frame portrait/foreground segmentation behind a disabled feature flag.
