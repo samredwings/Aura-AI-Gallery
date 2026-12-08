@@ -842,7 +842,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     SettingsScreen(context, visibleItems, onBack = { destination = Destination.EXPLORE })
                 }
             }
-            if (destination != Destination.AGENT) {
+            // The Image Studio has a full-width form and segmented controls at the bottom.
+            // Keep the global FAB off that screen so it cannot obscure the 1024px option.
+            if (destination != Destination.AGENT && destination != Destination.IMAGE_STUDIO) {
                 FloatingAgentActions(
                     state = agentState,
                     canEdit = agentShortcutMedia != null && !agentShortcutMedia.isVideo,
