@@ -204,6 +204,28 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 
 **M6 boundary:** supported PNG metadata import, user-managed fictional-character groups, manual lineage and a Smart Collections front door are implemented. API 35 instrumentation passes 28/28 and an actual tagged PNG was imported through the UI. Imported metadata remains untrusted until explicitly confirmed; similarity is not identity proof. Automatic fictional-character matching and video keyframe intelligence are not shipped. Physical-device validation remains open. See `docs/GENERATION_INTELLIGENCE.md`.
 
+## M7 — NCNN Aura Vision Engine
+
+**Status: In progress — Wave 0 policy foundation committed; NCNN native runtime is not yet packaged or user-accessible.**  
+**Detailed plan:** [NCNN Upgrade Blueprint](docs/NCNN_UPGRADE_BLUEPRINT.md).
+
+- [x] Review the Awesome-NCNN catalogue and inspect candidate Android/model repositories.
+- [x] Define NCNN as an additive vision runtime; preserve LiteRT-LM, MediaPipe, ML Kit and ONNX Runtime.
+- [x] Add a pure Kotlin, fail-closed device/model execution policy with Vulkan selection only after a native capability probe and CPU fallback.
+- [x] Add focused JVM tests for runtime availability, ABI, RAM, app heap, Vulkan selection and CPU preference.
+- [ ] Pin the official NCNN Android package, exact release/commit, archive SHA-256 and third-party notices.
+- [ ] Add reproducible CMake/Gradle native dependency setup without committing prebuilt binaries.
+- [ ] Add the JNI bridge, runtime lifecycle, native smoke test and explicit CPU/Vulkan capability probe.
+- [ ] Verify native packaging for `arm64-v8a`, `armeabi-v7a` and `x86_64`; reject an ABI if its package is unavailable.
+- [ ] Add the separate NCNN model catalog/download manager with per-file SHA-256, license/provenance metadata and atomic installation.
+- [ ] Prototype single-frame portrait/foreground segmentation behind a disabled feature flag.
+- [ ] Evaluate Android super-resolution as the second feature; do not port a desktop executable unchanged.
+- [ ] Evaluate low-light/dehaze models only after the first feature passes quality and device gates.
+- [ ] Defer video interpolation until still-image inference, lifecycle and thermal behavior are accepted.
+- [ ] Complete labelled quality evaluation, physical-device profiling, privacy review and non-destructive MediaStore export acceptance.
+
+**M7 guardrail:** the Wave 0 policy code is not an NCNN runtime. No NCNN model is currently downloadable or executable from the app. A feature is not marked done when its library links; it must also pass model provenance/licensing, golden-vector, labelled-quality, physical-device and derivative-export checks.
+
 ## Cross-milestone quality gates
 
 - [ ] Add a focused regression test for every new behavior; start bug fixes with a failing reproduction when behavior is broken.
