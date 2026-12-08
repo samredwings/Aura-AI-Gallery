@@ -6,16 +6,32 @@ import org.junit.Test
 
 class DiagnosticRedactorTest {
     @Test
-    fun `redacts media uri bearer token and key-like assignments`() {
-        val input = "uri=content://media/external/images/media/99 Authorization: Bearer abc123 token=private-value"
-        val result = DiagnosticRedactor.redact(input)
+    fun removesMediaReferencesAndCredentialValuesBeforePersistence() {
+        val raw = "content://media/external/images/1 file:///storage/emulated/0/DCIM/photo.jpg " +
+            "/storage/emulated/0/Pictures/private.png Bearer abc123 " +
+            "hf_abcdefghijklmnopqrstuvwxyz123456 api_key=private-value"
 
-        assertTrue(result.contains("<redacted-media-uri>"))
-        assertTrue(result.contains("Authorization: Bearer <redacted>"))
-        assertTrue(result.contains("Bearer <redacted>"))
-        assertTrue(result.contains("token=<redacted>"))
-        assertFalse(result.contains("media/99"))
-        assertFalse(result.contains("abc123"))
-        assertFalse(result.contains("private-value"))
+        val redacted = DiagnosticRedactor.redact(raw)
+
+        assertTrue(redacted.contains("<redacted-media-uri>"))
+        assertTrue(redacted.contains("<redacted-file-uri>"))
+        assertTrue(redacted.contains("<redacted-device-path>"))
+        assertTrue(redacted.contains("Bearer <redacted>"))
+        assertFalse(redacted.contains("photo.jpg"))
+        assertFalse(redacted.contains("private.png"))
+        assertFalse(redacted.contains("abc123"))
+        assertFalse(redacted.contains("hf_abcdefghijklmnopqrstuvwxyz123456"))
+        assertFalse(redacted.contains("private-value"))
+    }
+
+    @Test
+    fun redactsCredentialAssignmentsAndAuthorizationHeaders() {
+        val raw = "Authorization: Bearer secret-token access_token=another-secret"
+
+        val redacted = DiagnosticRedactor.redact(raw)
+
+        assertFalse(redacted.contains("secret-token"))
+        assertFalse(redacted.contains("another-secret"))
+        assertTrue(redacted.contains("<redacted>"))
     }
 }

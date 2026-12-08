@@ -298,9 +298,6 @@ internal fun AiEraseScreen(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AuraTokens.Surface1).padding(12.dp),
                 )
             }
-            eraseState.colabStorageError?.takeIf { selectedEngine == AiEraseEngine.COLAB_GPU }?.let { storageError ->
-                Text(storageError, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, modifier = Modifier.padding(vertical = 4.dp))
-            }
             eraseState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
             eraseState.savedVersionUri?.let {
                 Text("Edited copy saved. The original is unchanged and this new version is in Pictures/Aura AI Edits.", color = AuraTokens.Safelight, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))

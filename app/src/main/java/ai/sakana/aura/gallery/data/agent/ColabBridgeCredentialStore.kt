@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import ai.sakana.aura.gallery.data.credential.SecureCredentialRead
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,10 +23,6 @@ class ColabBridgeCredentialStore @Inject constructor(
 
     @Volatile
     var initializationError: String? = null
-        private set
-
-    @Volatile
-    var readError: String? = null
         private set
 
     init {
@@ -61,15 +56,15 @@ class ColabBridgeCredentialStore @Inject constructor(
         }
     }
 
-    fun savedUrl(): String? = readCredential {
+    fun savedUrl(): String? = runCatching {
         preferences?.getString(KEY_COLAB_URL, null)?.takeIf(String::isNotBlank)
-    }
+    }.getOrNull()
 
-    fun tokenFor(baseUrl: String): String? = readCredential {
-        val prefs = preferences ?: return@readCredential null
-        if (prefs.getString(KEY_COLAB_URL, null) != baseUrl) return@readCredential null
+    fun tokenFor(baseUrl: String): String? = runCatching {
+        val prefs = preferences ?: return@runCatching null
+        if (prefs.getString(KEY_COLAB_URL, null) != baseUrl) return@runCatching null
         prefs.getString(KEY_COLAB_TOKEN, null)?.takeIf(String::isNotBlank)
-    }
+    }.getOrNull()
 
     fun load(): ColabBridgeCredentials? {
         val url = savedUrl() ?: return null
@@ -85,25 +80,11 @@ class ColabBridgeCredentialStore @Inject constructor(
             .putString(KEY_COLAB_URL, baseUrl)
             .putString(KEY_COLAB_TOKEN, token)
             .apply()
-        readError = null
     }
 
     fun clear() {
         preferences?.edit()?.remove(KEY_COLAB_URL)?.remove(KEY_COLAB_TOKEN)?.apply()
-        readError = null
     }
-
-    private fun <T> readCredential(read: () -> T): T? =
-        when (val result = SecureCredentialRead.capture(read)) {
-            is SecureCredentialRead.Value -> {
-                readError = null
-                result.value
-            }
-            is SecureCredentialRead.Unreadable -> {
-                readError = result.message
-                null
-            }
-        }
 
     private companion object {
         const val PREFERENCES_NAME = "aura_colab_bridge"

@@ -378,7 +378,7 @@ internal fun LocalAgentScreen(
                             Text("DISCONNECT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                         }
                     }
-                    Text("The bridge connection is verified here. Image upload from the editor is the next integration step. Disconnect or stop the Colab runtime to end access. The token is stored encrypted on this device.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp)
+                    Text("The bridge connection and cloud inpainting upload are available here. The selected image and reviewed mask are sent only when you start a cloud erase action. Disconnect or stop the Colab runtime to end access. The token is stored encrypted on this device.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp)
                 }
                 }
             },

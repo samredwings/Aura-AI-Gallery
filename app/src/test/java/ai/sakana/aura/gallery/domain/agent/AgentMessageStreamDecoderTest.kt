@@ -1,7 +1,9 @@
 package ai.sakana.aura.gallery.domain.agent
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentMessageStreamDecoderTest {
@@ -45,4 +47,26 @@ class AgentMessageStreamDecoderTest {
         assertEquals("Quoted: \"word\" and line\nend ✓", decoder.append(json))
     }
 
+
+    @Test
+    fun reportsWhenTheLiveMessagePreviewExceedsItsBufferLimit() {
+        val decoder = AgentMessageStreamDecoder()
+        val message = "a".repeat(16 * 1024 + 50)
+
+        val preview = decoder.append("""{"message":"$message","actions":[]}""")
+
+        assertEquals(16 * 1024, preview?.length)
+        assertTrue(decoder.isTruncated)
+    }
+
+    @Test
+    fun acceptsACompleteMessageAtTheBufferLimitWithoutCallingItTruncated() {
+        val decoder = AgentMessageStreamDecoder()
+        val message = "a".repeat(16 * 1024)
+
+        val preview = decoder.append("""{"message":"$message","actions":[]}""")
+
+        assertEquals(message, preview)
+        assertFalse(decoder.isTruncated)
+    }
 }

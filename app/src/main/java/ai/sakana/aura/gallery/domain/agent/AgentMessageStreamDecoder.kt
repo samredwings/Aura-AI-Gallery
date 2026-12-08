@@ -5,8 +5,11 @@ internal class AgentMessageStreamDecoder {
     private val raw = StringBuilder()
     private var messageValueStart: Int? = null
 
+    var isTruncated: Boolean = false
+        private set
+
     fun append(chunk: String): String? {
-        val limit = messageValueStart?.let { it + MAX_MESSAGE_BUFFER_CHARS } ?: MAX_UNPARSED_BUFFER_CHARS
+        val limit = messageValueStart?.let { it + MAX_MESSAGE_BUFFER_CHARS + 2 } ?: MAX_UNPARSED_BUFFER_CHARS
         if (raw.length < limit) raw.append(chunk, 0, minOf(chunk.length, limit - raw.length))
         return currentMessage()
     }
@@ -15,10 +18,17 @@ internal class AgentMessageStreamDecoder {
         val json = raw.toString()
         val valueStart = messageValueStart ?: findTopLevelMessageValue(json)?.also { start ->
             messageValueStart = start
-            val limit = start + MAX_MESSAGE_BUFFER_CHARS
+            val limit = start + MAX_MESSAGE_BUFFER_CHARS + 2
             if (raw.length > limit) raw.setLength(limit)
-        } ?: return null
+        } ?: run {
+            if (raw.length >= MAX_UNPARSED_BUFFER_CHARS) isTruncated = true
+            return null
+        }
         if (valueStart >= raw.length || raw[valueStart] != '"') return null
+        val limit = valueStart + MAX_MESSAGE_BUFFER_CHARS + 2
+        if (raw.length >= limit && !hasClosingQuote(raw, valueStart, limit)) {
+            isTruncated = true
+        }
         return readPartialString(raw.toString(), valueStart)
     }
 
@@ -147,6 +157,24 @@ internal class AgentMessageStreamDecoder {
             }
         }
         return result.toString()
+    }
+
+    private fun hasClosingQuote(text: CharSequence, start: Int, limit: Int): Boolean {
+        var escaped = false
+        var index = start + 1
+        val end = minOf(text.length, limit)
+        while (index < end) {
+            val char = text[index++]
+            if (escaped) {
+                escaped = false
+            } else {
+                when (char) {
+                    '\\' -> escaped = true
+                    '"' -> return true
+                }
+            }
+        }
+        return false
     }
 
     private fun skipWhitespace(text: String, start: Int): Int {

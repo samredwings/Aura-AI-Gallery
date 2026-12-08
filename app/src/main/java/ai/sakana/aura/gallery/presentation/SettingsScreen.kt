@@ -186,7 +186,7 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
             SettingsGroup("STORAGE")
             SettingsRow("Device library", items.size.toString() + " indexed photos/videos · " + Formatter.formatShortFileSize(context, bytes), "ON DEVICE")
             SettingsRow("Database", "Local media index", Formatter.formatShortFileSize(context, databaseBytes))
-            SettingsRow("Export folder", "New edited JPEG copies are saved here.", exportSettings.relativePath)
+            SettingsRow("Export folder", "Edited copies are saved here; transparent images use PNG and other images use JPEG.", exportSettings.relativePath)
             Spacer(Modifier.height(24.dp))
         }
     }

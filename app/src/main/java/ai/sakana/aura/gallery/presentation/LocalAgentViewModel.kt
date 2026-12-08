@@ -542,10 +542,15 @@ class LocalAgentViewModel @Inject constructor(
 
 
     private fun publishStreamingDelta(decoder: AgentMessageStreamDecoder, delta: String) {
-        val partial = decoder.append(delta) ?: return
-        _state.update { current ->
-            current.copy(streamingMessage = partial.take(1_200))
+        val partial = decoder.append(delta)
+        if (partial == null && !decoder.isTruncated) return
+        val preview = partial.orEmpty()
+        val visibleText = if (decoder.isTruncated) {
+            preview.take(900) + "\n\n[Live preview reached its size limit. Aura is still processing the full response.]"
+        } else {
+            preview.take(1_200)
         }
+        _state.update { current -> current.copy(streamingMessage = visibleText) }
     }
 
     private suspend fun streamModelMessage(prompt: String, onText: (String) -> Unit): String {
