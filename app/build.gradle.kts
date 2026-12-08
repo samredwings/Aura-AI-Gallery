@@ -109,9 +109,16 @@ val downloadNcnnAndroid by tasks.registering {
             temporaryRoot.mkdirs()
             try {
                 val canonicalRoot = temporaryRoot.canonicalFile
+                val archiveTopLevel = "ncnn-$NCNN_RELEASE_TAG-android-vulkan/"
                 ZipFile(archive).use { zip ->
                     zip.entries().asSequence().forEach { entry ->
-                        val destination = File(canonicalRoot, entry.name).canonicalFile
+                        require(entry.name.startsWith(archiveTopLevel)) {
+                            "NCNN archive contains an unexpected top-level path: ${entry.name}"
+                        }
+                        val relativePath = entry.name.removePrefix(archiveTopLevel)
+                        if (relativePath.isEmpty()) return@forEach
+
+                        val destination = File(canonicalRoot, relativePath).canonicalFile
                         require(destination.toPath().startsWith(canonicalRoot.toPath())) {
                             "NCNN archive contains an unsafe path: ${entry.name}"
                         }
