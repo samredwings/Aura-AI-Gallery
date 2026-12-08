@@ -67,10 +67,10 @@ jobs:
           find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -size +0c | grep -q .
       - name: Verify generated Android version
         run: ./gradlew --no-daemon :app:printResolvedVersion
-      - name: Verify exported Room schema v13
+      - name: Verify exported Room schema v14
         run: |
-          test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json
-          grep -q '"version"[[:space:]]*:[[:space:]]*13' app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json
+          test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json
+          grep -q '"version"[[:space:]]*:[[:space:]]*14' app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json
       - name: Verify exported Room schema v7
         run: |
           test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json

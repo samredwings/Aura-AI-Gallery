@@ -51,6 +51,9 @@ class GenerationIntelligenceViewModel @Inject constructor(
     val characterMembers = repository.observeCharacterMembers().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
+    val characterReferences = repository.observeCharacterReferences().stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
+    )
     val relationships = repository.observeRelationships().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList(),
     )
@@ -95,6 +98,31 @@ class GenerationIntelligenceViewModel @Inject constructor(
         _status.value = if (runCatching { repository.removeCharacterMember(characterId, mediaItemId) }.getOrDefault(false)) {
             "Character membership removed"
         } else "Membership could not be removed"
+    }
+
+    fun addCharacterReference(characterId: String, mediaItemId: Long, primary: Boolean = false) = viewModelScope.launch {
+        val role = if (primary) ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole.PRIMARY
+            else ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole.SUPPORTING
+        _status.value = if (runCatching { repository.addCharacterReference(characterId, mediaItemId, role) }.getOrDefault(false)) {
+            if (primary) "Primary reference image saved" else "Supporting reference image saved"
+        } else "Add this image to the character group before marking it as a reference"
+    }
+
+    fun setCharacterReferencePrimary(characterId: String, mediaItemId: Long) = viewModelScope.launch {
+        _status.value = if (runCatching {
+                repository.setCharacterReferenceRole(
+                    characterId,
+                    mediaItemId,
+                    ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole.PRIMARY,
+                )
+            }.getOrDefault(false)
+        ) "Primary reference changed" else "Primary reference could not be changed"
+    }
+
+    fun removeCharacterReference(characterId: String, mediaItemId: Long) = viewModelScope.launch {
+        _status.value = if (runCatching { repository.removeCharacterReference(characterId, mediaItemId) }.getOrDefault(false)) {
+            "Reference removed; character membership and original image were kept"
+        } else "Reference could not be removed"
     }
 
     fun createRelationship(from: MediaItem, to: MediaItem, relationshipType: String) = viewModelScope.launch {

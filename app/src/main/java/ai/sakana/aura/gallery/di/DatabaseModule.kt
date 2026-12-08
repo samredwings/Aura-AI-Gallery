@@ -31,6 +31,7 @@ object DatabaseModule {
                 AuraGalleryDatabase.MIGRATION_10_11,
                 AuraGalleryDatabase.MIGRATION_11_12,
                 AuraGalleryDatabase.MIGRATION_12_13,
+                AuraGalleryDatabase.MIGRATION_13_14,
             )
             .build()
 

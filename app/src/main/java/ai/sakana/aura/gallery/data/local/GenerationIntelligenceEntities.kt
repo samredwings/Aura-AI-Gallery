@@ -115,3 +115,30 @@ data class GenerationVisualFeatureEntity(
     val dimensions: Int,
     val analyzedAtEpochMillis: Long,
 )
+
+/** User-selected reference pointers; original files remain in the gallery and are never copied. */
+@Entity(
+    tableName = "generation_character_references",
+    primaryKeys = ["characterId", "mediaItemId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = GenerationCharacterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["characterId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = MediaItemEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["mediaItemId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["mediaItemId"])],
+)
+data class GenerationCharacterReferenceEntity(
+    val characterId: String,
+    val mediaItemId: Long,
+    val referenceRole: String,
+    val createdAtEpochMillis: Long,
+)

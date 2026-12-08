@@ -54,7 +54,7 @@ interface GenerationIntelligenceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addCharacterMember(member: GenerationCharacterMemberEntity): Long
 
-    @Query("SELECT EXISTS(SELECT 1 FROM generation_character_members WHERE characterId = :characterId AND mediaItemId = :mediaItemId)")
+    @Query("SELECT EXISTS(SELECT 1 FROM generation_character_members WHERE characterId = :characterId AND mediaItemId = :mediaItemId AND membershipSource = 'USER_CONFIRMED')")
     suspend fun hasCharacterMember(characterId: String, mediaItemId: Long): Boolean
 
     @Query("DELETE FROM generation_character_members WHERE characterId = :characterId AND mediaItemId = :mediaItemId")
@@ -65,6 +65,68 @@ interface GenerationIntelligenceDao {
 
     @Query("SELECT * FROM generation_character_members ORDER BY addedAtEpochMillis DESC")
     fun observeAllCharacterMembers(): Flow<List<GenerationCharacterMemberEntity>>
+
+    @Query("SELECT * FROM generation_character_references WHERE characterId = :characterId ORDER BY CASE referenceRole WHEN 'PRIMARY' THEN 0 ELSE 1 END, createdAtEpochMillis")
+    fun observeCharacterReferences(characterId: String): Flow<List<GenerationCharacterReferenceEntity>>
+
+    @Query("SELECT * FROM generation_character_references ORDER BY characterId, CASE referenceRole WHEN 'PRIMARY' THEN 0 ELSE 1 END, createdAtEpochMillis")
+    fun observeAllCharacterReferences(): Flow<List<GenerationCharacterReferenceEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM generation_character_references WHERE characterId = :characterId AND mediaItemId = :mediaItemId)")
+    suspend fun hasCharacterReference(characterId: String, mediaItemId: Long): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM media_items WHERE id = :mediaItemId AND mediaType = 'IMAGE' AND mimeType LIKE 'image/%')")
+    suspend fun isReferenceImage(mediaItemId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCharacterReference(reference: GenerationCharacterReferenceEntity)
+
+    @Query("UPDATE generation_character_references SET referenceRole = 'SUPPORTING' WHERE characterId = :characterId AND referenceRole = 'PRIMARY'")
+    suspend fun demotePrimaryCharacterReferences(characterId: String)
+
+    @Query("DELETE FROM generation_character_references WHERE characterId = :characterId AND mediaItemId = :mediaItemId")
+    suspend fun deleteCharacterReference(characterId: String, mediaItemId: Long): Int
+
+    @Transaction
+    suspend fun addCharacterReferenceIfEligible(reference: GenerationCharacterReferenceEntity): Boolean {
+        if (!hasCharacterMember(reference.characterId, reference.mediaItemId) || !isReferenceImage(reference.mediaItemId)) {
+            return false
+        }
+        if (reference.referenceRole == "PRIMARY") {
+            demotePrimaryCharacterReferences(reference.characterId)
+        }
+        upsertCharacterReference(reference)
+        return true
+    }
+
+    @Query("UPDATE generation_character_references SET referenceRole = :referenceRole, createdAtEpochMillis = :updatedAtEpochMillis WHERE characterId = :characterId AND mediaItemId = :mediaItemId")
+    suspend fun updateCharacterReferenceRole(
+        characterId: String,
+        mediaItemId: Long,
+        referenceRole: String,
+        updatedAtEpochMillis: Long,
+    ): Int
+
+    @Transaction
+    suspend fun changeCharacterReferenceRole(
+        characterId: String,
+        mediaItemId: Long,
+        referenceRole: String,
+        updatedAtEpochMillis: Long,
+    ): Boolean {
+        if (!hasCharacterMember(characterId, mediaItemId) ||
+            !hasCharacterReference(characterId, mediaItemId) ||
+            !isReferenceImage(mediaItemId)
+        ) return false
+        if (referenceRole == "PRIMARY") demotePrimaryCharacterReferences(characterId)
+        return updateCharacterReferenceRole(characterId, mediaItemId, referenceRole, updatedAtEpochMillis) == 1
+    }
+
+    @Transaction
+    suspend fun removeCharacterMemberAndReference(characterId: String, mediaItemId: Long): Int {
+        deleteCharacterReference(characterId, mediaItemId)
+        return removeCharacterMember(characterId, mediaItemId)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVisualFeature(feature: GenerationVisualFeatureEntity)

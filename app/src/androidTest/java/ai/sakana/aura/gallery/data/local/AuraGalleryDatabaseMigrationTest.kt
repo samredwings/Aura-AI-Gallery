@@ -28,7 +28,7 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
-    fun migration1To13_preservesMediaAcrossFullHistoricalChain() {
+    fun migration1To14_preservesMediaAcrossFullHistoricalChain() {
         helper.createDatabase(TEST_DATABASE, 1).apply {
             insertMedia("content://aura/migration-v1")
             close()
@@ -36,7 +36,7 @@ class AuraGalleryDatabaseMigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(
             TEST_DATABASE,
-            13,
+            14,
             true,
             AuraGalleryDatabase.MIGRATION_1_2,
             AuraGalleryDatabase.MIGRATION_2_3,
@@ -50,6 +50,7 @@ class AuraGalleryDatabaseMigrationTest {
             AuraGalleryDatabase.MIGRATION_10_11,
             AuraGalleryDatabase.MIGRATION_11_12,
             AuraGalleryDatabase.MIGRATION_12_13,
+            AuraGalleryDatabase.MIGRATION_13_14,
         )
         try {
             assertMediaPreserved(migrated, "content://aura/migration-v1")
@@ -61,6 +62,7 @@ class AuraGalleryDatabaseMigrationTest {
                 "generation_characters",
                 "generation_character_members",
                 "generation_visual_features",
+                "generation_character_references",
             ).forEach { tableName -> assertTableExists(migrated, tableName) }
             listOf(
                 "scene_embeddings",
@@ -107,6 +109,38 @@ class AuraGalleryDatabaseMigrationTest {
                 assertTrue(foreignKeys.moveToFirst())
             } finally {
                 foreignKeys.close()
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migration13To14_addsCharacterReferencesWithoutChangingExistingMemberships() {
+        helper.createDatabase(TEST_DATABASE, 13).apply {
+            insertMedia("content://aura/migration-v13-reference")
+            execSQL("INSERT INTO generation_characters (id, name, coverMediaItemId, createdAtEpochMillis, updatedAtEpochMillis) VALUES ('character-v13', 'Nova', 1, 10, 10)")
+            execSQL("INSERT INTO generation_character_members (characterId, mediaItemId, membershipSource, addedAtEpochMillis) VALUES ('character-v13', 1, 'USER_CONFIRMED', 11)")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            14,
+            true,
+            AuraGalleryDatabase.MIGRATION_13_14,
+        )
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v13-reference")
+            assertTableExists(migrated, "generation_character_references")
+            migrated.query("SELECT characterId, mediaItemId FROM generation_character_members").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("character-v13", cursor.getString(0))
+                assertEquals(1L, cursor.getLong(1))
+            }
+            migrated.query("PRAGMA foreign_key_list(generation_character_references)").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.count >= 2)
             }
         } finally {
             migrated.close()

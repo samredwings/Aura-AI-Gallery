@@ -3,6 +3,7 @@ package ai.sakana.aura.gallery.data.local
 import ai.sakana.aura.gallery.domain.generation.GenerationIntelligenceRules
 import ai.sakana.aura.gallery.domain.generation.MediaRelationshipType
 import ai.sakana.aura.gallery.domain.generation.ParsedGenerationMetadata
+import ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -16,6 +17,7 @@ class GenerationIntelligenceRepository @Inject constructor(
 ) {
     fun observeCharacters(): Flow<List<GenerationCharacterEntity>> = dao.observeCharacters()
     fun observeCharacterMembers(): Flow<List<GenerationCharacterMemberEntity>> = dao.observeAllCharacterMembers()
+    fun observeCharacterReferences(): Flow<List<GenerationCharacterReferenceEntity>> = dao.observeAllCharacterReferences()
     fun observeRelationships(): Flow<List<MediaRelationshipEntity>> = dao.observeAllRelationships()
     fun observeProvenance(): Flow<List<GenerationProvenanceEntity>> = dao.observeAllProvenance()
     fun observeVideoKeyframeCount(): Flow<Int> = dao.observeVisualFeatureCount(VIDEO_KEYFRAME_FEATURE_MODEL_ID)
@@ -89,7 +91,42 @@ class GenerationIntelligenceRepository @Inject constructor(
     }
 
     suspend fun removeCharacterMember(characterId: String, mediaItemId: Long): Boolean =
-        characterId.isNotBlank() && mediaItemId > 0L && dao.removeCharacterMember(characterId, mediaItemId) == 1
+        characterId.isNotBlank() && mediaItemId > 0L &&
+            dao.removeCharacterMemberAndReference(characterId, mediaItemId) == 1
+
+    /** Adds an image already explicitly confirmed as a member of this character group. */
+    suspend fun addCharacterReference(
+        characterId: String,
+        mediaItemId: Long,
+        referenceRole: String = CharacterReferenceRole.SUPPORTING,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (characterId.isBlank() || mediaItemId <= 0L || !CharacterReferenceRole.isValid(referenceRole)) return false
+        return dao.addCharacterReferenceIfEligible(
+            GenerationCharacterReferenceEntity(
+                characterId = characterId,
+                mediaItemId = mediaItemId,
+                referenceRole = referenceRole,
+                createdAtEpochMillis = now,
+            ),
+        )
+    }
+
+    suspend fun setCharacterReferenceRole(
+        characterId: String,
+        mediaItemId: Long,
+        referenceRole: String,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (characterId.isBlank() || mediaItemId <= 0L || !CharacterReferenceRole.isValid(referenceRole)) return false
+        return dao.changeCharacterReferenceRole(characterId, mediaItemId, referenceRole, now)
+    }
+
+    suspend fun removeCharacterReference(characterId: String, mediaItemId: Long): Boolean =
+        characterId.isNotBlank() && mediaItemId > 0L && dao.deleteCharacterReference(characterId, mediaItemId) == 1
+
+    suspend fun hasCharacterReference(characterId: String, mediaItemId: Long): Boolean =
+        characterId.isNotBlank() && mediaItemId > 0L && dao.hasCharacterReference(characterId, mediaItemId)
 
     suspend fun saveEmbeddedMetadata(
         mediaItemId: Long,

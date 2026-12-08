@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.sakana.aura.gallery.data.local.GenerationCharacterEntity
 import ai.sakana.aura.gallery.data.local.GenerationCharacterMemberEntity
+import ai.sakana.aura.gallery.data.local.GenerationCharacterReferenceEntity
 import ai.sakana.aura.gallery.data.local.GenerationProvenanceEntity
 import ai.sakana.aura.gallery.data.local.MediaRelationshipEntity
 import ai.sakana.aura.gallery.design.AuraTokens
@@ -88,6 +89,7 @@ fun GenerationIntelligenceScreen(
 ) {
     val characters by viewModel.characters.collectAsState()
     val members by viewModel.characterMembers.collectAsState()
+    val references by viewModel.characterReferences.collectAsState()
     val relationships by viewModel.relationships.collectAsState()
     val provenance by viewModel.provenance.collectAsState()
     val videoKeyframeCount by viewModel.videoKeyframeCount.collectAsState()
@@ -141,6 +143,7 @@ fun GenerationIntelligenceScreen(
                 items = items,
                 characters = characters,
                 members = members,
+                referenceCount = references.size,
                 relationships = relationships,
                 provenance = provenance,
                 videoKeyframeCount = videoKeyframeCount,
@@ -150,7 +153,7 @@ fun GenerationIntelligenceScreen(
                 onOpenCharacters = { tab = 1 },
                 onOpenLineage = { filter -> relationshipFilter = filter; tab = 2 },
             )
-            GenerationTab.CHARACTERS -> CharactersPanel(viewModel, items, characters, members)
+            GenerationTab.CHARACTERS -> CharactersPanel(viewModel, items, characters, members, references)
             GenerationTab.LINEAGE -> LineagePanel(viewModel, items, relationships, provenance, relationshipFilter)
         }
     }
@@ -162,6 +165,7 @@ private fun CollectionsPanel(
     items: List<MediaItem>,
     characters: List<GenerationCharacterEntity>,
     members: List<GenerationCharacterMemberEntity>,
+    referenceCount: Int,
     relationships: List<MediaRelationshipEntity>,
     provenance: List<GenerationProvenanceEntity>,
     videoKeyframeCount: Int,
@@ -248,7 +252,13 @@ private fun CollectionsPanel(
             }
         }
         SmartCollectionCard("People", "Personal-photo face groups", Icons.Outlined.PeopleOutline, null, onOpenPeople)
-        SmartCollectionCard("Characters", "Fictional visual subjects managed by you", Icons.Outlined.AutoAwesome, "${characters.size} characters · ${members.size} memberships", onOpenCharacters)
+        SmartCollectionCard(
+            "Characters",
+            "User-managed fictional subjects and reference images",
+            Icons.Outlined.AutoAwesome,
+            "${characters.size} characters · ${members.size} members · $referenceCount refs",
+            onOpenCharacters,
+        )
         SmartCollectionCard(
             "Generation Sets", "Known parent and generation-job relationships", Icons.Outlined.CollectionsBookmark,
             "${relationships.count { it.reviewState == "CONFIRMED" && it.relationshipType in setOf("DERIVED_FROM", "SAME_GENERATION_JOB") }} confirmed links",
@@ -297,6 +307,7 @@ private fun CharactersPanel(
     items: List<MediaItem>,
     characters: List<GenerationCharacterEntity>,
     members: List<GenerationCharacterMemberEntity>,
+    references: List<GenerationCharacterReferenceEntity>,
 ) {
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<GenerationCharacterEntity?>(null) }
@@ -306,7 +317,12 @@ private fun CharactersPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("YOUR FICTIONAL CHARACTERS", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("Only assets you add or confirm belong here. No face-identity model is used.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                Text(
+                    "Choose reference images from a character's confirmed members. A primary reference is a manual anchor for future descriptors; selection does not run identity matching or alter the original file.",
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                )
             }
             Button(onClick = { showCreate = true }) { Icon(Icons.Outlined.Add, null); Text("Create") }
         }
@@ -315,22 +331,72 @@ private fun CharactersPanel(
         }
         characters.forEach { character ->
             val characterMembers = members.filter { it.characterId == character.id }
+            val characterReferences = references.filter { it.characterId == character.id }
+            val primaryReferenceCount = characterReferences.count { it.referenceRole == ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole.PRIMARY }
             Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(character.name, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            Text("${characterMembers.size} media items · USER-MANAGED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                            Text(
+                                "${characterMembers.size} media · ${characterReferences.size} references · $primaryReferenceCount primary",
+                                color = AuraTokens.Safelight,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 8.sp,
+                            )
                         }
                         IconButton(onClick = { editing = character }) { Icon(Icons.Outlined.Edit, "Rename", tint = AuraTokens.Paper) }
                         IconButton(onClick = { viewModel.deleteCharacter(character.id) }) { Icon(Icons.Outlined.DeleteOutline, "Delete character group", tint = AuraTokens.PaperFaint) }
                     }
                     characterMembers.forEach { member ->
                         val media = mediaById[member.mediaItemId]
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(media?.displayName ?: "Unavailable media #${member.mediaItemId}", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { viewModel.removeCharacterMember(character.id, member.mediaItemId) }) {
-                                Icon(Icons.Outlined.RemoveCircleOutline, "Remove membership", tint = AuraTokens.PaperFaint, modifier = Modifier.size(18.dp))
+                        val reference = characterReferences.firstOrNull { it.mediaItemId == member.mediaItemId }
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    media?.displayName ?: "Unavailable media #${member.mediaItemId}",
+                                    color = AuraTokens.PaperFaint,
+                                    fontFamily = Manrope,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (reference?.referenceRole == ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole.PRIMARY) {
+                                    Text("PRIMARY", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                } else if (reference != null) {
+                                    Text("REFERENCE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                }
+                                IconButton(onClick = { viewModel.removeCharacterMember(character.id, member.mediaItemId) }) {
+                                    Icon(Icons.Outlined.RemoveCircleOutline, "Remove membership", tint = AuraTokens.PaperFaint, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (reference != null) {
+                                    TextButton(
+                                        onClick = { viewModel.removeCharacterReference(character.id, member.mediaItemId) },
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                                    ) {
+                                        Text("REMOVE REFERENCE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                    }
+                                    if (reference.referenceRole != ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole.PRIMARY) {
+                                        TextButton(
+                                            onClick = { viewModel.setCharacterReferencePrimary(character.id, member.mediaItemId) },
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                                        ) {
+                                            Text("MAKE PRIMARY", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                        }
+                                    }
+                                } else if (media != null && !media.isVideo && media.mimeType?.startsWith("image/") == true) {
+                                    TextButton(
+                                        onClick = { viewModel.addCharacterReference(character.id, member.mediaItemId) },
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                                    ) {
+                                        Text("ADD REFERENCE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                    }
+                                } else {
+                                    Text("STILL IMAGES ONLY", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                }
                             }
                         }
                     }

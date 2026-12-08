@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.data.local
 
 import androidx.room.Room
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
+import ai.sakana.aura.gallery.domain.generation.CharacterReferenceRole
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
@@ -114,6 +115,58 @@ class GenerationIntelligenceDaoTest {
         assertEquals("CONFIRMED", edge.reviewState)
         assertFalse(repository.createRelationship(1L, 1L, "DERIVED_FROM"))
         assertFalse(repository.reviewRelationship(edge.id, "PENDING"))
+    }
+
+    @Test
+    fun characterReferenceImagesRequireMembershipAndKeepOnePrimaryAnchor() = runBlocking {
+        val repository = GenerationIntelligenceRepository(dao)
+        val characterId = requireNotNull(repository.createCharacter("Nova", null, now = 1L))
+        database.mediaItemDao().upsertAll(listOf(media(3L).copy(mimeType = "video/mp4", mediaType = "VIDEO")))
+
+        // A reference is not an implicit membership; the user must add the image first.
+        assertFalse(repository.addCharacterReference(characterId, 1L, now = 2L))
+        assertTrue(repository.addCharacterMember(characterId, 1L, now = 3L))
+        assertTrue(repository.addCharacterMember(characterId, 2L, now = 4L))
+        assertTrue(repository.addCharacterReference(characterId, 1L, CharacterReferenceRole.PRIMARY, now = 5L))
+        assertTrue(repository.addCharacterReference(characterId, 2L, CharacterReferenceRole.SUPPORTING, now = 6L))
+
+        var references = dao.observeCharacterReferences(characterId).first()
+        assertEquals(2, references.size)
+        assertEquals(1, references.count { it.referenceRole == CharacterReferenceRole.PRIMARY })
+        assertEquals(1, references.count { it.referenceRole == CharacterReferenceRole.SUPPORTING })
+
+        // Promoting another reference atomically demotes the previous primary.
+        assertTrue(repository.setCharacterReferenceRole(characterId, 2L, CharacterReferenceRole.PRIMARY, now = 7L))
+        references = dao.observeCharacterReferences(characterId).first()
+        assertEquals(1, references.count { it.referenceRole == CharacterReferenceRole.PRIMARY })
+        assertEquals(2L, references.single { it.referenceRole == CharacterReferenceRole.PRIMARY }.mediaItemId)
+        assertEquals(CharacterReferenceRole.SUPPORTING, references.single { it.mediaItemId == 1L }.referenceRole)
+
+        // Removing a reference does not remove membership or source media.
+        assertTrue(repository.removeCharacterReference(characterId, 1L))
+        assertFalse(repository.hasCharacterReference(characterId, 1L))
+        assertTrue(dao.hasCharacterMember(characterId, 1L))
+        assertTrue(repository.hasCharacterReference(characterId, 2L))
+
+        // Removing membership also removes its reference row.
+        assertTrue(repository.removeCharacterMember(characterId, 2L))
+        assertFalse(repository.hasCharacterReference(characterId, 2L))
+        assertEquals(0, dao.observeCharacterReferences(characterId).first().size)
+    }
+
+    @Test
+    fun deletingCharacterCascadesReferenceRowsButKeepsMediaRows() = runBlocking {
+        val repository = GenerationIntelligenceRepository(dao)
+        val characterId = requireNotNull(repository.createCharacter("Mira", null, now = 1L))
+        assertTrue(repository.addCharacterMember(characterId, 1L))
+        assertTrue(repository.addCharacterReference(characterId, 1L, CharacterReferenceRole.PRIMARY))
+
+        assertTrue(repository.deleteCharacter(characterId))
+
+        assertEquals(0, dao.observeAllCharacterReferences().first().size)
+        val mediaCount = database.openHelper.writableDatabase.query("SELECT COUNT(*) FROM media_items")
+            .use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        assertEquals(2, mediaCount)
     }
 
     @Test
