@@ -9,7 +9,7 @@ This roadmap describes the current Android source, not the historic account bran
 ## Current repository and CI status
 
 - GitHub's live branch inventory was checked on 1 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
-- Room database version is 13. The checked-in v7 schema is the historical migration baseline; v13 is the current generated schema, with v12 retained as the immediate migration source for durable Local Agent pending actions and v11 retained as the v11→v12 Generation Intelligence migration source.
+- Room database version is 14. The checked-in v7 schema is the historical migration baseline; v14 is the current generated schema, with v13 retained as the immediate migration source for character-reference links, v12 retained for durable Local Agent pending actions, and v11 retained as the v11→v12 Generation Intelligence migration source.
 - Prior 4 December main-branch validation: workflow runs #296 (streaming/export implementation) and #297 (documentation) passed. Runs #298 (cached-model integrity) and #299 (the subsequent status-document commit) were in progress when this wave began. Every push to main starts a fresh workflow; a previous green run does not validate later commits. Consult the [live Actions history](https://github.com/samredwings/Aura-AI-Gallery/actions) for the current HEAD result.
 - CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
 
@@ -24,7 +24,7 @@ This roadmap describes the current Android source, not the historic account bran
 - [x] Add GitHub Actions build, lint, unit-test, debug APK and minified release APK jobs.
 - [x] Upload a debug APK artifact from main pushes.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
-- [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v13); retain v7 and v12 as migration sources, with v11 retained for the v11→v12 Generation Intelligence migration.
+- [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v14); retain v7, v11, v12 and v13 as migration sources for their respective historical transitions.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
 The release APK built by CI is minified but unsigned. The workflow does not currently publish a signed release artifact.
@@ -189,6 +189,7 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 - [x] Add Room v12 generation provenance records with optional parent, provider/model/job, optional prompt/hash/seed and metadata-trust label.
 - [x] Add typed `media_relationships` with evidence source, bounded raw score, algorithm version and review state.
 - [x] Add user-managed fictional-character profiles and membership separate from personal `person_clusters`.
+- [x] Add user-selected supporting and primary character reference images, stored as links to existing library assets with a single primary reference per character and reversible removal.
 - [x] Add a versioned visual-feature storage slot separate from face identity embeddings.
 - [x] Add pure domain validation and register an additive v11→v12 migration.
 - [x] Parse allowlisted Automatic1111 `parameters` and ComfyUI `prompt` fields from bounded PNG tEXt/iTXt chunks; hash optional prompt text, discard raw prompt, and mark imports `UNVERIFIED`.
@@ -203,7 +204,7 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 - [ ] Add labelled changed-face variations, unrelated look-alikes, outfits/styles, false-merge/false-split and user-correction evaluation.
 - [ ] Complete privacy, licensing, cache/encryption, memory, battery and physical-device validation.
 
-**M6 boundary:** supported PNG metadata import, user-managed fictional-character groups, manual lineage, Smart Collections and bounded on-device video keyframe indexing are implemented. The video index stores scene/composition features on existing video rows; it does not identify fictional characters. Imported metadata remains untrusted until explicitly confirmed; visual similarity is not identity proof. Automatic fictional-character matching, dedicated subject-model evaluation and physical-device resource validation remain open. See `docs/GENERATION_INTELLIGENCE.md`.
+**M6 boundary:** supported PNG metadata import, user-managed fictional-character groups, explicit primary/supporting reference images, manual lineage, Smart Collections and bounded on-device video keyframe indexing are implemented. The video index stores scene/composition features on existing video rows; it does not identify fictional characters. Imported metadata remains untrusted until explicitly confirmed; visual similarity is not identity proof. Automatic fictional-character matching, a dedicated subject descriptor model, changed-face false-merge/false-split evaluation and physical-device resource validation remain open. See `docs/GENERATION_INTELLIGENCE.md`.
 
 ## M7 — NCNN Aura Vision Engine
 
@@ -316,3 +317,5 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 Verification through 8 December: the hardening follow-up passed 309/309 debug unit tests and 39/39 connected instrumentation tests on Android 15/API 35; lint reported 0 errors and 76 warnings; debug and minified release APKs plus Android-test compilation passed. R8 still reports non-fatal Kotlin metadata compatibility warnings. The release APK remains unsigned without protected signing credentials. Physical-device, live Colab and Compose interaction acceptance remain open. See [`docs/releases/2026-12-07-ui-and-agent-workflows.md`](docs/releases/2026-12-07-ui-and-agent-workflows.md) and [`docs/releases/2026-12-08-hardening.md`](docs/releases/2026-12-08-hardening.md).
 
 - [ ] Complete provider live-call, LocalDream/Space, fictional-character identity, physical-device and signed-release acceptance for the 8 December integration.
+
+- [x] Room v14 adds `generation_character_references` through an additive v13→v14 migration; original MediaStore assets are not copied.

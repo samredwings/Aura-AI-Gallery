@@ -113,7 +113,7 @@ The current Room database is version 13. Local Agent tool proposals are stored i
 
 Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds the Generation Intelligence persistence tables without changing the agent-message contract. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
-The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json.
+The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json.
 
 ## 4. Implementation map
 

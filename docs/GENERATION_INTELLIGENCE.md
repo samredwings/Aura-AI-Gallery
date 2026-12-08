@@ -69,7 +69,7 @@ Symmetric relationship kinds should be normalized to a canonical endpoint order 
 
 ## 4. Room v12 persistence foundation
 
-Room v12 preserves every v11 table and adds five tables. New relationships use `media_items.id` as the stable local row reference; source media remains in MediaStore and is not copied into a new storage hierarchy.
+Room v12 preserves every v11 table and adds five tables. Room v14 later adds one independent reference-link table. New relationships use `media_items.id` as the stable local row reference; source media remains in MediaStore and is not copied into a new storage hierarchy.
 
 | Table | Purpose |
 |---|---|
@@ -78,10 +78,11 @@ Room v12 preserves every v11 table and adds five tables. New relationships use `
 | `generation_characters` | User-named fictional-character profiles, separate from personal `person_clusters`. |
 | `generation_character_members` | Explicit or confirmed membership linking media items to a fictional-character profile. |
 | `generation_visual_features` | Model-versioned visual descriptors for an asset/subject/keyframe; these are not face-identity vectors. |
+| `generation_character_references` (v14) | User-selected primary/supporting image links for a character; references must already be confirmed character members and must point to still images. The source media stays in place. |
 
 Foreign-key deletion behavior is deliberate: deleting a media row removes dependent memberships, features and relationship edges; a provenance parent or character cover is set to null when that parent/cover media is deleted. The generation asset's own provenance row is removed with the asset. The user-facing app must still honor recoverable trash and must not delete files merely because an index row is removed.
 
-Migration `MIGRATION_11_12` is additive. The v7 historical snapshot remains unchanged. The v12 migration snapshot is `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json`; the current Room export is v13, which adds the independent Local Agent pending-action table.
+Migration `MIGRATION_11_12` is additive. The v7 historical snapshot remains unchanged. The v12 migration snapshot is `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json`; v13 adds the independent Local Agent pending-action table; v14 adds user-selected character reference links. The current Room export is `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json`.
 
 ### Data minimization
 
@@ -150,6 +151,7 @@ The project has a 6 GB Realme C71 / UNISOC T7250 planning target, but no Generat
 - ComfyUI parsing extracts only allowlisted model, sampler-seed and text-node scalar fields. Automatic1111 parsing reads the basic `Model` and `Seed` fields. Optional prompt text is SHA-256 hashed in memory and discarded; raw prompt/workflow JSON is not persisted or logged.
 - All imported generator metadata is `UNVERIFIED`. The user can explicitly confirm the extracted fields. Re-importing changed fields resets trust to `UNVERIFIED`; an unchanged confirmed record stays confirmed. Aura-recorded trust is not overwritten by an embedded metadata import.
 - User-facing Characters tab supports create, rename, delete, add media and remove membership. Membership is explicit and stored separately from personal-photo People groups.
+- User-selected character references are persisted separately from membership. Only a user-confirmed still-image member can be marked as a supporting or primary reference. A character has at most one primary reference; promoting another reference demotes the previous primary atomically. Removing a reference leaves membership and the original asset intact; removing membership deletes its reference link in the same transaction. This is a curated input for future descriptors, not an automatic character match.
 - User-facing Lineage tab supports manual `DERIVED_FROM`, `CONTINUATION_OF`, `SAME_GENERATION_JOB`, `SAME_CHARACTER`, `VISUALLY_SIMILAR` and `SAME_SCENE` links. These are written as `USER` evidence and `CONFIRMED`, with directional or canonical endpoints handled by domain rules. The view can filter and review suggestions if present.
 - Smart Collections entry points exist in Albums and Explore with category views for People, Characters, Generation Sets, Similar Shots, Moments, Video Sequences and the existing AI Sets route. These are metadata views; no media is copied or moved.
 - Focused parser/PNG-reader unit tests and repository/database instrumentation tests are included. All 28 connected Android instrumentation tests passed on an API 35 Pixel 2 emulator. Live UI smoke checks confirmed Explore/Albums entry points, all three tabs, character creation/persistence and Lineage controls. A real 32×32 PNG with Automatic1111 `parameters` metadata was indexed in MediaStore, selected in Lineage and imported through the app; Aura displayed `Imported automatic1111 metadata · UNVERIFIED · raw prompt not stored`. Physical-device testing remains open.
@@ -158,19 +160,19 @@ The project has a 6 GB Realme C71 / UNISOC T7250 planning target, but no Generat
 
 - JPEG/EXIF, WebP, sidecar, XMP or broad generator metadata adapters. The present metadata support is PNG only.
 - Direct `AURA_JOB` provider job capture from an in-app image-generation job pipeline; the app does not yet contain a first-party generation-job API.
-- A dedicated visual character embedding model or inference adapter.
+- A dedicated visual character/subject embedding model or inference adapter. User-selected primary/supporting references are available as curated inputs, but no descriptor vectors or automatic match results are generated yet.
 - Automatic changed-face fictional-character matching, automatic relation proposals, or auto-merging. SFace and general scene vectors must not be used as fictional-character identity proof.
 - Bounded video scene-change/keyframe extraction and automatic `VIDEO_FRAME_OF` relations.
 - Full advanced collection layouts such as timeline/sequence/keyframe review, collection search, bulk corrections and exclusion/privacy settings.
 - Labelled accuracy, false-merge/false-split, license, encryption-at-rest, physical-device performance, thermal and battery acceptance datasets.
 
-The database is a foundation, not a claim that automatic character recognition is already available.
+The database is a foundation, not a claim that automatic character recognition is already available. User-selected references are manual anchors only; they do not create inferred membership or an identity match.
 
 ## 10. Future delivery stages and acceptance gates
 
 1. **Provenance ingestion:** extend beyond the currently supported bounded PNG fields to other allowlisted formats only after malformed, missing, stripped and forged metadata tests; preserve the distinction between `AURA_RECORDED`, `USER_CONFIRMED` and `UNVERIFIED`.
 2. **Generation lineage:** capture Aura job/parent relationships and display source history; never auto-confirm visual character identity from lineage alone.
-3. **Character references:** add user-selected reference images and a dedicated, versioned descriptor model; provide explicit user review and correction.
+3. **Character references:** user-selected primary/supporting reference links and reversible controls are implemented in Room v14; next add a dedicated, versioned descriptor model that consumes these references and remains gated by explicit review and correction.
 4. **Visual relationship evaluation:** use a labelled set with changed faces, outfits, angles, art styles, unrelated look-alike characters and similar scenes; measure precision/recall and false merges separately.
 5. **Video continuity:** bounded keyframe sampling, parent-video links, clip-to-clip relationships and resource budgets.
 6. **Smart Collections completion:** extend the initial People, Characters, Generation Sets, Similar Shots, Moments and Video Sequences views with search, richer sequence/timeline review, bulk reversible corrections and exclusion/privacy settings.
@@ -185,3 +187,11 @@ The Smart Collections workflow now offers a user-triggered, on-device video keyf
 Re-indexing compares a fingerprint derived from the video's URI and MediaStore metadata. When that fingerprint changes, only the old keyframes for this feature model are replaced inside a Room transaction; other visual-feature models and any user-reviewed character/relationship records are left untouched. The index can be cancelled; already committed video records remain available.
 
 **Identity limitation:** these are scene/composition embeddings from the existing MobileNet V3 Small model. They help describe sampled visual context and do not identify a fictional character, do not prove that two frames show the same subject, and do not tolerate changed faces as an identity model would. SFace/ML Kit personal-photo recognition remains separate. A dedicated fictional-character/subject representation, labelled false-merge/false-split evaluation, user correction loop and physical-device resource measurements are still required before automatic character matching can be enabled.
+
+## User-selected character references (Room v14)
+
+The Characters tab now lets a user mark an existing, confirmed group member as a supporting or primary reference. A reference is a database link to the original `media_items` row; Aura does not copy the file, create a MediaStore item, or add the image to personal People groups. Only still images are accepted. A video member can remain in a character collection but cannot be selected as an image reference.
+
+Each character may have zero or one primary reference and any number of supporting references. Promoting a supporting reference demotes the previous primary in a single Room transaction. Removing a reference does not remove group membership or affect the original asset. Removing a character membership removes the associated reference link atomically; deleting a character cascades its reference links.
+
+This feature stores no visual embedding and performs no similarity analysis. It prepares user-curated inputs for a future dedicated fictional-character descriptor. SFace/ML Kit personal-photo features and MobileNet scene features remain separate.

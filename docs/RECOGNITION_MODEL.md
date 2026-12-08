@@ -64,7 +64,7 @@ The current Room schema is version 13. Personal recognition remains in its exist
 - ai_sets and ai_set_memberships — user-managed visual/scene groups and their media members.
 - recognition_progress — resumable/progress state for library analysis.
 
-The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json. The authentic v7, v11 and v12 exports are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
+The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json. The authentic v7, v11, v12 and v13 exports are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; Room v14 adds the separate `generation_character_references` table for user-selected primary/supporting image references; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
 
 
 ## 4. Generation Intelligence is a separate pipeline

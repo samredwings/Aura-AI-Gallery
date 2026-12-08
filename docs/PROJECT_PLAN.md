@@ -58,16 +58,17 @@ Scene similarity and face identity are separate signals. Scene vectors describe 
 
 ## 4. Persistence and schema
 
-The current Room database version is 13. The checked-in schema exports include:
+The current Room database version is 14. The checked-in schema exports include:
 
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — previous schema used as the v11→v12 migration source.
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json — previous schema used as the v12→v13 migration source.
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json — authoritative current schema.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json — previous schema used as the v12→v13 pending-action migration source.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/13.json — previous schema used as the v13→v14 character-reference migration source.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json — authoritative current schema.
 
-The current schema contains 18 entities: the 12 v11 entities plus five Generation Intelligence entities and `agent_pending_actions` for the Local Agent approval queue.
+The current schema contains 19 entities: the 12 v11 entities, five Generation Intelligence foundation entities, `agent_pending_actions` for the Local Agent approval queue, and `generation_character_references` for user-selected character reference images.
 
-The migration chain preserves the historical progression through v13. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local agent message history, and the additive Generation Intelligence tables. API 35 Android instrumentation tests exercise the historical v7 baseline, the v11→v12 migration and the v12→v13 pending-action migration.
+The migration chain preserves the historical progression through v14. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local agent message history, the additive Generation Intelligence tables, durable Local Agent pending actions and user-selected character reference links. Instrumentation tests cover the historical v7 baseline, v11→v12, v12→v13 and v13→v14 transitions; the latest v14 migration test is included in the Android connected-test matrix.
 
 Do not hand-edit an exported schema. Generate it with the configured KSP task, inspect the diff, commit the authoritative JSON, and rely on CI's schema-drift check to reject uncommitted generated changes.
 
