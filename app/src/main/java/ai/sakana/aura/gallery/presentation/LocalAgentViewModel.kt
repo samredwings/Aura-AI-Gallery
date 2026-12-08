@@ -161,9 +161,14 @@ class LocalAgentViewModel @Inject constructor(
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
             .observeForever(inpaintDownloadObserver)
         modelScope.launch { updateInitialModelState() }
-        _state.update { it.copy(colabStorageError = colabCredentialStore.initializationError) }
-        colabCredentialStore.savedUrl()?.let { savedUrl ->
-            _state.update { it.copy(colabUrl = savedUrl, colabConfigured = true, colabStatus = "Saved · reconnect to check") }
+        val savedColabUrl = colabCredentialStore.savedUrl()
+        _state.update { current ->
+            current.copy(
+                colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
+                colabUrl = savedColabUrl ?: current.colabUrl,
+                colabConfigured = savedColabUrl != null || current.colabConfigured,
+                colabStatus = if (savedColabUrl != null) "Saved · reconnect to check" else current.colabStatus,
+            )
         }
         modelScope.launch {
             skillDao.observeSkills().collect { skills -> _state.update { it.copy(installedSkills = skills.size) } }
@@ -210,8 +215,10 @@ class LocalAgentViewModel @Inject constructor(
             runCatching {
                 val normalizedUrl = ColabEndpointRules.normalizeBaseUrl(url)
                 val normalizedToken = if (token.isBlank()) {
-                    colabCredentialStore.tokenFor(normalizedUrl)
-                        ?: error("Paste the access token from your running Colab notebook.")
+                    colabCredentialStore.tokenFor(normalizedUrl) ?: run {
+                        colabCredentialStore.readError?.let { throw IllegalStateException(it) }
+                        error("Paste the access token from your running Colab notebook.")
+                    }
                 } else ColabEndpointRules.validateToken(token)
                 val health = colabBridgeClient.checkConnection(normalizedUrl, normalizedToken) { call ->
                     activeColabHealthCall = call
@@ -245,7 +252,11 @@ class LocalAgentViewModel @Inject constructor(
                         colabStatus = "Not connected",
                         colabError = error.message ?: "Unable to connect to Colab.",
                         colabStorageError = colabCredentialStore.initializationError
-                            ?: error.message?.takeIf { message -> message.contains("secure credential storage", ignoreCase = true) },
+                            ?: colabCredentialStore.readError
+                            ?: error.message?.takeIf { message ->
+                                message.contains("secure credential storage", ignoreCase = true) ||
+                                    message.contains("secure storage could not be read", ignoreCase = true)
+                            },
                     )
                 }
             }
@@ -261,10 +272,14 @@ class LocalAgentViewModel @Inject constructor(
 
     fun retryColabSecureStorage() {
         colabCredentialStore.retryInitialization()
+        val savedUrl = colabCredentialStore.savedUrl()
+        val storageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError
         _state.update { current ->
             current.copy(
-                colabStorageError = colabCredentialStore.initializationError,
-                colabError = if (colabCredentialStore.initializationError == null) null else current.colabError,
+                colabStorageError = storageError,
+                colabUrl = savedUrl ?: current.colabUrl,
+                colabConfigured = savedUrl != null || current.colabConfigured,
+                colabError = if (storageError == null) null else current.colabError,
             )
         }
     }
@@ -354,13 +369,15 @@ class LocalAgentViewModel @Inject constructor(
         val url = snapshot.colabUrl
         val token = colabCredentialStore.tokenFor(url)
         if (token.isNullOrBlank()) {
+            val storageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError
             _state.update { current ->
                 if (!ColabHealthPolicy.shouldApplyResult(generation, colabHealthGeneration.get()) || current.colabUrl != url || !current.colabConnected) current
                 else current.copy(
                     colabConnected = false,
                     colabChecking = false,
-                    colabStatus = "Connection lost · reconnect",
-                    colabError = "The saved Colab token is unavailable. Reconnect to the running notebook.",
+                    colabStatus = if (storageError != null) "Secure storage unavailable" else "Connection lost · reconnect",
+                    colabError = storageError ?: "The saved Colab token is unavailable. Reconnect to the running notebook.",
+                    colabStorageError = storageError,
                 )
             }
             return
