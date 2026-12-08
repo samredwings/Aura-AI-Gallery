@@ -12,6 +12,7 @@ import coil3.SingletonImageLoader
 import coil3.request.crossfade
 import dagger.hilt.android.HiltAndroidApp
 import ai.sakana.aura.gallery.diagnostics.DiagnosticFileTree
+import ai.sakana.aura.gallery.diagnostics.DiagnosticLogStore
 import ai.sakana.aura.gallery.diagnostics.CrashRecoveryStore
 import ai.sakana.aura.gallery.diagnostics.NoOpCrashReporter
 import ai.sakana.aura.gallery.diagnostics.PerformanceMetrics
@@ -32,11 +33,16 @@ class AuraGalleryApplication : Application(), SingletonImageLoader.Factory, Conf
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) {
-            Timber.plant(Timber.DebugTree())
-            Timber.plant(DiagnosticFileTree(File(filesDir, "diagnostics/aura-debug.log")))
-            Timber.i("Aura debug diagnostics initialized")
-        }
+        // Persist every app-owned Timber priority in every build variant. DebugTree only mirrors
+        // entries to logcat during development; the private file tree is always enabled.
+        Timber.plant(DiagnosticFileTree(File(filesDir, "diagnostics/" + DiagnosticLogStore.CURRENT_LOG_NAME)))
+        if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
+        Timber.i(
+            "Aura diagnostics initialized: version=%s build=%s sdk=%d",
+            BuildConfig.VERSION_NAME,
+            if (BuildConfig.DEBUG) "debug" else "release",
+            android.os.Build.VERSION.SDK_INT,
+        )
         PerformanceMetrics.markProcessStart()
         installUncaughtExceptionHandler()
     }

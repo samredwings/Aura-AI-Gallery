@@ -23,6 +23,9 @@ class DiagnosticReportFormatterTest {
         assertTrue(report.contains("2026-11-19T01:00:00Z"))
         assertTrue(report.contains("Gallery refresh started"))
         assertTrue(report.contains("Refresh failed"))
+        assertTrue(report.contains("VERBOSE, DEBUG, INFO, WARN, ERROR and ASSERT"))
+        assertTrue(report.contains("app-owned logs only"))
+        assertTrue(report.contains("rotated segments"))
     }
 
     @Test

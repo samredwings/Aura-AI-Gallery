@@ -71,4 +71,4 @@ The Local Agent streaming decoder now finds the top-level `message` field even w
 
 ## 3 December 2026 implementation update
 
-The first user-facing Generation Intelligence workflow is now implemented. See [the current M6 implementation status](docs/GENERATION_INTELLIGENCE.md). Supported metadata is limited to allowlisted ComfyUI/Automatic1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Automatic changed-face character matching and video 
+The first user-facing Generation Intelligence workflow is now implemented. See [the current M6 implementation status](docs/GENERATION_INTELLIGENCE.md). Supported metadata is limited to allowlisted ComfyUI/Automatic1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Automatic changed-face character matching and video \n\n## Diagnostics\n\nAura records all app-owned Timber log levels locally and offers a user-initiated full-log export. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) for retention, redaction and scope details.\n

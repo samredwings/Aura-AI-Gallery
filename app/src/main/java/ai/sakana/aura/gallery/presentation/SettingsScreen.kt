@@ -1,255 +1,114 @@
-package ai.sakana.aura.gallery.presentation
+\Ü[™›ÚY™Ü˜\XÜËš]X\š[\Ü[™›ÚY›YYXK“YYXSY]Y]T™]šY]™\‚š[\Ü[™›ÚY˜ÛÛ[ÛÛ^š[\ÜÛİ[˜ÛÜ›İ][™\Ë‘\Ü]Ú\œÂš[\ÜÛİ[˜ÛÜ›İ][™\ËÚ]ÛÛ^š[\Ü[™›ÚY˜ÛÛ\ÜÙKœ[[YKœ›ÙXÙTİ]Bš[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™Ü˜\XÜË˜\Ò[XYÙPš]X\š[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹’[XYÙBš[\Ü[™›ÚY˜ÛÛ[’[[š[\Ü[™›ÚY˜ÛÛ[œK”XÚØYÙSX[˜YÙ\‚š[\Ü[™›ÚY›™]•\šBš[\Ü[™›ÚY›ÜËZ[š[\Ü[™›ÚY^™›Ü›X]‘›Ü›X]\‚š[\Ü[™›ÚY˜Xİ]š]K˜ÛÛ\ÜÙKœ™[Y[X™\“][˜Ú\‘›ÜXİ]š]T™\İ[š[\Ü[™›ÚY˜Xİ]š]K˜ÛÛ\ÜÙK˜XÚÒ[™\‚š[\Ü[™›ÚY˜Xİ]š]Kœ™\İ[”XÚÕš\İX[YYXT™\]Y\İš[\Ü[™›ÚY˜Xİ]š]Kœ™\İ[˜ÛÛ˜XİXİ]š]T™\İ[ÛÛ˜XİÂš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹Ø[˜\Âš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹‘^\š[Y[[›İ[™][Û\Bš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹˜˜XÚÙÜ›İ[™š[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹˜›Ü™\‚š[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹˜ÛXÚØX›Bš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹˜ÛÛXš[™YÛXÚØX›Bš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹™Ù\İ\™\Ë™]Xİ˜YÑÙ\İ\™\Âš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹™Ù\İ\™\Ë™]Xİ\Ù\İ\™\Âš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹›^[İ]Š‚š[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹›^K™ÜšY‘ÜšYÙ[Âš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹›^K™ÜšY‘ÜšY][TÜ[‚š[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹›^K™ÜšY“^U™\XØ[ÜšYš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹›^Kš][\Âš[\Ü[™›ÚY˜ÛÛ\ÜÙKZKšY]Ú[\›Ü[™›ÚYšY]Âš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹›^K™ÜšYš][\Âš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹œ™[Y[X™\”ØÜ›Ûİ]Bš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹œÚ\KÚ\˜ÛTÚ\Bš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹œÚ\K”›İ[™YÛÜ›™\”Ú\Bš[\Ü[™›ÚY˜ÛÛ\ÜÙK™›İ[™][Û‹™\XØ[ØÜ›Ûš[\Ü[™›ÚY˜ÛÛ\ÜÙK›X]\šX[šXÛÛœË’XÛÛœÂš[\Ü[™›ÚY˜ÛÛ\ÜÙK›X]\šX[šXÛÛœË˜]]ÛZ\œ›Ü™Y›İ][™Y\œ›İĞ˜XÚÂš[\Ü[™›ÚY˜ÛÛ\ÜÙK›X]\šX[šXÛÛœË›İ][™YŠ‚š[\Ü[™›ÚY˜ÛÛ\ÜÙK›X]\šX[ËŠ‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKœ[[YKŠ‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK[YÛ›Y[š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK“[ÙYšY\‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™˜]Ë˜Û\š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™˜]Ë™˜]Ğ™Z[™š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™Ù[ÛY]K“Ù™œÙ]š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™Ü˜\XÜËÛÛÜ‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™Ü˜\XÜËÛÛÜ‘š[\‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™Ü˜\XÜËÛÛÜ“X]š^š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK™Ü˜\XÜË™XİÜ‹’[XYÙU™XİÜ‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZKš[œ]œÚ[\‹œÚ[\’[œ]š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK›^[İ]ÛÛ[ØØ[Bš[\Ü[™›ÚY˜ÛÛ\ÜÙKZKœ]›Ü›K“ØØ[ÛÛ^š[\Ü[™›ÚY˜ÛÛ\ÜÙKZKœ]›Ü›K“ØØ[ØØ[Bš[\Ü[™›ÚY˜ÛÛ\ÜÙKZKœ]›Ü›K“ØØ[^[İ]\™Xİ[Û‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK^™›Û‘›ÛÙZYÚš[\Ü[™›ÚY˜ÛÛ\ÜÙKZK^œİ[K•^[YÛ‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK^œİ[K•^İ™\™›İÂš[\Ü[™›ÚY˜ÛÛ\ÜÙKZK[š]™š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK[š]“^[İ]\™Xİ[Û‚š[\Ü[™›ÚY˜ÛÛ\ÜÙKZK[š]œÜš[\Ü[™›ÚY˜ÛÜ™K˜ÛÛ[ÛÛ^ÛÛ\]š[\Ü[™›ÚY˜ÛÜ™K˜ÛÛ[‘š[T›İšY\‚š[\Ü[™›ÚY˜ÛÜ™K›™]Õ\šBš[\Ü[™›ÚY›Y™XŞXÛK“Y™XŞXÛBš[\Ü[™›ÚY›Y™XŞXÛK“Y™XŞXÛQ]™[ØœÙ\™\‚š[\Ü[™›ÚY›Y™XŞXÛK˜ÛÛ\ÜÙK“ØØ[Y™XŞXÛSİÛ™\‚š[\ÜÛÚ[Ë˜ÛÛ\ÜÙK\Ş[˜Ò[XYÙBš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\KZ[ÛÛ™šYÂš[\Ü[™›ÚY˜ÛÛ\ÜÙKœ[[YKœÙ]˜[YBš[\Ü[™›ÚY˜ÛÛ\ÜÙKœ[[YK™Ù]˜[YBš[\Ü[™›ÚY˜ÛÛ\ÜÙKœ[[YK›]]X›Tİ]SÙ‚š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\KZKœÙ][™ÜË‘^ÜÙ][™ÜÔÙXİ[Û‚š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™]K™^Ü‘^ÜÙ][™ÜÔİÜ™Bš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™XYÛ›ÜİXÜË‘XYÛ›ÜİXÔ™\Ü^Ü\‚š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™\ÚYÛ‹]\˜UÚÙ[œÂš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™\ÚYÛ‹]\˜UÛ™PÛÛÜ“X]š^š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™\ÚYÛ‹’[œİ[Y[Ù\šY‚š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™\ÚYÛ‹’™]œ˜Z[œÓ[Û›Âš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™\ÚYÛ‹“X[œ›ÜBš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™ÛXZ[‹›[Ù[“YYXR][Bš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™ÛXZ[‹œ™XÛÙÛš][Û‹ZTÙ]š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™ÛXZ[‹œ™XÛÙÛš][Û‹ZTÙ][\Âš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™ÛXZ[‹œ™XÛÙÛš][Û‹‘]XİY˜XÙBš[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™ÛXZ[‹œ™XÛÙÛš][Û‹”\œÛÛÛ\İ\‚š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\K™ÛXZ[‹œ™XÛÙÛš][Û‹”ØÙ[™PÛ\İ\‚š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\Kœ]›Ü›K“YYXPXØÙ\ÜÓ]™[š[\ÜZKœØZØ[˜K˜]\˜K™Ø[\Kœ]›Ü›K“YYXT\›Z\ÜÚ[Û”ÛXŞBš[\Ü˜]˜K[YK–›Û™RYš[\Ü˜]˜K[YK™›Ü›X]‘]U[YQ›Ü›X]\‚š[\Ü˜]˜K][“ØØ[Bš[\Ü[X™\‹›ÙË•[X™\‚‚ÛÛ\ÜØX›Bš[\›˜[[ˆÙ][™ÜÔØÜ™Y[ŠÛÛ^ˆÛÛ^][\Îˆ\İYYXR][O‹Û˜XÚÎˆ
 
-import android.content.ClipData
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
-import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.foundation.Image
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.BackHandler
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil3.compose.AsyncImage
-import ai.sakana.aura.gallery.BuildConfig
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import ai.sakana.aura.gallery.ui.settings.ExportSettingsSection
-import ai.sakana.aura.gallery.data.export.ExportSettingsStore
-import ai.sakana.aura.gallery.diagnostics.DiagnosticReportExporter
-import ai.sakana.aura.gallery.design.AuraTokens
-import ai.sakana.aura.gallery.design.AuraToneColorMatrix
-import ai.sakana.aura.gallery.design.InstrumentSerif
-import ai.sakana.aura.gallery.design.JetBrainsMono
-import ai.sakana.aura.gallery.design.Manrope
-import ai.sakana.aura.gallery.domain.model.MediaItem
-import ai.sakana.aura.gallery.domain.recognition.AiSet
-import ai.sakana.aura.gallery.domain.recognition.AiSetRules
-import ai.sakana.aura.gallery.domain.recognition.DetectedFace
-import ai.sakana.aura.gallery.domain.recognition.PersonCluster
-import ai.sakana.aura.gallery.domain.recognition.SceneCluster
-import ai.sakana.aura.gallery.platform.MediaAccessLevel
-import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import timber.log.Timber
+HOˆ[š]
+HÂˆ˜[]\ÈH™[Y[X™\Š][\ÊHÈ][\Ëœİ[SÙˆÈ]œÚ^™P]\Ë˜ÛÙ\˜ÙP]X\İ
+
+HHBˆ˜[^ÜÙ][™ÜÔİÜ™HH™[Y[X™\ŠÛÛ^
+HÈ^ÜÙ][™ÜÔİÜ™JÛÛ^
+HBˆ˜\ˆ^ÜÙ][™ÜÈH™[Y[X™\ŠÛÛ^
+HÈ]]X›Tİ]SÙŠ^ÜÙ][™ÜÔİÜ™K›ØY
 
-@Composable
-internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: () -> Unit) {
-    val bytes = remember(items) { items.sumOf { it.sizeBytes.coerceAtLeast(0L) } }
-    val exportSettingsStore = remember(context) { ExportSettingsStore(context) }
-    var exportSettings by remember(context) { mutableStateOf(exportSettingsStore.load()) }
-    val database = remember { context.getDatabasePath("aura_gallery.db") }
-    val databaseBytes = remember(database.lastModified()) {
-        database.length() + java.io.File(database.path + "-wal").length()
-    }
-    var showSFaceLicense by remember { mutableStateOf(false) }
-    val sFaceLicenseText = remember(context) {
-        runCatching {
-            context.assets.open("model-licenses/OPENCV-SFACE-APACHE-2.0.txt")
-                .bufferedReader().use { it.readText() }
-        }.getOrElse {
-            "Aura bundles the OpenCV Zoo SFace model under Apache License 2.0. The bundled license text could not be loaded."
-        }
-    }
-    BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
-        Row(
-            Modifier.fillMaxWidth().height(58.dp).padding(start = 4.dp, end = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back", tint = AuraTokens.Paper)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Settings", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("BUILD Â· ${BuildConfig.VERSION_NAME}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.7.sp)
-            }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
-        ) {
-            SettingsGroup("BACKUP")
-            FeatureSettingRow(
-                title = "Google Drive",
-                hint = "No sign-in, upload or sync job is configured. Media remains on this device.",
-                enabled = FeatureFlags.cloudBackupEnabled,
-            )
-            FeatureSettingRow(
-                title = "MEGA",
-                hint = "Cloud backup is not connected. Your media stays on this device.",
-                enabled = FeatureFlags.megaEnabled,
-            )
-            FeatureSettingRow(
-                title = "TeraBox",
-                hint = "Cloud backup is not connected. Your media stays on this device.",
-                enabled = FeatureFlags.teraboxEnabled,
-            )
-            SettingsRow("Wi-Fi only", "Available after a cloud backup provider is implemented.", "NOT SET UP")
-            SettingsRow("Auto backup", "No photos or videos are being uploaded to the cloud.", "OFF")
+JHBˆ˜[]X˜\ÙHH™[Y[X™\ˆÈÛÛ^™Ù]]X˜\ÙT]
+˜]\˜WÙØ[\K™ˆŠHBˆ˜[]X˜\ÙP]\ÈH™[Y[X™\Š]X˜\ÙK›\İ[ÙYšYY
 
-            SettingsGroup("EXPORT")
-            ExportSettingsSection(
-                settings = exportSettings,
-                onChange = { updated ->
-                    exportSettings = updated.normalized()
-                    exportSettingsStore.save(exportSettings)
-                },
-            )
+JHÂˆ]X˜\ÙK›[™İ
 
-            SettingsGroup("ON-DEVICE ANALYSIS")
-            SettingsRow("Face grouping", "On-device People suggestions and saved identities are available under Explore. Review suggestions before saving.", "AVAILABLE")
-            SettingsRow("Duplicate scan", "Exact SHA-256 and similar-photo scans are available under Optimize. Review each group before moving copies to Trash.", "AVAILABLE")
+H
+È˜]˜Kš[Ë‘š[J]X˜\ÙKœ]
+È‹]Ø[ŠK›[™İ
 
-            SettingsGroup("MODEL LICENSES")
-            SettingsRow(
-                "OpenCV Zoo SFace Â· INT8",
-                "Face embedding model. Apache License 2.0. Copyright (C) 2021, Shenzhen Institute of Artificial Intelligence and Robotics for Society.",
-                "APACHE-2.0",
-            )
-            TextButton(
-                onClick = { showSFaceLicense = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("READ FULL SFACE LICENSE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
-            }
+BˆBˆ˜\ˆÚİÔÑ˜XÙSXÙ[œÙHH™[Y[X™\ˆÈ]]X›Tİ]SÙŠ˜[ÙJHBˆ˜[Ñ˜XÙSXÙ[œÙU^H™[Y[X™\ŠÛÛ^
+HÂˆ[Ø]Ú[™ÈÂˆÛÛ^˜\ÜÙ]Ë›Ü[Š›[Ù[[XÙ[œÙ\ËÓÔSÕ‹TÑPÑKPTPÒKL‹ŒŠBˆ˜Y™™\™Y™XY\Š
+K\ÙHÈ]œ™XY^
 
-            if (BuildConfig.DEBUG) {
-                SettingsGroup("DIAGNOSTICS")
-                InfoRule(
-                    title = "Export debug report",
-                    message = "Share app logs and basic device details as a text file. Nothing is sent until you choose a sharing destination.",
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    action = "SHARE REPORT",
-                    onAction = { shareDiagnosticReport(context) },
-                )
-            }
+HBˆK™Ù]Ü‘[ÙHÂˆ]\˜H[™\ÈHÜ[Õˆ›ÛÈÑ˜XÙH[Ù[[™\ˆ\XÚHXÙ[œÙH‹ŒˆH[™YXÙ[œÙH^Ûİ[›İ™HØYYˆ‚ˆBˆBˆ˜XÚÒ[™\ŠÛ˜XÚÈHÛ˜XÚÊBˆÛÛ[[Š[ÙYšY\‹™š[X^Ú^™J
+K˜˜XÚÙÜ›İ[™
+]\˜UÚÙ[œË•›ÚY
+JHÂˆ›İÊˆ[ÙYšY\‹™š[X^ÚY
 
-            SettingsGroup("STORAGE")
-            SettingsRow("Device library", items.size.toString() + " indexed photos/videos Â· " + Formatter.formatShortFileSize(context, bytes), "ON DEVICE")
-            SettingsRow("Database", "Local media index", Formatter.formatShortFileSize(context, databaseBytes))
-            SettingsRow("Export folder", "New edited JPEG copies are saved here.", exportSettings.relativePath)
-            Spacer(Modifier.height(24.dp))
-        }
-    }
+KšZYÚ
+N™
+KœY[™Êİ\H™[™HŒ™
+Kˆ™\XØ[[YÛ›Y[H[YÛ›Y[Ù[\•™\XØ[Kˆ
+HÂˆXÛÛ]ÛŠÛÛXÚÈHÛ˜XÚÊHÂˆXÛÛŠXÛÛœË]]ÓZ\œ›Ü™Y“İ][™Y\œ›İĞ˜XÚËÛÛ[\ØÜš\[ÛˆH‘ÛÈ˜XÚÈ‹[H]\˜UÚÙ[œË”\\ŠBˆBˆÛÛ[[Š[ÙYšY\‹ÙZYÚ
+YŠJHÂˆ^
+”Ù][™ÜÈ‹ÛÛÜˆH]\˜UÚÙ[œË”\\‹›Û˜[Z[HHX[œ›ÜK›ÛÙZYÚH›ÛÙZYÚ›Û›ÛÚ^™HHMËœÜ
+Bˆ^
+•RS0­È	ĞZ[ÛÛ™šYË•‘T”ÒSÓ—ÓSQ_H‹ÛÛÜˆH]\˜UÚÙ[œË”\\‘˜Z[›Û˜[Z[HH™]œ˜Z[œÓ[Û›Ë›ÛÚ^™HHKœÜ]\”ÜXÚ[™ÈHËœÜ
+BˆBˆBˆÛÛ[[Šˆ[ÙYšY\‹ÙZYÚ
+YŠK™\XØ[ØÜ›Û
+™[Y[X™\”ØÜ›Ûİ]J
+JKœY[™ÊÜš^›Û[HŒ™™\XØ[H‹™
+Kˆ
+HÂˆÙ][™ÜÑÜ›İ\
+PÒÕTŠBˆ™X]\™TÙ][™Ô›İÊˆ]HH‘ÛÛÙÛHš]™H‹ˆ[H“›ÈÚYÛ‹Z[‹\ØYÜˆŞ[˜È›Øˆ\ÈÛÛ™šYİ\™YˆYYXH™[XZ[œÈÛˆ\È]šXÙKˆ‹ˆ[˜X›YH™X]\™Q›YÜË˜ÛİY˜XÚİ\[˜X›Yˆ
+Bˆ™X]\™TÙ][™Ô›İÊˆ]HH“QQĞH‹ˆ[HÛİY˜XÚİ\\È›İÛÛ›™XİYˆ[İ\ˆYYXHİ^\ÈÛˆ\È]šXÙKˆ‹ˆ[˜X›YH™X]\™Q›YÜË›YYØQ[˜X›Yˆ
+Bˆ™X]\™TÙ][™Ô›İÊˆ]HH•\˜P›Ş‹ˆ[HÛİY˜XÚİ\\È›İÛÛ›™XİYˆ[İ\ˆYYXHİ^\ÈÛˆ\È]šXÙKˆ‹ˆ[˜X›YH™X]\™Q›YÜË\˜X›Ş[˜X›Yˆ
+BˆÙ][™ÜÔ›İÊ•ÚKQšHÛ›H‹]˜Z[X›HY\ˆHÛİY˜XÚİ\›İšY\ˆ\È[\[Y[Yˆ‹““ÕÑUTŠBˆÙ][™ÜÔ›İÊ]]È˜XÚİ\‹“›ÈİÜÈÜˆšY[ÜÈ\™H™Z[™È\ØYYÈHÛİYˆ‹“Ñ‘ˆŠB‚ˆÙ][™ÜÑÜ›İ\
+‘VÔ•ŠBˆ^ÜÙ][™ÜÔÙXİ[ÛŠˆÙ][™ÜÈH^ÜÙ][™ÜËˆÛÚ[™ÙHHÈ\]YO‚ˆ^ÜÙ][™ÜÈH\]Y››Ü›X[^™Y
 
-    if (showSFaceLicense) {
-        AlertDialog(
-            onDismissRequest = { showSFaceLicense = false },
-            title = { Text("OpenCV Zoo SFace Â· Apache 2.0") },
-            text = {
-                Text(
-                    text = sFaceLicenseText,
-                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    fontFamily = JetBrainsMono,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showSFaceLicense = false }) { Text("DONE") }
-            },
-        )
-    }
-}
+Bˆ^ÜÙ][™ÜÔİÜ™KœØ]™J^ÜÙ][™ÜÊBˆKˆ
+B‚ˆÙ][™ÜÑÜ›İ\
+“Ó‹QU’PÑHSSTÒTÈŠBˆÙ][™ÜÔ›İÊ‘˜XÙHÜ›İ\[™È‹“Û‹Y]šXÙH[ÜHİYÙÙ\İ[ÛœÈ[™Ø]™YY[]Y\È\™H]˜Z[X›H[™\ˆ^Ü™Kˆ™]šY]ÈİYÙÙ\İ[ÛœÈ™Y›Ü™HØ]š[™Ëˆ‹URSP“HŠBˆÙ][™ÜÔ›İÊ‘\XØ]HØØ[ˆ‹‘^XİÒKLMˆ[™Ú[Z[\‹\İÈØØ[œÈ\™H]˜Z[X›H[™\ˆÜ[Z^™Kˆ™]šY]ÈXXÚÜ›İ\™Y›Ü™H[İš[™ÈÛÜY\ÈÈ˜\Úˆ‹URSP“HŠB‚ˆÙ][™ÜÑÜ›İ\
+“SÑSPÑS”ÑTÈŠBˆÙ][™ÜÔ›İÊˆ“Ü[Õˆ›ÛÈÑ˜XÙH0­ÈS•‹ˆ‘˜XÙH[X™Y[™È[Ù[ˆ\XÚHXÙ[œÙH‹ŒˆÛÜ\šYÚ
+ÊHŒŒKÚ[š[ˆ[œİ]]HÙˆ\YšXÚX[[[YÙ[˜ÙH[™›Ø›İXÜÈ›ÜˆÛØÚY]Kˆ‹ˆTPÒKL‹Œ‹ˆ
+Bˆ^]ÛŠˆÛÛXÚÈHÈÚİÔÑ˜XÙSXÙ[œÙHHYHKˆ[ÙYšY\ˆH[ÙYšY\‹™š[X^ÚY
 
+Kˆ
+HÂˆ^
+”‘PQ•SÑPÑHPÑS”ÑH‹ÛÛÜˆH]\˜UÚÙ[œË”ØY™[YÚ›Û˜[Z[HH™]œ˜Z[œÓ[Û›Ë›ÛÚ^™HHKœÜ
+BˆB‚ˆÙ][™ÜÑÜ›İ\
+‘PQÓ“ÔÕPÔÈŠBˆ[™›Ô[Jˆ]HH‘^ÜÛÛ\]H\ÙÈ‹ˆY\ÜØYÙHH’[˜ÛY\È]™\H\ÙÈ]™[
+™\˜›ÜÙKXYË[™›ËØ\›š[™È[™\œ›ÜŠHÚ]™]Z[™Y\İÜKˆYYXHT’\È[™Ü™Y[X[[ZÙH˜[Y\È\™H™YXİYˆ[™›ÚYŞ\İ[H[™İ\ˆ\ÉÈÙÜÈ\™H›İ[˜ÛYYˆ›İ[™È\ÈÚ\™Y[[[İHÚÛÜÙHH\İ[˜][Û‹ˆ‹ˆ[ÙYšY\ˆH[ÙYšY\‹œY[™Ê™\XØ[H™
+KˆXİ[ÛˆH‘VÔ•SÑÔÈ‹ˆÛXİ[ÛˆHÈÚ\™QXYÛ›ÜİXÔ™\Ü
+ÛÛ^
+HKˆ
+B‚ˆÙ][™ÜÑÜ›İ\
+”ÕÔQÑHŠBˆÙ][™ÜÔ›İÊ‘]šXÙHXœ˜\H‹][\ËœÚ^™KÔİš[™Ê
+H
+Èˆ[™^YİÜËİšY[ÜÈ0­Èˆ
+È›Ü›X]\‹™›Ü›X]ÚÜš[TÚ^™JÛÛ^]\ÊK“ÓˆU’PÑHŠBˆÙ][™ÜÔ›İÊ‘]X˜\ÙH‹“ØØ[YYXH[™^‹›Ü›X]\‹™›Ü›X]ÚÜš[TÚ^™JÛÛ^]X˜\ÙP]\ÊJBˆÙ][™ÜÔ›İÊ‘^Ü›Û\ˆ‹“™]ÈY]Y”QÈÛÜY\È\™HØ]™Y\™Kˆ‹^ÜÙ][™ÜËœ™[]]™T]
+BˆÜXÙ\Š[ÙYšY\‹šZYÚ
+™
+JBˆBˆB‚ˆYˆ
+ÚİÔÑ˜XÙSXÙ[œÙJHÂˆ[\X[ÙÊˆÛ‘\ÛZ\ÜÔ™\]Y\İHÈÚİÔÑ˜XÙSXÙ[œÙHH˜[ÙHKˆ]HHÈ^
+“Ü[Õˆ›ÛÈÑ˜XÙH0­È\XÚH‹ŒŠHKˆ^HÂˆ^
+ˆ^HÑ˜XÙSXÙ[œÙU^ˆ[ÙYšY\ˆH[ÙYšY\‹šZYÚ[ŠX^HŒ™
+K™\XØ[ØÜ›Û
+™[Y[X™\”ØÜ›Ûİ]J
+JKˆ›Û˜[Z[HH™]œ˜Z[œÓ[Û›Ëˆ›ÛÚ^™HHKœÜˆ[™RZYÚHLËœÜˆ
+BˆKˆÛÛ™š\›P]ÛˆHÂˆ^]ÛŠÛÛXÚÈHÈÚİÔÑ˜XÙSXÙ[œÙHH˜[ÙHJHÈ^
+‘Ó‘HŠHBˆKˆ
+BˆBŸB‚‚š[\›˜[[ˆÚ\™QXYÛ›ÜİXÔ™\Ü
+ÛÛ^ˆÛÛ^
+HÂˆHÂˆ[X™\‹šJ•\Ù\ˆ™\]Y\İY^ÜÙˆ™]Z[™Y\XYÛ›ÜİXÜÈŠBˆ˜[™\Üš[HHXYÛ›ÜİXÔ™\Ü^Ü\‹˜Ü™X]JÛÛ^
+Bˆ˜[™\Ü\šHHš[T›İšY\‹™Ù]\šQ›Ü‘š[JˆÛÛ^ˆ‰ØÛÛ^œXÚØYÙS˜[Y_K™š[\›İšY\ˆ‹ˆ™\Üš[Kˆ
+Bˆ˜[Ú\™R[[H[[
+[[PÕSÓ—ÔÑS‘
+K˜\HÂˆ\HH^ÜZ[ˆ‚ˆ]^˜J[[‘VWÔÕP’‘PÕ]\˜HRHØ[\HXYÛ›ÜİXÈ™\ÜŠBˆ]^˜J[[‘VWÕV”™]šY]ÈH]XÚYXYÛ›ÜİXÈ™\Ü™Y›Ü™HÚ\š[™ËˆŠBˆ]^˜J[[‘VWÔÕ‘PSK™\Ü\šJBˆÛ\]HHÛ\]K›™]Õ\šJÛÛ^˜ÛÛ[™\ÛÛ™\‹]\˜HXYÛ›ÜİXÈ™\Ü‹™\Ü\šJBˆY›YÜÊ[[‘“Q×ÑÔS•Ô‘PQÕT’WÔT“RTÔÒSÓŠBˆBˆÛÛ^œİ\Xİ]š]J[[˜Ü™X]PÚÛÜÙ\ŠÚ\™R[[”Ú\™HXYÛ›ÜİXÈ™\ÜŠJBˆHØ]Ú
+\œ›Üˆ^Ù\[ÛŠHÂˆ[X™\‹™J\œ›Ü‹•[˜X›HÈÜ™X]HÜˆÚ\™HXYÛ›ÜİXÈ™\ÜŠBˆBŸB‚ÛÛ\ÜØX›Bœš]˜]H[ˆ™X]\™TÙ][™Ô›İÊ]Nˆİš[™Ë[ˆİš[™Ë[˜X›Yˆ›ÛÛX[ŠHÂˆ›İÊˆ[ÙYšY\‹™š[X^ÚY
 
-internal fun shareDiagnosticReport(context: Context) {
-    try {
-        val reportFile = DiagnosticReportExporter.create(context)
-        val reportUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            reportFile,
-        )
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Aura AI Gallery diagnostic report")
-            putExtra(Intent.EXTRA_TEXT, "Review the attached diagnostic report before sharing.")
-            putExtra(Intent.EXTRA_STREAM, reportUri)
-            clipData = ClipData.newUri(context.contentResolver, "Aura diagnostic report", reportUri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(shareIntent, "Share diagnostic report"))
-    } catch (error: Exception) {
-        Timber.e(error, "Unable to create or share diagnostic report")
-    }
-}
+K™Y˜][Z[”Ú^™JZ[’ZYÚH™
+Bˆ™˜]Ğ™Z[™Âˆ˜]Ó[™J]\˜UÚÙ[œË’Z\›[™KÙ™œÙ]
+‹Ú^™KšZYÚHK™Ô
 
-@Composable
-private fun FeatureSettingRow(title: String, hint: String, enabled: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp)
-            .drawBehind {
-                drawLine(AuraTokens.Hairline, Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-            }.padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(hint, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
-            if (!enabled) Text("COMING SOON", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.7.sp)
-        }
-        Switch(checked = enabled, onCheckedChange = null, enabled = enabled)
-    }
-}
+JKÙ™œÙ]
+Ú^™KÚYÚ^™KšZYÚHK™Ô
+
+JKK™Ô
+
+JBˆKœY[™Ê™\XØ[HL™
+Kˆ™\XØ[[YÛ›Y[H[YÛ›Y[Ù[\•™\XØ[Kˆ
+HÂˆÛÛ[[Š[ÙYšY\‹ÙZYÚ
+YŠKœY[™Ê[™HL™
+JHÂˆ^
+]KÛÛÜˆH]\˜UÚÙ[œË”\\‹›Û˜[Z[HHX[œ›ÜK›ÛÙZYÚH›ÛÙZYÚ”Ù[ZP›Û›ÛÚ^™HHLËœÜ
+Bˆ^
+[ÛÛÜˆH]\˜UÚÙ[œË”\\‘˜Z[›Û˜[Z[HHX[œ›ÜK›ÛÚ^™HHLœÜ[™RZYÚHMKœÜ
+BˆYˆ
+Y[˜X›Y
+H^
+ÓÓRS‘ÈÓÓÓˆ‹ÛÛÜˆH]\˜UÚÙ[œË”ØY™[YÚ›Û˜[Z[HH™]œ˜Z[œÓ[Û›Ë›ÛÚ^™HHKœÜ]\”ÜXÚ[™ÈHËœÜ
+BˆBˆİÚ]Ú
+ÚXÚÙYH[˜X›YÛÚXÚÙYÚ[™ÙHH[[˜X›YH[˜X›Y
+BˆBŸB

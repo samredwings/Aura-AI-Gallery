@@ -10,11 +10,7 @@ import java.time.format.DateTimeFormatter
 internal object DiagnosticReportExporter {
     fun create(context: Context): File {
         val diagnosticsDirectory = File(context.filesDir, "diagnostics")
-        val currentLog = File(diagnosticsDirectory, "aura-debug.log")
-        val previousLog = File(diagnosticsDirectory, "aura-debug.1.log")
-        val logs = listOf(previousLog, currentLog)
-            .filter { it.isFile }
-            .joinToString(separator = "\n") { file -> file.readText(Charsets.UTF_8) }
+        val logs = DiagnosticLogStore.readAll(diagnosticsDirectory)
 
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
         val appVersion = packageInfo.versionName ?: "unknown"
