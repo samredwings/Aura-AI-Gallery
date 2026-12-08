@@ -139,13 +139,13 @@ Exit gate:
 
 ### Wave 1 — Pin and integrate the official Android runtime
 
-**Implementation status (8 December 2026):** The official 20261020 Android Vulkan archive is pinned by SHA-256 in Gradle; a verified download/extraction task, ABI-specific CMake package lookup, JNI runtime/version/CPU/Vulkan probe, R8 keep rule and Android instrumentation smoke test are committed. Build/CI and physical-device acceptance remain pending. The implementation does not yet expose any model inference feature.
+**Implementation status (8 December 2026):** The official 20261020 Android Vulkan archive is pinned in Gradle with SHA-256 `6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086`. The build uses Android NDK `30.0.16248370` and CMake `3.22.1`; a verified download/extraction task, ABI-specific CMake package lookup, JNI runtime/version/CPU/Vulkan probe, R8 keep rule, Android instrumentation smoke test and upstream license bundle at `app/src/main/assets/licenses/ncnn-LICENSE.txt` are committed. Build/CI and physical-device acceptance remain pending. The implementation does not yet expose any model inference feature.
 
 Deliverables:
 
 1. Select an official Tencent/ncnn Android prebuilt release and exact asset. Initial research candidate: release tag `20261020`, commit `7e36d25`, asset `ncnn-20261020-android-vulkan.zip`. Re-check the release page when implementing; do not assume this candidate remains latest.
 2. Verify the downloaded archive against a committed, independently checked SHA-256 value. If upstream does not publish a checksum, retrieve the asset from the canonical official release, calculate it, record the source URL and verify the same digest independently before pinning.
-3. Record the upstream NCNN BSD-3-Clause license and bundled third-party notices.
+3. Record the upstream NCNN BSD-3-Clause license and bundled third-party notices. The initial integration commits the official `LICENSE.txt` as `app/src/main/assets/licenses/ncnn-LICENSE.txt`.
 4. Add a reproducible download/extract Gradle task or a controlled CI setup step. Do not store the archive or extracted binary libraries in Git.
 5. Add CMake `find_package(ncnn REQUIRED)` using the Android package's ABI-specific `lib/cmake/ncnn` path. Let NCNN's exported config establish transitive Vulkan/glslang link dependencies; do not manually guess static-link order.
 6. Build the JNI bridge for Aura's supported ABIs; confirm the final package contains only the matching ABI libraries.
