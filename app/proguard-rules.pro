@@ -42,3 +42,6 @@
 }
 
 -keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,AnnotationDefault,Signature
+
+# NCNN JNI symbol names must remain stable in minified release builds.
+-keep class ai.sakana.aura.gallery.data.vision.ncnn.NcnnNativeBridge { *; }
