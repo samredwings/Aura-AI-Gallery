@@ -39,9 +39,9 @@ val releaseSigningValues = listOf(
 ).associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
 val releaseSigningConfigured = releaseSigningValues.values.all { it != null }
 
-private const val NCNN_RELEASE_TAG = "20261020"
-private const val NCNN_ANDROID_ARCHIVE_SHA256 = "6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086"
-private const val NCNN_ANDROID_ARCHIVE_URL =
+val NCNN_RELEASE_TAG = "20261020"
+val NCNN_ANDROID_ARCHIVE_SHA256 = "6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086"
+val NCNN_ANDROID_ARCHIVE_URL =
     "https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android-vulkan.zip"
 
 val ncnnPackageRoot = layout.buildDirectory.dir("ncnn/ncnn-20261020-android-vulkan")
@@ -73,7 +73,7 @@ val downloadNcnnAndroid by tasks.registering {
     outputs.upToDateWhen {
         archive.isFile &&
             calculateSha256(archive) == NCNN_ANDROID_ARCHIVE_SHA256 &&
-            configFiles.all(File::isFile)
+            configFiles.all { it.isFile }
     }
 
     doLast {
