@@ -2,7 +2,7 @@
 
 **Created:** 8 December 2026  
 **Target branch:** `main`  
-**Status:** Wave 0 foundation started; native NCNN packaging and model inference are not yet enabled  
+**Status:** Wave 0 complete in code; Wave 1 pinned native package, CMake/JNI bridge and Android smoke test committed; CI/device validation pending  
 **Scope:** Optional on-device computer-vision and image-enhancement runtime for Android
 
 ## 1. Executive decision
@@ -138,6 +138,8 @@ Exit gate:
 - documentation clearly states that native inference is not available yet.
 
 ### Wave 1 — Pin and integrate the official Android runtime
+
+**Implementation status (8 December 2026):** The official 20261020 Android Vulkan archive is pinned by SHA-256 in Gradle; a verified download/extraction task, ABI-specific CMake package lookup, JNI runtime/version/CPU/Vulkan probe, R8 keep rule and Android instrumentation smoke test are committed. Build/CI and physical-device acceptance remain pending. The implementation does not yet expose any model inference feature.
 
 Deliverables:
 
@@ -356,8 +358,8 @@ A model must not be marked available solely because it downloads or parses. It m
 
 ## 10. Status and next action
 
-**Implemented in Wave 0:** pure Kotlin execution policy with fail-closed device checks and unit tests. It does not load or package NCNN.
+**Implemented:** Wave 0 pure Kotlin execution policy and regression tests. Wave 1 package pinning, SHA-256-verified download/extraction, CMake/JNI runtime probe, R8 protection and Android instrumentation smoke test are committed.
 
-**Next:** Wave 1, pin and verify the official NCNN Android archive, then add the CMake/JNI runtime bridge and native smoke test. Do not enable user-facing NCNN features before the native runtime gate passes.
+**Next:** obtain green CI results for all configured ABIs, validate the CPU smoke test and Vulkan capability probe on emulators/physical ARM64, then build Wave 2 runtime lifecycle and model-governance work. No user-facing NCNN model or editing feature is enabled before these gates pass.
 
 The upgrade is considered complete only when at least one useful image workflow has passed licensing, labelled quality, physical-device and non-destructive export acceptance—not merely when the C++ library links.
