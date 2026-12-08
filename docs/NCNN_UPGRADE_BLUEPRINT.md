@@ -139,7 +139,7 @@ Exit gate:
 
 ### Wave 1 — Pin and integrate the official Android runtime
 
-**Implementation status (8 December 2026):** The official 20261020 Android Vulkan archive is pinned in Gradle with SHA-256 `6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086`. The build uses Android NDK `30.0.16248370` and CMake `3.22.1`; a verified download/extraction task, ABI-specific CMake package lookup, JNI runtime/version/CPU/Vulkan probe, R8 keep rule, Android instrumentation smoke test and upstream license bundle at `app/src/main/assets/licenses/ncnn-LICENSE.txt` are committed. Build/CI and physical-device acceptance remain pending. The implementation does not yet expose any model inference feature.
+**Implementation status (8 December 2026):** The official 20261020 Android Vulkan archive is pinned in Gradle with SHA-256 `6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086`. The build uses Android NDK `30.0.16248370` and CMake `3.22.1`; a verified download/extraction task with archive-root stripping and path-traversal checks, ABI-specific CMake package lookup, JNI runtime/version/CPU/Vulkan probe, R8 keep rule, Android instrumentation smoke test and upstream license bundle at `app/src/main/assets/licenses/ncnn-LICENSE.txt` are committed. Local validation passed: `:app:check`, `:app:lint`, debug/release JVM suites (319/319 each), `:app:compileDebugAndroidTestKotlin`, debug and minified release APK assembly, and 40/40 connected Android 15/API 35 emulator tests including the NCNN JNI probe. Both APK variants contain `libaura_ncnn.so` for arm64-v8a, armeabi-v7a and x86_64. The debug app installed and launched without a fatal startup exception. GitHub Actions and physical-device Vulkan/thermal acceptance remain separate gates. No NCNN model inference feature is exposed yet.
 
 Deliverables:
 
@@ -358,8 +358,8 @@ A model must not be marked available solely because it downloads or parses. It m
 
 ## 10. Status and next action
 
-**Implemented:** Wave 0 pure Kotlin execution policy and regression tests. Wave 1 package pinning, SHA-256-verified download/extraction, CMake/JNI runtime probe, R8 protection and Android instrumentation smoke test are committed.
+**Implemented and locally validated:** Wave 0 pure Kotlin execution policy and regression tests. Wave 1 official package pinning, SHA-256-verified download/extraction, three-ABI CMake/JNI bridge, runtime capability probe, R8 protection and Android instrumentation smoke test. The API 35 x86_64 emulator passed the JNI probe and all 40 connected tests. Debug/release unit tests, lint/check, instrumentation-test compilation and both APK builds passed.
 
-**Next:** obtain green CI results for all configured ABIs, validate the CPU smoke test and Vulkan capability probe on emulators/physical ARM64, then build Wave 2 runtime lifecycle and model-governance work. No user-facing NCNN model or editing feature is enabled before these gates pass.
+**Next:** confirm the current GitHub Actions run is green, then implement Wave 2's application-scoped runtime/session lifecycle and Wave 3's separately licensed model catalog/atomic downloads. Before selecting portrait segmentation or super-resolution weights, complete the model-rights review. Physical ARM64 Vulkan/GPU and thermal acceptance remain open. No user-facing NCNN model inference feature is enabled yet.
 
 The upgrade is considered complete only when at least one useful image workflow has passed licensing, labelled quality, physical-device and non-destructive export acceptance—not merely when the C++ library links.
