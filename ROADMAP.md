@@ -206,7 +206,7 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 
 ## M7 — NCNN Aura Vision Engine
 
-**Status: In progress — Wave 0 policy foundation committed; NCNN native runtime is not yet packaged or user-accessible.**  
+**Status: In progress — Wave 0 and the Wave 1 native runtime foundation are implemented and locally validated. Physical-device Vulkan/performance acceptance and user-facing model features remain open.**  
 **Detailed plan:** [NCNN Upgrade Blueprint](docs/NCNN_UPGRADE_BLUEPRINT.md).
 
 - [x] Review the Awesome-NCNN catalogue and inspect candidate Android/model repositories.
@@ -214,17 +214,21 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 - [x] Add a pure Kotlin, fail-closed device/model execution policy with Vulkan selection only after a native capability probe and CPU fallback.
 - [x] Add focused JVM tests for runtime availability, ABI, RAM, app heap, Vulkan selection and CPU preference.
 - [x] Pin the official Tencent NCNN 20261020 Android Vulkan package, release asset and published archive SHA-256; record upstream license/provenance.
-- [x] Add a Gradle download/extract task with SHA-256 validation and ABI-specific CMake package resolution; keep binaries in the build directory, not Git.
-- [x] Add the initial JNI bridge, lazy native version/CPU/Vulkan probe, R8 keep rule and Android instrumentation smoke test. Full lifecycle/session support remains open.
-- [ ] Verify native packaging for `arm64-v8a`, `armeabi-v7a` and `x86_64`; reject an ABI if its package is unavailable.
+- [x] Add a Gradle download/extract task with SHA-256 validation, safe archive-root/path handling and ABI-specific CMake package resolution; keep binaries in the build directory, not Git.
+- [x] Add the JNI bridge, lazy native version/CPU/Vulkan probe, R8 keep rule and Android instrumentation smoke test. Full model-session lifecycle support remains open.
+- [x] Build and package the NCNN bridge for `arm64-v8a`, `armeabi-v7a` and `x86_64` in both debug and minified release variants.
+- [x] Run `:app:check` and `:app:lint`; debug and release JVM suites each passed **319/319** with zero failures.
+- [x] Compile the NCNN Android instrumentation test and pass **40/40** connected tests on an Android 15 / API 35 x86_64 emulator, including the native runtime probe.
+- [x] Install and launch the debug APK on the API 35 emulator; the app process remained alive and the checked AndroidRuntime log window had no fatal startup exception.
+- [ ] Verify the NCNN Vulkan path on physical ARM64 Adreno and Mali devices, including a real positive device count, CPU fallback and driver-failure behavior.
 - [ ] Add the separate NCNN model catalog/download manager with per-file SHA-256, license/provenance metadata and atomic installation.
-- [ ] Prototype single-frame portrait/foreground segmentation behind a disabled feature flag.
+- [ ] Prototype single-frame portrait/foreground segmentation behind a disabled feature flag, after model-weight rights are cleared.
 - [ ] Evaluate Android super-resolution as the second feature; do not port a desktop executable unchanged.
 - [ ] Evaluate low-light/dehaze models only after the first feature passes quality and device gates.
 - [ ] Defer video interpolation until still-image inference, lifecycle and thermal behavior are accepted.
 - [ ] Complete labelled quality evaluation, physical-device profiling, privacy review and non-destructive MediaStore export acceptance.
 
-**M7 guardrail:** the Wave 0 policy code is not an NCNN runtime. No NCNN model is currently downloadable or executable from the app. A feature is not marked done when its library links; it must also pass model provenance/licensing, golden-vector, labelled-quality, physical-device and derivative-export checks.
+**M7 guardrail:** the native runtime can be loaded and probed, but no NCNN model is currently downloadable or executable as a user-facing feature. A feature is not marked done when its library links; it must also pass model provenance/licensing, golden-vector, labelled-quality, physical-device and derivative-export checks.
 
 ## Cross-milestone quality gates
 
