@@ -9,7 +9,7 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 4 December 2026
+## Repository status — 8 December 2026
 
 GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
 
@@ -51,6 +51,7 @@ The current Room database version is 13. The authoritative exports are app/schem
 
 - [Project plan](docs/PROJECT_PLAN.md) — architecture, baseline, milestones and release gates.
 - [Roadmap](ROADMAP.md) — implementation checklist, benchmark data and status.
+- [NCNN Vision Engine Upgrade Blueprint](docs/NCNN_UPGRADE_BLUEPRINT.md) — phased plan, native runtime architecture, model governance, device benchmarks and acceptance gates.
 - [Physical-device performance validation](docs/DEVICE_PERFORMANCE_VALIDATION.md) — repeatable ADB benchmark procedure and evidence requirements.
 - [Local Agent and AI Erase](docs/LOCAL_AGENT.md) — model setup, supported actions, safety boundaries and workflows.
 - [Model device compatibility](docs/MODEL_DEVICE_COMPATIBILITY.md) — RAM/heap/ABI gates and validation limits.
