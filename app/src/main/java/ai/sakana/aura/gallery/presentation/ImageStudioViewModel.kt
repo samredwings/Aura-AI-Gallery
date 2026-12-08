@@ -88,6 +88,7 @@ class ImageStudioViewModel @Inject constructor(
             .onSuccess {
                 _state.value = _state.value.copy(
                     isTokenConfigured = false,
+                    secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
                     status = "Hugging Face token removed.",
                     error = null,
                 )

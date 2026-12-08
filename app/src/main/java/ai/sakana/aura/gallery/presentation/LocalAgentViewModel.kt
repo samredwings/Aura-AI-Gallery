@@ -295,7 +295,15 @@ class LocalAgentViewModel @Inject constructor(
         stopColabHealthMonitor()
         colabCredentialStore.clear()
         _state.update {
-            it.copy(colabUrl = "", colabConfigured = false, colabConnected = false, colabChecking = false, colabStatus = "Not connected", colabError = null)
+            it.copy(
+                colabUrl = "",
+                colabConfigured = false,
+                colabConnected = false,
+                colabChecking = false,
+                colabStatus = "Not connected",
+                colabError = null,
+                colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
+            )
         }
     }
 

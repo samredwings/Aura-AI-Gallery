@@ -74,7 +74,12 @@ jobs:
             echo "::error::No release APK was produced."
             exit 1
           fi
-          apksigner verify --verbose "$APK_PATH"
+          APKSIGNER_PATH="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER_PATH" ]]; then
+            echo "::error::Android build-tools apksigner was not found."
+            exit 1
+          fi
+          "$APKSIGNER_PATH" verify --verbose "$APK_PATH"
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
