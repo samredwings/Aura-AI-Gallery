@@ -1,8 +1,10 @@
 import java.net.URL
 import java.net.URI
+import java.io.File
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -36,6 +38,109 @@ val releaseSigningValues = listOf(
     "AURA_RELEASE_KEY_PASSWORD",
 ).associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
 val releaseSigningConfigured = releaseSigningValues.values.all { it != null }
+
+private const val NCNN_RELEASE_TAG = "20261020"
+private const val NCNN_ANDROID_ARCHIVE_SHA256 = "6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086"
+private const val NCNN_ANDROID_ARCHIVE_URL =
+    "https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android-vulkan.zip"
+
+val ncnnPackageRoot = layout.buildDirectory.dir("ncnn/ncnn-20261020-android-vulkan")
+val ncnnArchiveFile = layout.buildDirectory.file("ncnn/ncnn-20261020-android-vulkan.zip")
+
+fun calculateSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+}
+
+val downloadNcnnAndroid by tasks.registering {
+    val requiredAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    val archive = ncnnArchiveFile.get().asFile
+    val packageRoot = ncnnPackageRoot.get().asFile
+    val configFiles = requiredAbis.map { abi ->
+        File(packageRoot, "$abi/lib/cmake/ncnn/ncnnConfig.cmake")
+    }
+
+    outputs.file(archive)
+    outputs.dir(packageRoot)
+    outputs.upToDateWhen {
+        archive.isFile &&
+            calculateSha256(archive) == NCNN_ANDROID_ARCHIVE_SHA256 &&
+            configFiles.all(File::isFile)
+    }
+
+    doLast {
+        archive.parentFile.mkdirs()
+        if (!archive.isFile || calculateSha256(archive) != NCNN_ANDROID_ARCHIVE_SHA256) {
+            val temporaryArchive = File(archive.parentFile, archive.name + ".download")
+            try {
+                URI.create(NCNN_ANDROID_ARCHIVE_URL).toURL()
+                    .openConnection().apply {
+                        connectTimeout = 60_000
+                        readTimeout = 180_000
+                    }
+                    .getInputStream().use { input ->
+                        temporaryArchive.outputStream().buffered().use(input::copyTo)
+                    }
+                val actualSha256 = calculateSha256(temporaryArchive)
+                check(actualSha256 == NCNN_ANDROID_ARCHIVE_SHA256) {
+                    "NCNN Android archive SHA-256 mismatch: $actualSha256"
+                }
+                Files.move(
+                    temporaryArchive.toPath(),
+                    archive.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } finally {
+                temporaryArchive.delete()
+            }
+        }
+
+        if (!configFiles.all(File::isFile)) {
+            val temporaryRoot = File(packageRoot.parentFile, packageRoot.name + ".extracting")
+            temporaryRoot.deleteRecursively()
+            temporaryRoot.mkdirs()
+            try {
+                val canonicalRoot = temporaryRoot.canonicalFile
+                ZipFile(archive).use { zip ->
+                    zip.entries().asSequence().forEach { entry ->
+                        val destination = File(canonicalRoot, entry.name).canonicalFile
+                        require(destination.toPath().startsWith(canonicalRoot.toPath())) {
+                            "NCNN archive contains an unsafe path: ${entry.name}"
+                        }
+                        if (entry.isDirectory) {
+                            destination.mkdirs()
+                        } else {
+                            destination.parentFile.mkdirs()
+                            zip.getInputStream(entry).use { input ->
+                                destination.outputStream().buffered().use(input::copyTo)
+                            }
+                        }
+                    }
+                }
+
+                val missingConfigs = requiredAbis.filter { abi ->
+                    !File(temporaryRoot, "$abi/lib/cmake/ncnn/ncnnConfig.cmake").isFile
+                }
+                check(missingConfigs.isEmpty()) {
+                    "NCNN archive is missing CMake packages for ABIs: ${missingConfigs.joinToString()}"
+                }
+
+                packageRoot.deleteRecursively()
+                Files.move(temporaryRoot.toPath(), packageRoot.toPath())
+            } finally {
+                temporaryRoot.deleteRecursively()
+            }
+        }
+    }
+}
 
 val sceneEmbeddingModel = layout.projectDirectory.file("src/main/assets/mobilenet_v3_small.tflite")
 val sceneEmbeddingModelSha256 = "bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40"
@@ -134,11 +239,29 @@ val downloadFaceEmbeddingModel by tasks.registering {
     }
 }
 
-tasks.named("preBuild").configure { dependsOn(downloadSceneEmbeddingModel, downloadFaceEmbeddingModel) }
+tasks.named("preBuild").configure {
+    dependsOn(downloadSceneEmbeddingModel, downloadFaceEmbeddingModel, downloadNcnnAndroid)
+}
+
+// CMake configuration happens before the Android preBuild task. Make the pinned NCNN package
+// available before every ABI/variant native configure and build task.
+tasks.configureEach {
+    if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
+        dependsOn(downloadNcnnAndroid)
+    }
+}
 
 android {
     namespace = "ai.sakana.aura.gallery"
     compileSdk = 36
+    ndkVersion = "30.0.16248370"
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     defaultConfig {
         applicationId = "ai.sakana.aura.gallery"
@@ -152,6 +275,15 @@ android {
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DNCNN_ROOT=${ncnnPackageRoot.get().asFile.absolutePath}",
+                    "-DAURA_NCNN_VERSION=$NCNN_RELEASE_TAG",
+                )
+            }
+        }
     }
 
     buildFeatures {
