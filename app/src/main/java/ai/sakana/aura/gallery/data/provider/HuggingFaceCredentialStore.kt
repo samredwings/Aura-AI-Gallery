@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import ai.sakana.aura.gallery.data.credential.SecureCredentialRead
 import ai.sakana.aura.gallery.domain.provider.HuggingFaceImageRules
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -17,6 +18,9 @@ class HuggingFaceCredentialStore @Inject constructor(
     @Volatile private var preferences: SharedPreferences? = null
 
     @Volatile var initializationError: String? = null
+        private set
+
+    @Volatile var readError: String? = null
         private set
 
     init { initialize() }
@@ -41,24 +45,38 @@ class HuggingFaceCredentialStore @Inject constructor(
             ?: result.exceptionOrNull()?.let { "Android secure storage could not be initialized. Check the device lock screen and retry." }
     }
 
-    fun isConfigured(): Boolean = runCatching {
+    fun isConfigured(): Boolean = readCredential {
         !preferences?.getString(KEY_TOKEN, null).isNullOrBlank()
-    }.getOrDefault(false)
+    } ?: false
 
-    fun token(): String? = runCatching {
+    fun token(): String? = readCredential {
         preferences?.getString(KEY_TOKEN, null)?.takeIf(HuggingFaceImageRules::isValidToken)
-    }.getOrNull()
+    }
 
     fun save(token: String) {
         require(HuggingFaceImageRules.isValidToken(token)) { "Enter a valid Hugging Face access token." }
         val prefs = requireNotNull(preferences) { "Secure credential storage is unavailable. ${initializationError.orEmpty()}" }
         check(prefs.edit().putString(KEY_TOKEN, token).commit()) { "Hugging Face token could not be saved securely." }
+        readError = null
     }
 
     fun clear() {
         val prefs = preferences ?: return
         check(prefs.edit().remove(KEY_TOKEN).commit()) { "Hugging Face token could not be removed from secure storage." }
+        readError = null
     }
+
+    private fun <T> readCredential(read: () -> T): T? =
+        when (val result = SecureCredentialRead.capture(read)) {
+            is SecureCredentialRead.Value -> {
+                readError = null
+                result.value
+            }
+            is SecureCredentialRead.Unreadable -> {
+                readError = result.message
+                null
+            }
+        }
 
     private companion object {
         const val PREFERENCES_NAME = "aura_huggingface_credentials"

@@ -51,6 +51,7 @@ data class AiEraseUiState(
     val error: String? = null,
     val savedVersionUri: String? = null,
     val colabConfigured: Boolean = false,
+    val colabStorageError: String? = null,
 )
 
 @HiltViewModel
@@ -64,11 +65,23 @@ class AiEraseViewModel @Inject constructor(
     private val previewBitmapLeases = BitmapLeaseRegistry<Bitmap> { bitmap ->
         if (!bitmap.isRecycled) bitmap.recycle()
     }
-    private val _state = MutableStateFlow(AiEraseUiState(colabConfigured = colabCredentialStore.load() != null))
+    private val initialColabCredentials = colabCredentialStore.load()
+    private val _state = MutableStateFlow(
+        AiEraseUiState(
+            colabConfigured = initialColabCredentials != null,
+            colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
+        ),
+    )
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
 
     fun refreshColabConfiguration() {
-        _state.update { it.copy(colabConfigured = colabCredentialStore.load() != null) }
+        val credentials = colabCredentialStore.load()
+        _state.update {
+            it.copy(
+                colabConfigured = credentials != null,
+                colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
+            )
+        }
     }
 
     internal fun disposePreviewBitmap(bitmap: Bitmap) {
@@ -141,7 +154,16 @@ class AiEraseViewModel @Inject constructor(
                 AiEraseEngine.ON_DEVICE -> "Download the LaMa inpainting model from Aura Agent first."
                 AiEraseEngine.COLAB_GPU -> "Connect the Colab bridge in Aura Agent before using Cloud GPU."
             }
-            _state.update { it.copy(error = message, savedVersionUri = null) }
+            val storageError = if (engine == AiEraseEngine.COLAB_GPU) {
+                colabCredentialStore.initializationError ?: colabCredentialStore.readError
+            } else null
+            _state.update {
+                it.copy(
+                    error = storageError ?: message,
+                    savedVersionUri = null,
+                    colabStorageError = storageError,
+                )
+            }
             return
         }
         _state.update { it.copy(isProcessing = true, error = null, savedVersionUri = null) }
@@ -207,6 +229,7 @@ class AiEraseViewModel @Inject constructor(
                             error = null,
                             savedVersionUri = savedUri.toString(),
                             colabConfigured = colabCredentialStore.load() != null,
+                            colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
                         )
                     }
                 }
@@ -221,6 +244,7 @@ class AiEraseViewModel @Inject constructor(
                             error = error.message ?: "Aura couldn't remove the selected area.",
                             savedVersionUri = null,
                             colabConfigured = colabCredentialStore.load() != null,
+                            colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
                         )
                     }
                 }

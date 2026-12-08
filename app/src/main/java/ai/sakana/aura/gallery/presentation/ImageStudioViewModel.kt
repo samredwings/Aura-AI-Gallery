@@ -62,7 +62,7 @@ class ImageStudioViewModel @Inject constructor(
     private val _state = MutableStateFlow(
         ImageStudioUiState(
             isTokenConfigured = credentialStore.isConfigured(),
-            secureStorageError = credentialStore.initializationError,
+            secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
         ),
     )
     val state: StateFlow<ImageStudioUiState> = _state.asStateFlow()
@@ -99,7 +99,7 @@ class ImageStudioViewModel @Inject constructor(
         credentialStore.retryInitialization()
         _state.value = _state.value.copy(
             isTokenConfigured = credentialStore.isConfigured(),
-            secureStorageError = credentialStore.initializationError,
+            secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
         )
     }
 
@@ -120,9 +120,11 @@ class ImageStudioViewModel @Inject constructor(
         }
         val token = credentialStore.token()
         if (token == null) {
+            val storageError = credentialStore.initializationError ?: credentialStore.readError
             _state.value = _state.value.copy(
                 isTokenConfigured = false,
-                error = "Save a Hugging Face token with Inference Providers permission first.",
+                secureStorageError = storageError,
+                error = storageError ?: "Save a Hugging Face token with Inference Providers permission first.",
                 savedUri = null,
             )
             return
@@ -185,6 +187,7 @@ class ImageStudioViewModel @Inject constructor(
                     error = error.message ?: "Hugging Face image generation failed.",
                     savedUri = null,
                     isTokenConfigured = credentialStore.isConfigured(),
+                    secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
                 )
             } finally {
                 if (_state.value.isGenerating) {

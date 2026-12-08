@@ -29,7 +29,7 @@ internal class AgentMessageStreamDecoder {
         if (raw.length >= limit && !hasClosingQuote(raw, valueStart, limit)) {
             isTruncated = true
         }
-        return readPartialString(raw.toString(), valueStart)
+        return readPartialString(raw.toString(), valueStart).take(MAX_MESSAGE_BUFFER_CHARS)
     }
 
     /** Walks top-level properties and skips complete non-message JSON values safely. */
