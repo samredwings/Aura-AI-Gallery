@@ -94,6 +94,7 @@ internal class NcnnRuntimeLifecycleController(
                     NcnnRuntimeState.NotInstalled
                 else -> NcnnRuntimeState.Unavailable(result.reason)
             }
+            else -> NcnnRuntimeState.Failed
         }
         mutableState.value
     }
