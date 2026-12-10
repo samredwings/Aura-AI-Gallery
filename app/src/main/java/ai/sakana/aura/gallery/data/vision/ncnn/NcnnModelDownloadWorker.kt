@@ -332,6 +332,7 @@ internal class NcnnModelDownloadException(
 
 internal object NcnnModelDownloadPolicy {
     const val MAX_RETRIES = 3
+    const val MAX_REDIRECTS = 5
 
     fun isRedirect(statusCode: Int): Boolean =
         statusCode == 301 || statusCode == 302 || statusCode == 303 ||
