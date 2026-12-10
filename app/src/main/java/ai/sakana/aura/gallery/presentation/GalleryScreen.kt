@@ -368,13 +368,13 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         if (!AgentActionPolicy.authorizeTrash(originalPrompt)) error("I won't move media to Trash because your original request didn't explicitly ask to delete, trash, or move it to Recently Deleted.")
                         val query = args["query"].orEmpty()
                         val matches = if (query.equals("selected", true)) visibleItems.filter { it.contentUri in selected }
-                            else matchingMedia(query, "all", visibleItems)
+                            else AgentMediaSearch.matchingMedia(query, "all", visibleItems)
                         if (matches.isEmpty()) error("No matching photos or videos were found. Nothing was moved.")
                         pendingTrashUris = matches.map(MediaItem::contentUri).distinct()
                         "Found ${matches.size} matching item(s). Review the Recently Deleted confirmation in Aura to move them into the recoverable bin. Permanent deletion is not available."
                     }
                     "restore_from_trash" -> {
-                        val matches = matchingMedia(args["query"].orEmpty(), "all", visibleTrashedItems)
+                        val matches = AgentMediaSearch.matchingMedia(args["query"].orEmpty(), "all", visibleTrashedItems)
                         if (matches.isEmpty()) error("No matching items were found in Recently Deleted.")
                         matches.forEach { viewModel.restoreFromTrash(it.contentUri) }
                         "Requested restore for ${matches.size} item(s) from Recently Deleted."
