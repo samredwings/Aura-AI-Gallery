@@ -13,6 +13,12 @@ import java.util.Locale
 import java.util.Properties
 import java.util.UUID
 
+internal enum class NcnnModelInstalledState {
+    NOT_INSTALLED,
+    INSTALLED,
+    CORRUPT,
+}
+
 internal sealed interface NcnnModelInstallResult {
     data class Installed(val directory: File) : NcnnModelInstallResult
     data class AlreadyInstalled(val directory: File) : NcnnModelInstallResult
@@ -31,6 +37,15 @@ internal sealed interface NcnnModelInstallResult {
 internal class NcnnModelInstaller(
     private val modelRoot: File,
 ) {
+    fun inspectInstalled(spec: NcnnModelSpec): NcnnModelInstalledState {
+        val directory = File(File(modelRoot.canonicalFile, spec.id), spec.version)
+        return when {
+            !directory.exists() -> NcnnModelInstalledState.NOT_INSTALLED
+            isVerifiedInstall(directory, spec) -> NcnnModelInstalledState.INSTALLED
+            else -> NcnnModelInstalledState.CORRUPT
+        }
+    }
+
     @Synchronized
     fun install(
         spec: NcnnModelSpec,
