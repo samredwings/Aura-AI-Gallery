@@ -21,7 +21,7 @@ class NcnnRuntimeManagerTest {
     )
 
     @Test
-    fun runtimeStartsNotLoadedAndProbeIsExplicit() {
+    fun runtimeStartsNotLoadedAndProbeIsExplicit() = runBlocking {
         var calls = 0
         val manager = NcnnRuntimeLifecycleController {
             calls += 1
