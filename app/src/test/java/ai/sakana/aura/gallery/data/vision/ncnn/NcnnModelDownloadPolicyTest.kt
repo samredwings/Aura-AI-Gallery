@@ -18,6 +18,11 @@ class NcnnModelDownloadPolicyTest {
     }
 
     @Test
+    fun redirectLimitIsBounded() {
+        assertEquals(5, NcnnModelDownloadPolicy.MAX_REDIRECTS)
+    }
+
+    @Test
     fun redirectsMustStayOnHttpsAndCannotEmbedCredentials() {
         val source = URL("https://models.example/model.bin")
         assertEquals(
