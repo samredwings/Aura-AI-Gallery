@@ -116,6 +116,29 @@ class NcnnModelInstallerTest {
     }
 
     @Test
+    fun repositoryUrlRejectsEmbeddedCredentials() {
+        val fixture = fixture()
+        val result = runCatching {
+            fixture.spec.copy(sourceRepositoryUrl = "https://user:secret@example.invalid/aura/model")
+        }
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun modifiedInstallationManifestIsNotTrustedOnRepeatInstall() {
+        val fixture = fixture()
+        val installer = NcnnModelInstaller(temporaryFolder.newFolder("manifest-models"))
+        val first = installer.install(fixture.spec, eligibleDevice, fixture.files)
+            as NcnnModelInstallResult.Installed
+        val manifest = File(first.directory, "aura-model.properties")
+        manifest.appendText("\nsourceRepositoryUrl=https://attacker.invalid/replaced\n")
+
+        val result = installer.install(fixture.spec, eligibleDevice, fixture.files)
+
+        assertEquals(NcnnModelInstallResult.ExistingVersionCorrupt, result)
+    }
+
+    @Test
     fun artifactMetadataRejectsUnsafeNamesAndNonHttpsUrls() {
         val result = runCatching {
             NcnnModelArtifact(

@@ -64,8 +64,14 @@ data class NcnnModelSpec(
         require(version.matches(SAFE_VERSION) && !version.contains("..")) { "NCNN model version is not safe." }
         require(displayName.isNotBlank()) { "NCNN model display name must not be blank." }
         val repository = URI(sourceRepositoryUrl)
-        require(repository.scheme.equals("https", ignoreCase = true) && !repository.host.isNullOrBlank()) {
-            "NCNN source repository must use HTTPS."
+        require(
+            repository.scheme.equals("https", ignoreCase = true) &&
+                !repository.host.isNullOrBlank() &&
+                repository.userInfo == null &&
+                repository.query == null &&
+                repository.fragment == null,
+        ) {
+            "NCNN source repository must use a credential-free HTTPS repository URL."
         }
         require(sourceRevision.matches(COMMIT_SHA)) {
             "NCNN source revision must be pinned to a full 40-character commit SHA."

@@ -111,10 +111,12 @@ internal class NcnnModelInstaller(
         val manifest = File(directory, MANIFEST_FILE)
         if (!manifest.isFile) return false
         val properties = Properties()
-        runCatching { FileInputStream(manifest).use(properties::load) }.getOrElse { return false }
+        runCatching { FileInputStream(manifest).use { properties.load(it) } }.getOrElse { return false }
 
         if (properties.getProperty("modelId") != spec.id ||
             properties.getProperty("version") != spec.version ||
+            properties.getProperty("sourceRepositoryUrl") != spec.sourceRepositoryUrl ||
+            properties.getProperty("redistributionApproved") != "true" ||
             properties.getProperty("sourceRevision") != spec.sourceRevision ||
             properties.getProperty("sourceCodeLicenseSpdx") != spec.sourceCodeLicenseSpdx ||
             properties.getProperty("weightsLicenseSpdx") != spec.weightsLicenseSpdx
@@ -132,6 +134,7 @@ internal class NcnnModelInstaller(
             setProperty("version", spec.version)
             setProperty("sourceRepositoryUrl", spec.sourceRepositoryUrl)
             setProperty("sourceRevision", spec.sourceRevision)
+            setProperty("redistributionApproved", spec.redistributionApproved.toString())
             setProperty("sourceCodeLicenseSpdx", spec.sourceCodeLicenseSpdx.orEmpty())
             setProperty("weightsLicenseSpdx", spec.weightsLicenseSpdx.orEmpty())
             spec.artifacts.forEach { artifact ->
