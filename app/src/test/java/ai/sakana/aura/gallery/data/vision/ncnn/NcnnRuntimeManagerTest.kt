@@ -14,6 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NcnnRuntimeManagerTest {
+    private fun runtimeController(probe: () -> NcnnRuntimeProbe) =
+        NcnnRuntimeLifecycleController(probe = probe)
+
     private fun readyProbe() = NcnnRuntimeProbe.Ready(
         release = NcnnRuntimeLoader.EXPECTED_RELEASE,
         cpuCount = 8,
@@ -23,7 +26,7 @@ class NcnnRuntimeManagerTest {
     @Test
     fun runtimeStartsNotLoadedAndProbeIsExplicit() = runBlocking {
         var calls = 0
-        val manager = NcnnRuntimeLifecycleController {
+        val manager = runtimeController {
             calls += 1
             readyProbe()
         }
@@ -37,7 +40,7 @@ class NcnnRuntimeManagerTest {
 
     @Test
     fun missingNativeLibraryMapsToNotInstalled() = runBlocking {
-        val manager = NcnnRuntimeLifecycleController {
+        val manager = runtimeController {
             NcnnRuntimeProbe.Unavailable(NcnnRuntimeUnavailableReason.NATIVE_LIBRARY_MISSING)
         }
 
@@ -47,7 +50,7 @@ class NcnnRuntimeManagerTest {
 
     @Test
     fun unsupportedRuntimeRemainsUnavailable() = runBlocking {
-        val manager = NcnnRuntimeLifecycleController {
+        val manager = runtimeController {
             NcnnRuntimeProbe.Unavailable(NcnnRuntimeUnavailableReason.RELEASE_MISMATCH)
         }
 
@@ -60,7 +63,7 @@ class NcnnRuntimeManagerTest {
 
     @Test
     fun unexpectedProbeFailureBecomesFailedWithoutCrashingCaller() = runBlocking {
-        val manager = NcnnRuntimeLifecycleController {
+        val manager = runtimeController {
             throw IllegalStateException("native probe failed")
         }
 
@@ -73,7 +76,7 @@ class NcnnRuntimeManagerTest {
         val calls = AtomicInteger()
         val probeEntered = CountDownLatch(1)
         val releaseProbe = CountDownLatch(1)
-        val manager = NcnnRuntimeLifecycleController {
+        val manager = runtimeController {
             calls.incrementAndGet()
             probeEntered.countDown()
             check(releaseProbe.await(5, TimeUnit.SECONDS)) {
@@ -118,7 +121,7 @@ class NcnnRuntimeManagerTest {
     @Test
     fun inferencePermitRejectsUnavailableRuntime() = runBlocking {
         var invoked = false
-        val manager = NcnnRuntimeLifecycleController {
+        val manager = runtimeController {
             NcnnRuntimeProbe.Unavailable(NcnnRuntimeUnavailableReason.CPU_BACKEND_UNAVAILABLE)
         }
 
