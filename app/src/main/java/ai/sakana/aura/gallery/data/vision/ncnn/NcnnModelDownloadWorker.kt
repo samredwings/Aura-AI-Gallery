@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
  * catalog is empty; it never accepts a URL, hash or target path from WorkManager input data.
  */
 @HiltWorker
-class NcnnModelDownloadWorker @AssistedInject constructor(
+class NcnnModelDownloadWorker @AssistedInject internal constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val modelManager: NcnnModelManager,
