@@ -31,6 +31,7 @@ class NcnnRuntimeManagerTest {
         assertEquals(NcnnRuntimeState.NotLoaded, manager.state.value)
         assertEquals(0, calls)
         assertTrue(manager.initialize() is NcnnRuntimeState.Ready)
+        assertTrue(manager.initialize() is NcnnRuntimeState.Ready)
         assertEquals(1, calls)
     }
 

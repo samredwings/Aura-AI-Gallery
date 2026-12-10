@@ -104,15 +104,13 @@ internal class NcnnRuntimeLifecycleController(
     suspend fun <T> withInferencePermit(
         block: suspend (NcnnRuntimeState.Ready) -> T,
     ): T {
-        val runtime = initialize() as? NcnnRuntimeState.Ready
-            ?: throw NcnnRuntimeNotReadyException(state.value)
-
+        initialize()
         return inferencePermits.withPermit {
-            // Re-check after waiting: a future lifecycle reset must not hand a stale ready state
-            // to work that was queued before the reset.
-            val latest = state.value as? NcnnRuntimeState.Ready
+            // Read the state only after acquiring the slot so queued work cannot retain a stale
+            // runtime snapshot if lifecycle reset support is added later.
+            val runtime = state.value as? NcnnRuntimeState.Ready
                 ?: throw NcnnRuntimeNotReadyException(state.value)
-            block(if (latest == runtime) latest else latest)
+            block(runtime)
         }
     }
 }
