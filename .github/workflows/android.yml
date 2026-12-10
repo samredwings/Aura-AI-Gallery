@@ -97,6 +97,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          # Keep userdata below the hosted runner's available disk budget.
+          disk-size: 2048M
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           disable-animations: true
@@ -178,6 +180,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          # Keep userdata below the hosted runner's available disk budget.
+          disk-size: 2048M
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           disable-animations: true

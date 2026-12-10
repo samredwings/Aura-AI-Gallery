@@ -30,3 +30,19 @@ for fragment in required:
         raise SystemExit(f"FAIL: KVM setup is missing required operation: {fragment}")
 
 print("PASS: Android API matrix enables KVM before launching instrumentation emulators")
+
+# Both emulator jobs must cap the AVD userdata partition. The runner's default 7.3 GB
+# allocation exceeded the available 3.3 GB in the failed API 35 boot on 10 Dec 2026.
+emulator_steps = (
+    "      - name: Run Room migration tests on Android emulator\n",
+    "      - name: Run instrumentation suite on Android API ${{ matrix.api-level }}\n",
+)
+for marker in emulator_steps:
+    if marker not in text:
+        raise SystemExit(f"FAIL: expected emulator step is missing: {marker.strip()}")
+    body = text.split(marker, 1)[1].split("\n      - name:", 1)[0]
+    if not re.search(r"(?m)^\s+disk-size:\s*2048M\s*$", body):
+        raise SystemExit(f"FAIL: emulator step must set disk-size: 2048M: {marker.strip()}")
+
+if len(re.findall(r"(?m)^\s+uses: reactivecircus/android-emulator-runner@v2\s*$", text)) != 2:
+    raise SystemExit("FAIL: expected exactly two emulator-runner step definitions")
