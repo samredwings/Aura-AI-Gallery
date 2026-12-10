@@ -35,6 +35,7 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
@@ -230,23 +231,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
 
     suspend fun executeAgentActions(actions: List<PendingAgentAction>) {
         if (actions.isEmpty()) return
-        fun matchingMedia(query: String, mediaType: String, source: List<MediaItem>): List<MediaItem> {
-            val terms = query.trim().lowercase(Locale.ROOT)
-            val typed = source.filter { item ->
-                when (mediaType.lowercase(Locale.ROOT)) {
-                    "photo", "photos", "image", "images" -> !item.isVideo
-                    "video", "videos" -> item.isVideo
-                    else -> true
-                }
-            }
-            if (terms.isBlank() || terms == "all" || terms == "everything" || terms == "latest" || terms == "latest photo" || terms == "latest video") return typed
-            return typed.filter { item ->
-                item.displayName.orEmpty().contains(terms, ignoreCase = true) ||
-                    item.bucketName.contains(terms, ignoreCase = true) ||
-                    item.relativePath.contains(terms, ignoreCase = true) ||
-                    item.mimeType.orEmpty().contains(terms, ignoreCase = true)
-            }
-        }
         val results = mutableListOf<Pair<String, String>>()
         val originalPrompt = actions.first().originalUserPrompt
         actions.forEach { action ->
@@ -276,7 +260,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         "Opened ${args["screen"] ?: "the requested Aura screen"}."
                     }
                     "search_media" -> {
-                        val matches = matchingMedia(args["query"].orEmpty(), args["media_type"].orEmpty(), visibleItems)
+                        val matches = AgentMediaSearch.matchingMedia(args["query"].orEmpty(), args["media_type"].orEmpty(), visibleItems)
                             .sortedByDescending(MediaItem::dateTakenEpochMillis).take(16)
                         val array = org.json.JSONArray()
                         matches.forEach { item ->
@@ -302,7 +286,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                     "open_ai_erase" -> {
                         val query = args["query"].orEmpty()
-                        val found = matchingMedia(query, "photo", visibleItems)
+                        val found = AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
                             .maxByOrNull(MediaItem::dateTakenEpochMillis)
                             ?: error("I couldn't find an accessible photo matching '${query.ifBlank { "latest photo" }}'.")
                         aiErasePrompt = args["operation"] ?: originalPrompt
@@ -313,7 +297,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                     "open_tone_editor" -> {
                         val query = args["query"].orEmpty()
-                        val found = matchingMedia(query, "photo", visibleItems)
+                        val found = AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
                             .maxByOrNull(MediaItem::dateTakenEpochMillis)
                             ?: error("I couldn't find an accessible photo to edit.")
                         editing = found
