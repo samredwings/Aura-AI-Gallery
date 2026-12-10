@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
@@ -233,7 +234,7 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
             if (NcnnModelDownloadPolicy.isRedirect(status)) {
                 val location = connection.getHeaderField("Location")
                 connection.disconnect()
-                if (redirects >= MAX_REDIRECTS) {
+                if (redirects >= NcnnModelDownloadPolicy.MAX_REDIRECTS) {
                     throw NcnnModelDownloadException("The model server redirected too many times.", false)
                 }
                 currentUrl = try {
@@ -298,7 +299,6 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
         private const val BUFFER_SIZE = 256 * 1024
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 90_000
-        private const val MAX_REDIRECTS = 5
         private const val USER_AGENT = "Aura-AI-Gallery/1.0"
         private const val CHANNEL_ID = "aura_ncnn_model_downloads"
         private const val NOTIFICATION_ID = 75200
@@ -356,7 +356,7 @@ internal object NcnnModelDownloadPolicy {
         require(
             target.protocol.equals("https", ignoreCase = true) &&
                 target.host.isNotBlank() &&
-                target.userInfo == null,
+                URI(target.toExternalForm()).userInfo == null,
         ) {
             "Model downloads must remain on credential-free HTTPS URLs."
         }
