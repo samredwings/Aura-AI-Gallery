@@ -1,87 +1,38 @@
 package ai.sakana.aura.gallery.presentation
 
-import android.content.ClipData
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
-import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.net.Uri
 import android.os.Build
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.app.ActivityCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil3.compose.AsyncImage
-import ai.sakana.aura.gallery.BuildConfig
-import ai.sakana.aura.gallery.diagnostics.DiagnosticReportExporter
 import ai.sakana.aura.gallery.design.AuraTokens
-import ai.sakana.aura.gallery.design.AuraToneColorMatrix
 import ai.sakana.aura.gallery.ui.edit.ExportProgressSheet
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
-import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
@@ -90,17 +41,12 @@ import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
-import ai.sakana.aura.gallery.domain.editing.EditParams
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import ai.sakana.aura.gallery.ui.dedup.DuplicateReviewScreen
-import ai.sakana.aura.gallery.domain.recognition.DetectedFace
-import ai.sakana.aura.gallery.domain.recognition.PersonCluster
 import ai.sakana.aura.gallery.platform.MediaAccessLevel
 import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import timber.log.Timber
 
@@ -943,41 +889,4 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             Spacer(Modifier.height(18.dp))
         }
     }
-}
-
-private fun readGrantedMediaTypes(context: Context): Set<String> {
-    val granted = MediaPermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT).filter {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-    }.toSet()
-    return MediaPermissionPolicy.visibleMediaTypes(Build.VERSION.SDK_INT, granted)
-}
-
-private fun readMediaAccess(context: Context): MediaAccessLevel {
-    val granted = MediaPermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT).filter {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-    }.toSet()
-    return MediaPermissionPolicy.resolveAccess(Build.VERSION.SDK_INT, granted)
-}
-
-private fun shareMedia(context: Context, items: List<MediaItem>) {
-    if (items.isEmpty()) return
-    val uris = ArrayList<Uri>().apply { items.forEach { add(it.contentUri.toUri()) } }
-    val mimeTypes = items.map { it.mimeType?.takeIf(String::isNotBlank) ?: if (it.isVideo) "video/*" else "image/*" }.distinct()
-    val mimeType = when {
-        mimeTypes.size == 1 -> mimeTypes.first()
-        items.all(MediaItem::isVideo) -> "video/*"
-        items.all { !it.isVideo } -> "image/*"
-        else -> "*/*"
-    }
-    val intent = if (uris.size == 1) {
-        Intent(Intent.ACTION_SEND).apply { type = mimeType; putExtra(Intent.EXTRA_STREAM, uris.first()) }
-    } else {
-        Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = mimeType; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
-    }.apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        clipData = ClipData.newUri(context.contentResolver, "Aura media", uris.first()).also { clip ->
-            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-        }
-    }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Share media")) }
 }
