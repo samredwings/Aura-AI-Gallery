@@ -10,7 +10,7 @@ This roadmap describes the current Android source, not the historic account bran
 
 - GitHub's live branch inventory was checked on 10 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
 - Room database version is 14. The checked-in v7 schema is the historical migration baseline; v14 is the current generated schema, with v13 retained as the immediate migration source for character-reference links, v12 retained for durable Local Agent pending actions, and v11 retained as the v11→v12 Generation Intelligence migration source.
-- Latest main-HEAD verification: [workflow run #355](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48098462870) passed on commit `6569ea05946caf5289e0f77f9c6ff55fae18ccb0`. All three jobs passed: `verify`, Android API 36 instrumentation, and Android API 34 instrumentation. The run includes Kotlin compile/tests/lint, debug and minified release APK builds, Room schema checks, and migration instrumentation. CI does not prove physical-device performance or a live Colab account/session.
+- Latest completed green application-source verification: [workflow run #355](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48098462870) passed on application-source revision `6569ea05946caf5289e0f77f9c6ff55fae18ccb0`. All three jobs passed: `verify`, Android API 36 instrumentation, and Android API 34 instrumentation. Later commits on `main` in this reconciliation sequence changed documentation only; they did not alter the tested application source. The run includes Kotlin compile/tests/lint, debug and minified release APK builds, Room schema checks, and migration instrumentation. CI does not prove physical-device performance or a live Colab account/session.
 - CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
 
 ## M0 — Android build foundation
@@ -267,7 +267,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 
 | Date | Update |
 |---|---|
-| 2026-12-10 | Reconciled the active roadmap and audit report against main HEAD `6569ea0`. GitHub Actions run #355 passed all three jobs (`verify`, API 36 instrumentation and API 34 instrumentation); current main remains the only live branch. Physical-device, live Colab and signed-release acceptance remain separate open gates. |
+| 2026-12-10 | Reconciled the active roadmap and audit report against the latest green application-source revision `6569ea0`. GitHub Actions run #355 passed all three jobs (`verify`, API 36 instrumentation and API 34 instrumentation); current main remains the only live branch. Physical-device, live Colab and signed-release acceptance remain separate open gates. |
 | 2026-11-19 | Established the Android build foundation, MediaStore/Photo Picker gallery, Compose design system and initial roadmap. |
 | 2026-11-19 | Added scene feature extraction, video-frame sampling, AI Set persistence and user management. Initial runtime smoke tests were synthetic/emulator tests, not labelled accuracy evaluations. |
 | 2026-11-20 | Hardened Room error handling, permission denial/settings routing and stale-cache visibility after permission revocation; API 35 emulator permission transitions passed. |
