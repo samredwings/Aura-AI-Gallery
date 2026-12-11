@@ -51,6 +51,13 @@ class MediaItemDaoTest {
     fun mediaStoreMetadataRefreshPreservesDependentEditHistory() = runBlocking {
         val media = mediaItem()
         dao.upsertAll(listOf(media))
+        val mediaId = dao.getAvailableNotTrashed().single().id
+        database.generationIntelligenceDao().upsertProvenance(
+            GenerationProvenanceEntity(
+                mediaItemId = mediaId,
+                extractedAtEpochMillis = 8_000L,
+            ),
+        )
         database.editHistoryDao().insertActive(
             EditHistoryEntity(
                 contentUri = media.contentUri,
@@ -66,6 +73,7 @@ class MediaItemDaoTest {
         dao.upsertAll(listOf(media.copy(displayName = "renamed.jpg", dateModifiedEpochMillis = 9_000L)))
 
         assertTrue(database.editHistoryDao().getAllForUri(media.contentUri).single().isActive)
+        assertTrue(database.generationIntelligenceDao().getProvenance(mediaId) != null)
         assertTrue(dao.getAvailableNotTrashed().single().displayName == "renamed.jpg")
     }
 
