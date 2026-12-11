@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Aura AI ギャラリー</string>
+    <string name="nav_photos">写真</string>
+    <string name="nav_albums">アルバム</string>
+    <string name="nav_explore">探す</string>
+    <string name="agent_edit_selected_photo">選択した写真を編集</string>
+    <string name="agent_view_selected_media_information">選択したメディア情報を表示</string>
+    <string name="agent_chat_with_aura">Aura Agent とチャット</string>
+    <string name="agent_hide_actions">Aura Agent の操作を非表示</string>
+    <string name="agent_open_actions">Aura Agent の操作を表示</string>
+</resources>

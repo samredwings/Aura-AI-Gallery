@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
 
 /** Compact launcher; editing and information actions require exactly one selected media item. */
@@ -49,6 +51,12 @@ internal fun FloatingAgentActions(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val editSelectedDescription = stringResource(R.string.agent_edit_selected_photo)
+    val viewMediaInfoDescription = stringResource(R.string.agent_view_selected_media_information)
+    val chatWithAuraDescription = stringResource(R.string.agent_chat_with_aura)
+    val launcherDescription = stringResource(
+        if (expanded) R.string.agent_hide_actions else R.string.agent_open_actions,
+    )
     val statusColor = when {
         state.modelError != null -> Color(0xFFDB665E)
         state.isModelReady -> AuraTokens.Safelight
@@ -73,7 +81,7 @@ internal fun FloatingAgentActions(
                 SmallFloatingActionButton(
                     onClick = { expanded = false; if (canEdit) onEdit() },
                     modifier = Modifier.semantics {
-                        contentDescription = "Edit selected photo"
+                        contentDescription = editSelectedDescription
                         if (!canEdit) disabled()
                     },
                     containerColor = AuraTokens.Surface2,
@@ -84,7 +92,7 @@ internal fun FloatingAgentActions(
                 SmallFloatingActionButton(
                     onClick = { expanded = false; if (canViewInfo) onViewInfo() },
                     modifier = Modifier.semantics {
-                        contentDescription = "View selected media information"
+                        contentDescription = viewMediaInfoDescription
                         if (!canViewInfo) disabled()
                     },
                     containerColor = AuraTokens.Surface2,
@@ -94,7 +102,7 @@ internal fun FloatingAgentActions(
                 }
                 SmallFloatingActionButton(
                     onClick = { expanded = false; onChat() },
-                    modifier = Modifier.semantics { contentDescription = "Chat with Aura Agent" },
+                    modifier = Modifier.semantics { contentDescription = chatWithAuraDescription },
                     containerColor = AuraTokens.Surface2,
                     contentColor = AuraTokens.Safelight,
                 ) {
@@ -109,7 +117,7 @@ internal fun FloatingAgentActions(
                 modifier = Modifier
                     .size(54.dp)
                     .semantics {
-                        contentDescription = if (expanded) "Hide Aura Agent actions" else "Show Aura Agent actions"
+                        contentDescription = launcherDescription
                     },
                 containerColor = AuraTokens.Safelight,
                 contentColor = AuraTokens.InkOnAccent,

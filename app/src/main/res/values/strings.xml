@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Aura AI Gallery</string>
+    <string name="nav_photos">Photos</string>
+    <string name="nav_albums">Albums</string>
+    <string name="nav_explore">Explore</string>
+    <string name="agent_edit_selected_photo">Edit selected photo</string>
+    <string name="agent_view_selected_media_information">View selected media information</string>
+    <string name="agent_chat_with_aura">Chat with Aura Agent</string>
+    <string name="agent_hide_actions">Hide Aura Agent actions</string>
+    <string name="agent_open_actions">Show Aura Agent actions</string>
 </resources>
