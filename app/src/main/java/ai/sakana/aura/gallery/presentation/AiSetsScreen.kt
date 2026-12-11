@@ -98,15 +98,23 @@ internal fun AiSetsScreen(
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AuraTokens.Surface1).padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (progress.isRunning) "ANALYZING ON THIS DEVICE" else "LAST ANALYSIS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp)
-                        Text("${progress.completed}/${progress.total}", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                        Text(if (progress.total > 0) "${progress.completed}/${progress.total}" else "PREPARING", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { if (progress.total == 0) 0f else progress.completed.toFloat() / progress.total },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = AuraTokens.Safelight,
-                        trackColor = AuraTokens.Surface3,
-                    )
+                    if (progress.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { progress.completed.toFloat() / progress.total },
+                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                            color = AuraTokens.Safelight,
+                            trackColor = AuraTokens.Surface3,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                            color = AuraTokens.Safelight,
+                            trackColor = AuraTokens.Surface3,
+                        )
+                    }
                     if (!progress.isRunning) {
                         Spacer(Modifier.height(7.dp))
                         Text("${progress.processed} analyzed · ${progress.alreadyAnalyzed} reused · ${progress.skipped} skipped · ${progress.failed} failed", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
@@ -118,9 +126,16 @@ internal fun AiSetsScreen(
             Text("SUGGESTIONS TO REVIEW", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
             if (clusters.isEmpty()) {
                 EmptyIndexState(
-                    if (progress.total > 0 && !progress.isRunning) "No matching scene groups yet" else "AI Sets are ready to analyze",
-                    if (items.isEmpty()) "Add local photos or videos first. The scene indexer runs entirely on this device."
-                    else "Run analysis to find visually related scenes across different dates. Suggestions are candidates for review, not proof that two files are identical.",
+                    when {
+                        progress.isRunning -> "Analyzing your gallery"
+                        progress.total > 0 -> "No matching scene groups yet"
+                        else -> "AI Sets are ready to analyze"
+                    },
+                    when {
+                        items.isEmpty() -> "Add local photos or videos first. The scene indexer runs entirely on this device."
+                        progress.isRunning -> "Your accessible photos and videos are being checked on this device. Matching groups will appear here when analysis finishes."
+                        else -> "Run analysis to find visually related scenes across different dates. Suggestions are candidates for review, not proof that two files are identical."
+                    },
                 )
             } else {
                 clusters.forEachIndexed { index, cluster ->

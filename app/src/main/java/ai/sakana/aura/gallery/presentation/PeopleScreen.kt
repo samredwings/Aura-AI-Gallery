@@ -137,21 +137,29 @@ internal fun PeopleScreen(
                 )
             }
 
-            if (progress.total > 0) {
+            if (progress.isRunning || progress.total > 0) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(AuraTokens.Surface1).padding(11.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (progress.isRunning) "FACE + VISUAL INDEXING" else "LAST ANALYSIS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp)
-                        Text("${progress.completed}/${progress.total}", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                        Text(if (progress.total > 0) "${progress.completed}/${progress.total}" else "PREPARING", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
                     }
-                    LinearProgressIndicator(
-                        progress = { if (progress.total == 0) 0f else progress.completed.toFloat() / progress.total },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = AuraTokens.Safelight,
-                        trackColor = AuraTokens.Surface3,
-                    )
+                    if (progress.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { progress.completed.toFloat() / progress.total },
+                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                            color = AuraTokens.Safelight,
+                            trackColor = AuraTokens.Surface3,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                            color = AuraTokens.Safelight,
+                            trackColor = AuraTokens.Surface3,
+                        )
+                    }
                     if (!progress.isRunning) {
                         Text("${progress.processed} analyzed · ${progress.alreadyAnalyzed} reused · ${progress.skipped} skipped · ${progress.failed} failed", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
                     }
@@ -199,9 +207,16 @@ internal fun PeopleScreen(
             Text("SUGGESTED REPEATED PEOPLE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
             if (clusters.isEmpty()) {
                 EmptyIndexState(
-                    if (progress.total > 0 && !progress.isRunning) "No repeated-person groups yet" else "People index is ready",
-                    if (items.isEmpty()) "Add local photos or videos first. Face analysis stays on this device."
-                    else "Run analysis to compare detected faces across different media. Only groups spanning at least two media items appear here.",
+                    when {
+                        progress.isRunning -> "Recognizing faces"
+                        progress.total > 0 -> "No repeated-person groups yet"
+                        else -> "People index is ready"
+                    },
+                    when {
+                        items.isEmpty() -> "Add local photos or videos first. Face analysis stays on this device."
+                        progress.isRunning -> "Your accessible photos and videos are being checked locally. Reviewed person and visual-similarity suggestions will appear here when analysis finishes."
+                        else -> "Run analysis to compare detected faces across different media. Only groups spanning at least two media items appear here."
+                    },
                 )
             } else {
                 clusters.forEachIndexed { index, cluster ->
