@@ -21,4 +21,5 @@ internal fun MediaItemEntity.toDomainMediaItem() = MediaItem(
     isTrashed = isTrashed,
     trashedAtEpochMillis = trashedAtEpochMillis,
     dateModifiedEpochMillis = dateModifiedEpochMillis,
+    sourceType = sourceType,
 )

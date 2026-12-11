@@ -66,6 +66,23 @@ object MediaPermissionPolicy {
     ): Boolean = hasRequestedBefore && deniedPermissions.isNotEmpty() &&
         deniedPermissions.none { it in permissionsWithRationale }
 
+    /**
+     * Photo Picker rows are governed by their persisted per-URI grant, not the broad library
+     * permission snapshot. MediaStore rows must match the currently visible collection allow-list.
+     */
+    fun canDisplayMediaItem(
+        sourceType: String,
+        mediaType: String,
+        accessLevel: MediaAccessLevel,
+        partialSnapshotReady: Boolean,
+        grantedMediaTypes: Set<String>,
+    ): Boolean {
+        if (sourceType == "PICKER") return true
+        if (accessLevel == MediaAccessLevel.DENIED) return false
+        if (accessLevel == MediaAccessLevel.PARTIAL && !partialSnapshotReady) return false
+        return mediaType in grantedMediaTypes
+    }
+
     /** Cached device-media rows must never be rendered after all media permissions are revoked. */
     fun canDisplayCachedMedia(accessLevel: MediaAccessLevel): Boolean = accessLevel != MediaAccessLevel.DENIED
 

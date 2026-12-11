@@ -50,5 +50,24 @@ class MediaItemMappingTest {
         assertTrue(item.isTrashed)
         assertEquals(entity.trashedAtEpochMillis, item.trashedAtEpochMillis)
         assertEquals(entity.dateModifiedEpochMillis, item.dateModifiedEpochMillis)
+        assertEquals(entity.sourceType, item.sourceType)
     }
+    @Test
+    fun mapsPhotoPickerSourceSeparatelyFromMediaStoreRows() {
+        val picker = MediaItemEntity(
+            volumeName = "picker",
+            mediaStoreId = null,
+            contentUri = "content://media/picker/selected-image",
+            displayName = "selected.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 128L,
+            dateTakenEpochMillis = 1L,
+            width = 10,
+            height = 10,
+            sourceType = "PICKER",
+        )
+
+        assertEquals("PICKER", picker.toDomainMediaItem().sourceType)
+    }
+
 }

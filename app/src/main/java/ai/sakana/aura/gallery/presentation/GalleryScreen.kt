@@ -70,17 +70,25 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var permissionPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
     val items by viewModel.mediaItems.collectAsState()
     val trashedItems by viewModel.trashedItems.collectAsState()
-    val visibleItems = when {
-        access == MediaAccessLevel.DENIED -> emptyList()
-        access == MediaAccessLevel.PARTIAL && !partialAccessSnapshotReady -> emptyList()
-        else -> items.filter { it.mediaType in grantedMediaTypes }
+    val visibleItems = items.filter { item ->
+        MediaPermissionPolicy.canDisplayMediaItem(
+            sourceType = item.sourceType,
+            mediaType = item.mediaType,
+            accessLevel = access,
+            partialSnapshotReady = partialAccessSnapshotReady,
+            grantedMediaTypes = grantedMediaTypes,
+        )
     }
     val latestVisibleItems by rememberUpdatedState(visibleItems)
     val latestAccess by rememberUpdatedState(access)
-    val visibleTrashedItems = when {
-        access == MediaAccessLevel.DENIED -> emptyList()
-        access == MediaAccessLevel.PARTIAL && !partialAccessSnapshotReady -> emptyList()
-        else -> trashedItems.filter { it.mediaType in grantedMediaTypes }
+    val visibleTrashedItems = trashedItems.filter { item ->
+        MediaPermissionPolicy.canDisplayMediaItem(
+            sourceType = item.sourceType,
+            mediaType = item.mediaType,
+            accessLevel = access,
+            partialSnapshotReady = partialAccessSnapshotReady,
+            grantedMediaTypes = grantedMediaTypes,
+        )
     }
     val webSearchPrivateValues = remember(visibleItems, visibleTrashedItems) {
         (visibleItems + visibleTrashedItems).flatMap { item ->

@@ -202,4 +202,66 @@ class MediaPermissionPolicyTest {
     fun `no grant is denied`() {
         assertEquals(MediaAccessLevel.DENIED, MediaPermissionPolicy.resolveAccess(36, emptySet()))
     }
+    @Test
+    fun pickerItemsRemainVisibleWithoutBroadLibraryPermission() {
+        assertEquals(
+            true,
+            MediaPermissionPolicy.canDisplayMediaItem(
+                sourceType = "PICKER",
+                mediaType = "IMAGE",
+                accessLevel = MediaAccessLevel.DENIED,
+                partialSnapshotReady = false,
+                grantedMediaTypes = emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun pickerItemsRemainVisibleWhilePartialLibrarySnapshotRefreshes() {
+        assertEquals(
+            true,
+            MediaPermissionPolicy.canDisplayMediaItem(
+                sourceType = "PICKER",
+                mediaType = "VIDEO",
+                accessLevel = MediaAccessLevel.PARTIAL,
+                partialSnapshotReady = false,
+                grantedMediaTypes = setOf("IMAGE"),
+            ),
+        )
+    }
+
+    @Test
+    fun mediaStoreItemsRemainBoundToCurrentPermissionSnapshot() {
+        assertEquals(
+            false,
+            MediaPermissionPolicy.canDisplayMediaItem(
+                sourceType = "MEDIA_STORE",
+                mediaType = "VIDEO",
+                accessLevel = MediaAccessLevel.PARTIAL,
+                partialSnapshotReady = true,
+                grantedMediaTypes = setOf("IMAGE"),
+            ),
+        )
+        assertEquals(
+            false,
+            MediaPermissionPolicy.canDisplayMediaItem(
+                sourceType = "MEDIA_STORE",
+                mediaType = "IMAGE",
+                accessLevel = MediaAccessLevel.DENIED,
+                partialSnapshotReady = true,
+                grantedMediaTypes = setOf("IMAGE"),
+            ),
+        )
+        assertEquals(
+            true,
+            MediaPermissionPolicy.canDisplayMediaItem(
+                sourceType = "MEDIA_STORE",
+                mediaType = "IMAGE",
+                accessLevel = MediaAccessLevel.PARTIAL,
+                partialSnapshotReady = true,
+                grantedMediaTypes = setOf("IMAGE"),
+            ),
+        )
+    }
+
 }

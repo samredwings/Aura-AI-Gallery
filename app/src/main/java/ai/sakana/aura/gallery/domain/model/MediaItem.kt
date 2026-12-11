@@ -17,6 +17,8 @@ data class MediaItem(
     val isTrashed: Boolean = false,
     val trashedAtEpochMillis: Long = 0L,
     val dateModifiedEpochMillis: Long = 0L,
+    /** MEDIA_STORE rows require current collection access; PICKER rows keep their explicit URI grant. */
+    val sourceType: String = "MEDIA_STORE",
 ) {
     val isVideo: Boolean get() = mediaType == "VIDEO" || mimeType.orEmpty().startsWith("video/")
 }
