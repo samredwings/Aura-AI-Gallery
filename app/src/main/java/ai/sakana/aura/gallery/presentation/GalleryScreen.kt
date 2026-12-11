@@ -126,7 +126,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
-    var agentSheetVisible by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 50),
@@ -254,7 +253,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             "optimize", "duplicates" -> destination = Destination.OPTIMIZE
                             "settings" -> destination = Destination.SETTINGS
                             "recently_deleted", "trash", "recycle_bin" -> showRecentlyDeleted = true
-                            "agent" -> { agentSheetVisible = true; moreOpen = false }
+                            "agent" -> { destination = Destination.AGENT; moreOpen = false }
                             else -> error("Aura doesn't have a screen named ${args["screen"].orEmpty()}.")
                         }
                         "Opened ${args["screen"] ?: "the requested Aura screen"}."
@@ -510,10 +509,19 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onSaveCopy = { matrix, params, rotation, cropRatio ->
                     viewModel.exportEditedCopy(editing!!, matrix.values, params, rotation, cropRatio)
                 },
+                agentState = agentState,
+                onAgentSendMessage = agentViewModel::sendMessage,
+                onAgentStopResponse = agentViewModel::stopGeneration,
+                onDownloadAgentModel = agentViewModel::downloadTextModel,
+                onApproveAgentActions = {
+                    agentViewModel.approvePendingActions { actions ->
+                        coroutineScope.launch { executeAgentActions(actions) }
+                    }
+                },
+                onDismissAgentActions = agentViewModel::dismissPendingActions,
                 onStartAiErase = { prompt ->
                     aiErasePrompt = prompt
                     aiErasing = editing
-                    editing = null
                 },
             )
         }
@@ -582,12 +590,16 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         return
     }
 
+    BackHandler(enabled = destination == Destination.AGENT) { destination = Destination.EXPLORE }
+
     Scaffold(
         containerColor = AuraTokens.Void,
         bottomBar = {
-            AuraBottomBar(destination) {
-                destination = it
-                selected = emptySet()
+            if (destination != Destination.AGENT) {
+                AuraBottomBar(destination) {
+                    destination = it
+                    selected = emptySet()
+                }
             }
         },
     ) { contentPadding ->
@@ -606,7 +618,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onFilter = { filter = it },
                     onOpenViewer = { showMediaInfoInitially = false; viewing = it },
                     onToggleSelected = { item ->
-                        selected = if (item.contentUri in selected) selected - item.contentUri else selected + item.contentUri
+                        selected = toggleMediaSelection(selected, item.contentUri)
                     },
                     onShareSelected = { shareMedia(context, it); selected = emptySet() },
                     onFavoriteSelected = {
@@ -637,7 +649,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         aiSetCount = savedAiSets.size,
                         deletedCount = visibleTrashedItems.size,
                         hasPhotos = visibleItems.any { !it.isVideo },
-                        onAgent = { agentSheetVisible = true },
+                        onAgent = { destination = Destination.AGENT },
                         onPeople = { destination = Destination.PEOPLE },
                         onAiSets = { destination = Destination.AI_SETS },
                         onGeneration = { destination = Destination.GENERATION },
@@ -684,6 +696,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     LocalAgentScreen(
                         state = agentState,
                         itemCount = visibleItems.size,
+                        onBack = { destination = Destination.EXPLORE },
                         hasMediaAccess = access != MediaAccessLevel.DENIED,
                         recognitionRunning = recognitionProgress.isRunning,
                         duplicateScanRunning = duplicateReviewState.isScanning,
@@ -787,7 +800,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             selected = emptySet()
                         }
                     },
-                    onChat = { agentSheetVisible = true },
+                    onChat = { destination = Destination.AGENT },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
@@ -810,53 +823,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )
     }
 
-    val agentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-
-    // The launcher is the collapsed peek detent. Opening always lands at the middle detent.
-    LaunchedEffect(agentSheetVisible) {
-        if (agentSheetVisible) agentSheetState.partialExpand()
-    }
-
-    // Back collapses a full sheet first; a second Back dismisses to the gallery launcher.
-    BackHandler(enabled = agentSheetVisible) {
-        coroutineScope.launch {
-            when (agentSheetState.currentValue) {
-                SheetValue.Expanded -> agentSheetState.partialExpand()
-                SheetValue.PartiallyExpanded, SheetValue.Hidden -> agentSheetVisible = false
-            }
-        }
-    }
-
-    if (agentSheetVisible) {
-        ModalBottomSheet(
-            onDismissRequest = { agentSheetVisible = false },
-            sheetState = agentSheetState,
-            containerColor = AuraTokens.Void,
-            contentColor = AuraTokens.Paper,
-        ) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 420.dp, max = 780.dp)) {
-                LocalAgentScreen(
-                    state = agentState,
-                    itemCount = visibleItems.size,
-                    hasMediaAccess = access != MediaAccessLevel.DENIED,
-                    recognitionRunning = recognitionProgress.isRunning,
-                    duplicateScanRunning = duplicateReviewState.isScanning,
-                    onSendMessage = agentViewModel::sendMessage,
-                    onStopResponse = agentViewModel::stopGeneration,
-                    onClearHistory = agentViewModel::clearChatHistory,
-                    onDownloadTextModel = agentViewModel::downloadTextModel,
-                    onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
-                    onImportSkill = agentViewModel::importSkill,
-                    onApproveActions = {
-                            agentViewModel.approvePendingActions { actions ->
-                                coroutineScope.launch { executeAgentActions(actions) }
-                            }
-                        },
-                        onDismissActions = agentViewModel::dismissPendingActions,
-                )
-            }
-        }
-    }
 
     if (moreOpen) {
         ModalBottomSheet(
@@ -866,7 +832,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         ) {
             Text("Aura", Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontFamily = InstrumentSerif, fontSize = 25.sp)
             SheetNavigationRow("Explore", "People and AI Sets", Icons.Outlined.Explore) { destination = Destination.EXPLORE; moreOpen = false }
-            SheetNavigationRow("Aura Agent", "Operate Aura with local commands", Icons.Outlined.AutoAwesome) { agentSheetVisible = true; moreOpen = false }
+            SheetNavigationRow("Aura Agent", "Operate Aura with local commands", Icons.Outlined.AutoAwesome) { destination = Destination.AGENT; moreOpen = false }
             SheetNavigationRow("Generation Intelligence", "Characters and image lineage", Icons.Outlined.CollectionsBookmark) { destination = Destination.GENERATION; moreOpen = false }
             SheetNavigationRow("Optimize", "Storage and duplicate analysis", Icons.Outlined.Tune) { destination = Destination.OPTIMIZE; moreOpen = false }
             SheetNavigationRow("Settings", "Backup, privacy and app settings", Icons.Outlined.Settings) { destination = Destination.SETTINGS; moreOpen = false }

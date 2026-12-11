@@ -207,11 +207,13 @@ internal fun AiEraseScreen(
                             val allStrokes = strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() })
                             val brush = 26.dp.toPx()
                             allStrokes.forEach { points ->
-                                if (points.size == 1) drawCircle(Color(0x99FF5544), brush / 2f, androidx.compose.ui.geometry.Offset(points.first().x * size.width, points.first().y * size.height))
-                                else {
+                                val canvasPoints = normalizedEraseStrokeToCanvas(points, size.width, size.height)
+                                if (canvasPoints.size == 1) {
+                                    drawCircle(Color(0x99FF5544), brush / 2f, canvasPoints.first())
+                                } else if (canvasPoints.isNotEmpty()) {
                                     val path = ComposePath().apply {
-                                        moveTo(points.first().x, points.first().y)
-                                        points.drop(1).forEach { lineTo(it.x, it.y) }
+                                        moveTo(canvasPoints.first().x, canvasPoints.first().y)
+                                        canvasPoints.drop(1).forEach { lineTo(it.x, it.y) }
                                     }
                                     drawPath(path, Color(0xAAFF5544), style = androidx.compose.ui.graphics.drawscope.Stroke(brush, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
                                 }
@@ -289,7 +291,7 @@ internal fun AiEraseScreen(
                     if (eraseState.colabConfigured) {
                         "Cloud mode uploads this selected image and reviewed mask to your saved Colab GPU endpoint. Aura saves the returned result as a separate copy; the original stays unchanged."
                     } else {
-                        "Connect the Colab bridge in Aura Agent before using Cloud GPU. No image is uploaded until you start the cloud action."
+                        "Connect the Colab bridge in Settings before using Cloud GPU. No image is uploaded until you start the cloud action."
                     },
                     color = AuraTokens.PaperFaint,
                     fontFamily = Manrope,
@@ -340,6 +342,19 @@ internal fun AiEraseScreen(
         }
     }
 }
+
+/** Converts normalized brush points into the pixel coordinates used by the preview Canvas. */
+internal fun normalizedEraseStrokeToCanvas(
+    points: List<androidx.compose.ui.geometry.Offset>,
+    canvasWidth: Float,
+    canvasHeight: Float,
+): List<androidx.compose.ui.geometry.Offset> {
+    require(canvasWidth > 0f && canvasHeight > 0f) { "The brush canvas must have a positive size." }
+    return points.map { point ->
+        androidx.compose.ui.geometry.Offset(point.x * canvasWidth, point.y * canvasHeight)
+    }
+}
+
 
 private fun createMask(
     source: Bitmap,

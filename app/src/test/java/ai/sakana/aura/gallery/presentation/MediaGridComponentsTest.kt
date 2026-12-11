@@ -22,4 +22,21 @@ class MediaGridComponentsTest {
     fun durationLabelClampsNegativeDurationsToZero() {
         assertEquals("00:00", durationLabel(-5_000L))
     }
+    
+    @Test
+    fun longPressAddsAnImageToTheCurrentSelection() {
+        assertEquals(setOf("photo://one"), toggleMediaSelection(emptySet(), "photo://one"))
+        assertEquals(
+            setOf("photo://one", "photo://two"),
+            toggleMediaSelection(setOf("photo://one"), "photo://two"),
+        )
+    }
+
+    @Test
+    fun longPressOnAnAlreadySelectedImageDeselectsOnlyThatImage() {
+        assertEquals(
+            setOf("photo://two"),
+            toggleMediaSelection(setOf("photo://one", "photo://two"), "photo://one"),
+        )
+    }
 }

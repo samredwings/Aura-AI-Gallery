@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.content.Context
+import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
@@ -97,6 +98,10 @@ import timber.log.Timber
 @Composable
 internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: () -> Unit) {
     val bytes = remember(items) { items.sumOf { it.sizeBytes.coerceAtLeast(0L) } }
+    val colabViewModel: LocalAgentViewModel = hiltViewModel()
+    val colabState by colabViewModel.state.collectAsState()
+    var colabUrl by remember(colabState.colabUrl) { mutableStateOf(colabState.colabUrl) }
+    var colabToken by remember { mutableStateOf("") }
     val exportSettingsStore = remember(context) { ExportSettingsStore(context) }
     var exportSettings by remember(context) { mutableStateOf(exportSettingsStore.load()) }
     val database = remember { context.getDatabasePath("aura_gallery.db") }
@@ -147,6 +152,112 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
             )
             SettingsRow("Wi-Fi only", "Available after a cloud backup provider is implemented.", "NOT SET UP")
             SettingsRow("Auto backup", "No photos or videos are being uploaded to the cloud.", "OFF")
+
+            SettingsGroup("GOOGLE COLAB GPU")
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                color = AuraTokens.Surface1,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Aura Colab bridge", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Optional cloud GPU for AI object removal", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                        }
+                        Text(
+                            if (colabState.colabConnected) "CONNECTED" else if (colabState.colabConfigured) "SAVED" else "OPTIONAL",
+                            color = if (colabState.colabConnected) AuraTokens.Safelight else AuraTokens.PaperFaint,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.sp,
+                        )
+                    }
+                    Text(
+                        "Start the Aura notebook with a GPU runtime, then paste its HTTPS tunnel URL and access token below.",
+                        color = AuraTokens.PaperMuted,
+                        fontFamily = Manrope,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, COLAB_NOTEBOOK_URL.toUri())) }
+                    }) {
+                        Text("OPEN GOOGLE COLAB NOTEBOOK ↗", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                    OutlinedTextField(
+                        value = colabUrl,
+                        onValueChange = { colabUrl = it.take(300) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Colab tunnel HTTPS URL") },
+                        placeholder = { Text("https://xxxx.trycloudflare.com") },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = AuraTokens.Paper),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AuraTokens.Safelight,
+                            unfocusedBorderColor = AuraTokens.Hairline,
+                            focusedLabelColor = AuraTokens.Safelight,
+                            unfocusedLabelColor = AuraTokens.PaperFaint,
+                        ),
+                    )
+                    OutlinedTextField(
+                        value = colabToken,
+                        onValueChange = { colabToken = it.take(256) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(if (colabState.colabConfigured) "Access token (saved token used if blank)" else "Colab access token") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = AuraTokens.Paper),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AuraTokens.Safelight,
+                            unfocusedBorderColor = AuraTokens.Hairline,
+                            focusedLabelColor = AuraTokens.Safelight,
+                            unfocusedLabelColor = AuraTokens.PaperFaint,
+                        ),
+                    )
+                    Text(
+                        colabState.colabStatus,
+                        color = if (colabState.colabConnected) AuraTokens.Safelight else AuraTokens.PaperMuted,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 8.sp,
+                    )
+                    colabState.colabStorageError?.let { storageError ->
+                        Text("ENCRYPTED CREDENTIAL STORAGE UNAVAILABLE", color = MaterialTheme.colorScheme.error, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        Text(storageError, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+                        TextButton(onClick = colabViewModel::retryColabSecureStorage) {
+                            Text("RETRY SECURE STORAGE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                    }
+                    colabState.colabError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { colabViewModel.connectColab(colabUrl, colabToken); colabToken = "" },
+                            enabled = !colabState.colabChecking && colabState.colabStorageError == null && colabUrl.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
+                        ) {
+                            if (colabState.colabChecking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            else Text(if (colabState.colabConfigured) "RECONNECT" else "CONNECT", fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                        if (colabState.colabConfigured) {
+                            TextButton(onClick = colabViewModel::disconnectColab) {
+                                Text("DISCONNECT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                            }
+                        }
+                    }
+                    Text(
+                        "Aura stores the bridge token encrypted on this device. A selected photo and its reviewed mask are sent only when you explicitly start a Colab GPU erase. Disconnect here or stop the Colab runtime to end access.",
+                        color = AuraTokens.PaperFaint,
+                        fontFamily = Manrope,
+                        fontSize = 8.sp,
+                        lineHeight = 12.sp,
+                    )
+                }
+            }
 
             SettingsGroup("EXPORT")
             ExportSettingsSection(

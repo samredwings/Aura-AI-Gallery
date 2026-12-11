@@ -49,7 +49,11 @@ import java.util.Locale
 internal fun MediaGridTile(item: MediaItem, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().aspectRatio(1f).background(AuraTokens.Surface1)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClickLabel = if (selected) "Deselect image" else "Select image",
+                onLongClick = onLongClick,
+            )
             .drawBehind { if (selected) drawRect(AuraTokens.Safelight, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) },
     ) {
         if (item.isVideo) {
@@ -152,3 +156,8 @@ internal fun durationLabel(durationMillis: Long): String {
     return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     else String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }
+
+
+/** Toggles a gallery item in the multi-select set used by long-press and subsequent taps. */
+internal fun toggleMediaSelection(selectedUris: Set<String>, contentUri: String): Set<String> =
+    if (contentUri in selectedUris) selectedUris - contentUri else selectedUris + contentUri

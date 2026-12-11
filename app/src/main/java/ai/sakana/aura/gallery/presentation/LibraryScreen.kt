@@ -30,8 +30,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -212,7 +212,7 @@ internal fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "PINCH TO RESIZE",
+                    "PINCH TO RESIZE · HOLD TO SELECT",
                     color = AuraTokens.PaperFaint,
                     fontFamily = JetBrainsMono,
                     fontSize = 8.sp,
@@ -341,6 +341,18 @@ internal fun DateGroupedMediaGrid(
     val gridState = rememberLazyGridState()
     val latestColumnCount by rememberUpdatedState(columnCount)
     val latestOnColumnCountChange by rememberUpdatedState(onColumnCountChange)
+    var pinchAccumulatedScale by remember { mutableFloatStateOf(1f) }
+    val pinchZoomState = rememberTransformableState { zoomChange, _, _ ->
+        pinchAccumulatedScale *= zoomChange
+        val next = GridDensityRules.adjustForPinch(latestColumnCount, pinchAccumulatedScale)
+        if (next != latestColumnCount) {
+            latestOnColumnCountChange(next)
+            pinchAccumulatedScale = 1f
+        }
+    }
+    LaunchedEffect(pinchZoomState.isTransformInProgress) {
+        if (!pinchZoomState.isTransformInProgress) pinchAccumulatedScale = 1f
+    }
     val context = LocalContext.current
     val window = remember(context) { context.findActivityWindow() }
     val pullDistance = remember { mutableFloatStateOf(0f) }
@@ -390,41 +402,11 @@ internal fun DateGroupedMediaGrid(
         modifier = Modifier.fillMaxSize()
             .background(AuraTokens.Hairline)
             .nestedScroll(pullConnection)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var previousSpan = 0f
-                    var accumulatedScale = 1f
-                    do {
-                        val event = awaitPointerEvent()
-                        val pressed = event.changes.filter { it.pressed }
-                        if (pressed.size >= 2) {
-                            val centerX = pressed.sumOf { it.position.x.toDouble() }.toFloat() / pressed.size
-                            val centerY = pressed.sumOf { it.position.y.toDouble() }.toFloat() / pressed.size
-                            val span = sqrt(
-                                pressed.sumOf { change ->
-                                    val dx = change.position.x - centerX
-                                    val dy = change.position.y - centerY
-                                    (dx * dx + dy * dy).toDouble()
-                                }.toFloat() / pressed.size,
-                            )
-                            if (previousSpan > 0f && span > 0f) {
-                                accumulatedScale *= span / previousSpan
-                                val next = GridDensityRules.adjustForPinch(latestColumnCount, accumulatedScale)
-                                if (next != latestColumnCount) {
-                                    latestOnColumnCountChange(next)
-                                    accumulatedScale = 1f
-                                }
-                            }
-                            // Consume only multi-pointer events; ordinary one-finger scroll is untouched.
-                            event.changes.forEach { it.consume() }
-                            previousSpan = span
-                        } else {
-                            previousSpan = 0f
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            },
+            .transformable(
+                state = pinchZoomState,
+                lockRotationOnZoomPan = true,
+                canPan = { false },
+            ),
         contentPadding = PaddingValues(bottom = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -1,12 +1,10 @@
 package ai.sakana.aura.gallery.presentation
 
 import android.net.Uri
-import android.content.Intent
 import android.content.Context
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,15 +25,16 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -57,7 +56,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,6 +75,7 @@ import java.util.Locale
 internal fun LocalAgentScreen(
     state: LocalAgentUiState,
     itemCount: Int,
+    onBack: () -> Unit,
     hasMediaAccess: Boolean,
     recognitionRunning: Boolean,
     duplicateScanRunning: Boolean,
@@ -90,8 +89,6 @@ internal fun LocalAgentScreen(
     onDismissActions: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
-    var colabUrl by remember(state.colabUrl) { mutableStateOf(state.colabUrl) }
-    var colabToken by remember { mutableStateOf("") }
     val threadListState = rememberLazyListState()
     var threadScrollState by remember { mutableStateOf(AgentThreadScrollState()) }
     val userScrollConnection = remember(threadListState) {
@@ -111,7 +108,6 @@ internal fun LocalAgentScreen(
         }
     }
     val context = LocalContext.current
-    val colabViewModel: LocalAgentViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
     var skillImportError by remember { mutableStateOf<String?>(null) }
     var confirmClearChat by remember { mutableStateOf(false) }
@@ -185,6 +181,9 @@ internal fun LocalAgentScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to gallery", tint = AuraTokens.PaperMuted)
+                }
                 Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(42.dp)) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(21.dp))
@@ -317,71 +316,15 @@ internal fun LocalAgentScreen(
                 }
             },
             headerContent = {
-                    Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = AuraTokens.Surface1,
-                shape = RoundedCornerShape(18.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = AuraTokens.Safelight)
-                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                            Text("GOOGLE COLAB GPU", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
-                            Text("Use your own Google account and temporary GPU session", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
-                        }
-                        Text(if (state.colabConnected) "CONNECTED" else "OPTIONAL", color = if (state.colabConnected) AuraTokens.Safelight else AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    }
-                    Text("1. Open the Aura Colab notebook, select Runtime → Change runtime type → GPU, then run its setup cell.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, COLAB_NOTEBOOK_URL.toUri())) }
-                    }) { Text("OPEN GOOGLE COLAB NOTEBOOK ↗", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp) }
-                    OutlinedTextField(
-                        value = colabUrl,
-                        onValueChange = { colabUrl = it.take(300) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Colab tunnel HTTPS URL") },
-                        placeholder = { Text("https://xxxx.trycloudflare.com") },
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = AuraTokens.Paper),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AuraTokens.Safelight, unfocusedBorderColor = AuraTokens.Hairline, focusedLabelColor = AuraTokens.Safelight, unfocusedLabelColor = AuraTokens.PaperFaint),
-                    )
-                    OutlinedTextField(
-                        value = colabToken,
-                        onValueChange = { colabToken = it.take(256) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(if (state.colabConfigured) "Access token (saved token used if blank)" else "Colab access token") },
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = AuraTokens.Paper),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AuraTokens.Safelight, unfocusedBorderColor = AuraTokens.Hairline, focusedLabelColor = AuraTokens.Safelight, unfocusedLabelColor = AuraTokens.PaperFaint),
-                    )
-                    Text(state.colabStatus, color = if (state.colabConnected) AuraTokens.Safelight else AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    state.colabStorageError?.let { storageError ->
-                        Text("ENCRYPTED CREDENTIAL STORAGE UNAVAILABLE", color = MaterialTheme.colorScheme.error, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                        Text(storageError, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
-                        TextButton(onClick = colabViewModel::retryColabSecureStorage) {
-                            Text("RETRY SECURE STORAGE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                        }
-                    }
-                    state.colabError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            onClick = { colabViewModel.connectColab(colabUrl, colabToken); colabToken = "" },
-                            enabled = !state.colabChecking && state.colabStorageError == null && colabUrl.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
-                        ) {
-                            if (state.colabChecking) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                            else Text(if (state.colabConfigured) "RECONNECT" else "CONNECT", fontFamily = JetBrainsMono, fontSize = 8.sp)
-                        }
-                        if (state.colabConfigured) TextButton(onClick = colabViewModel::disconnectColab) {
-                            Text("DISCONNECT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                        }
-                    }
-                    Text("The bridge connection and cloud inpainting upload are available here. The selected image and reviewed mask are sent only when you start a cloud erase action. Disconnect or stop the Colab runtime to end access. The token is stored encrypted on this device.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp)
-                }
-                }
-            },
+                Text(
+                    "CONVERSATION",
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.8.sp,
+                )
+            }
         )
 
         AgentComposer(
@@ -489,4 +432,4 @@ private fun readSkillDocumentSize(context: Context, uri: Uri): Long? =
         if (sizeColumn < 0 || cursor.isNull(sizeColumn)) null else cursor.getLong(sizeColumn)
     }
 
-private const val COLAB_NOTEBOOK_URL = "https://colab.research.google.com/github/samredwings/Aura-AI-Gallery/blob/main/tools/colab/aura_colab_bridge.ipynb"
+internal const val COLAB_NOTEBOOK_URL = "https://colab.research.google.com/github/samredwings/Aura-AI-Gallery/blob/main/tools/colab/aura_colab_bridge.ipynb"

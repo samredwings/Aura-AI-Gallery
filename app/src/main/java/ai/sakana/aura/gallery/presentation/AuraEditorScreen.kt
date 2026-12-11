@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,6 +109,12 @@ internal fun AuraEditorScreen(
     onDeletePreset: (EditHistoryEntity) -> Unit,
     onResetHistory: () -> Unit,
     onSaveCopy: (ColorMatrix, EditParams, Int, Float?) -> Unit,
+    agentState: LocalAgentUiState,
+    onAgentSendMessage: (String) -> Unit,
+    onAgentStopResponse: () -> Unit,
+    onDownloadAgentModel: () -> Unit,
+    onApproveAgentActions: () -> Unit,
+    onDismissAgentActions: () -> Unit,
     onStartAiErase: (String) -> Unit,
 ) {
     var brightness by remember(item.contentUri) { mutableFloatStateOf(0f) }
@@ -152,7 +161,11 @@ internal fun AuraEditorScreen(
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().weight(0.58f).background(Color.Black)) {
+        Box(
+            Modifier.fillMaxWidth()
+                .weight(if (editorMode == EditorMode.CHAT) 0.50f else 0.58f)
+                .background(Color.Black),
+        ) {
             AsyncImage(
                 model = item.contentUri.toUri(),
                 contentDescription = "Photo preview",
@@ -168,12 +181,14 @@ internal fun AuraEditorScreen(
             )
         }
         Column(
-            Modifier.fillMaxWidth().weight(0.42f).background(AuraTokens.Surface1)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth()
+                .weight(if (editorMode == EditorMode.CHAT) 0.50f else 0.42f)
+                .background(AuraTokens.Surface1)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(3.dp).background(AuraTokens.HairlineStrong, CircleShape))
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 EditorMode.values().forEach { mode ->
                     Box(Modifier.weight(1f)) {
                         HairlineButton(
@@ -185,69 +200,108 @@ internal fun AuraEditorScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            when (editorMode) {
-                EditorMode.ADJUST -> {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tone and light", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("ORIGINAL PRESERVED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.4.sp)
-                    }
-                    ToneSlider("Brightness", brightness) { brightness = it }
-                    ToneSlider("Contrast", contrast) { contrast = it }
-                    ToneSlider("Saturation", saturation) { saturation = it }
-                    ToneSlider("Warmth", warmth) { warmth = it }
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("ORIGINAL", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
-                        Text("LIVE PREVIEW", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp)
-                    }
-                }
-                EditorMode.CROP -> {
-                    Text("Rotate and crop", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Choose a crop shape. The original file is never overwritten.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Original" to null, "1:1" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f)).forEach { (label, ratio) ->
-                            Box(Modifier.weight(1f)) {
-                                HairlineButton(
-                                    text = if (cropAspectRatio == ratio) "✓ $label" else label,
-                                    onClick = { cropAspectRatio = ratio },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+            Spacer(Modifier.height(8.dp))
+            if (editorMode == EditorMode.CHAT) {
+                EditorAuraChatPanel(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    item = item,
+                    state = agentState,
+                    onSendMessage = onAgentSendMessage,
+                    onStopResponse = onAgentStopResponse,
+                    onDownloadTextModel = onDownloadAgentModel,
+                    onApproveActions = onApproveAgentActions,
+                    onDismissActions = onDismissAgentActions,
+                )
+            } else {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    when (editorMode) {
+                        EditorMode.ADJUST -> {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Tone and light", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("ORIGINAL PRESERVED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.4.sp)
+                            }
+                            ToneSlider("Brightness", brightness) { brightness = it }
+                            ToneSlider("Contrast", contrast) { contrast = it }
+                            ToneSlider("Saturation", saturation) { saturation = it }
+                            ToneSlider("Warmth", warmth) { warmth = it }
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("ORIGINAL", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                                Text("LIVE PREVIEW", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp)
                             }
                         }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Box(Modifier.weight(1f)) {
-                            HairlineButton("↶ Rotate left", { rotationDegrees = EditorCropRules.normalizeRotation(rotationDegrees - 90) }, Modifier.fillMaxWidth())
+                        EditorMode.CROP -> {
+                            Text("Rotate and crop", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Choose a crop shape. The original file is never overwritten.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Original" to null, "1:1" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f)).forEach { (label, ratio) ->
+                                    Box(Modifier.weight(1f)) {
+                                        HairlineButton(
+                                            text = if (cropAspectRatio == ratio) "✓ $label" else label,
+                                            onClick = { cropAspectRatio = ratio },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Box(Modifier.weight(1f)) {
+                                    HairlineButton("↶ Rotate left", { rotationDegrees = EditorCropRules.normalizeRotation(rotationDegrees - 90) }, Modifier.fillMaxWidth())
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    HairlineButton("Rotate right ↷", { rotationDegrees = EditorCropRules.normalizeRotation(rotationDegrees + 90) }, Modifier.fillMaxWidth())
+                                }
+                            }
+                            Text(
+                                "${rotationDegrees}° rotation · ${cropAspectRatio?.let { String.format(Locale.US, "%.2f:1", it) } ?: "original frame"}",
+                                color = AuraTokens.PaperFaint,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 9.sp,
+                            )
                         }
-                        Box(Modifier.weight(1f)) {
-                            HairlineButton("Rotate right ↷", { rotationDegrees = EditorCropRules.normalizeRotation(rotationDegrees + 90) }, Modifier.fillMaxWidth())
+                        EditorMode.AI -> {
+                            Text("AI object tools", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Paint over an object, text or watermark with the eraser brush. Aura fills the reviewed mask and saves a separate copy; your original stays unchanged.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp, lineHeight = 16.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1f)) {
+                                    HairlineButton("Erase with brush", { onStartAiErase("Remove the selected object from this photo.") }, Modifier.fillMaxWidth())
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    HairlineButton("Remove text", { onStartAiErase("Remove text or a watermark from this photo.") }, Modifier.fillMaxWidth())
+                                }
+                            }
+                            Text("Brush mask · on-device LaMa or Colab GPU · original preserved", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, lineHeight = 12.sp)
+                            HairlineButton("Extend image", { selectedAiTool = "Extend image"; showAiEditInfo = true }, Modifier.fillMaxWidth())
                         }
+                        EditorMode.CHAT -> Unit
                     }
-                    Text(
-                        "${rotationDegrees}° rotation · ${cropAspectRatio?.let { String.format(Locale.US, "%.2f:1", it) } ?: "original frame"}",
-                        color = AuraTokens.PaperFaint,
-                        fontFamily = JetBrainsMono,
-                        fontSize = 9.sp,
+                    Spacer(Modifier.height(10.dp))
+                    EditHistoryPanel(
+                        presets = editHistory.orEmpty(),
+                        onSaveCurrent = { name -> onSavePreset(name, params) },
+                        onApply = { preset ->
+                            brightness = preset.brightness
+                            contrast = preset.contrast
+                            saturation = preset.saturation
+                            warmth = preset.warmth
+                            onApplyPreset(preset)
+                        },
+                        onBranch = onBranchPreset,
+                        onDelete = onDeletePreset,
+                        onReset = {
+                            brightness = 0f
+                            contrast = 0f
+                            saturation = 0f
+                            warmth = 0f
+                            onResetHistory()
+                        },
                     )
                 }
-                EditorMode.AI -> {
-                    Text("AI object tools", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Remove objects, text and watermarks locally with the LaMa inpainting model. Choose the region in the next step; Aura saves a new copy and keeps the original.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp, lineHeight = 16.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) {
-                            HairlineButton("Remove object", { onStartAiErase("Remove the selected object from this photo.") }, Modifier.fillMaxWidth())
-                        }
-                        Box(Modifier.weight(1f)) {
-                            HairlineButton("Remove text / watermark", { onStartAiErase("Remove text or a watermark from this photo.") }, Modifier.fillMaxWidth())
-                        }
-                    }
-                    HairlineButton("Extend image", { selectedAiTool = "Extend image"; showAiEditInfo = true }, Modifier.fillMaxWidth())
-                    Text("Local model · reviewed mask · original preserved", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, lineHeight = 12.sp)
-                }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
                 Box(Modifier.weight(1f)) {
                     HoldCompareButton("Hold to compare", { compareOriginal = true }, { compareOriginal = false })
                 }
@@ -260,27 +314,6 @@ internal fun AuraEditorScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            EditHistoryPanel(
-                presets = editHistory.orEmpty(),
-                onSaveCurrent = { name -> onSavePreset(name, params) },
-                onApply = { preset ->
-                    brightness = preset.brightness
-                    contrast = preset.contrast
-                    saturation = preset.saturation
-                    warmth = preset.warmth
-                    onApplyPreset(preset)
-                },
-                onBranch = onBranchPreset,
-                onDelete = onDeletePreset,
-                onReset = {
-                    brightness = 0f
-                    contrast = 0f
-                    saturation = 0f
-                    warmth = 0f
-                    onResetHistory()
-                },
-            )
         }
     }
     if (showAiEditInfo) {
@@ -293,8 +326,192 @@ internal fun AuraEditorScreen(
     }
 }
 
+@Composable
+private fun EditorAuraChatPanel(
+    modifier: Modifier,
+    item: MediaItem,
+    state: LocalAgentUiState,
+    onSendMessage: (String) -> Unit,
+    onStopResponse: () -> Unit,
+    onDownloadTextModel: () -> Unit,
+    onApproveActions: () -> Unit,
+    onDismissActions: () -> Unit,
+) {
+    var draft by remember(item.contentUri) { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.messages.lastOrNull()?.id, state.streamingMessage, state.isThinking, state.modelError) {
+        val extraRows = if (!state.streamingMessage.isNullOrBlank() || state.isThinking) 1 else 0
+        val errorRows = if (state.modelError.isNullOrBlank()) 0 else 1
+        val lastItem = state.messages.size + extraRows + errorRows - 1
+        if (lastItem >= 0) listState.animateScrollToItem(lastItem)
+    }
+    Column(modifier) {
+        Text(
+            "PHOTO OPEN: ${item.displayName ?: "Untitled"} · ${item.width} × ${item.height}",
+            color = AuraTokens.PaperFaint,
+            fontFamily = JetBrainsMono,
+            fontSize = 8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!state.isModelReady) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    if (state.isLoadingModel) "Loading Aura's local chat model…" else "Download the local chat model to start.",
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 9.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!state.isLoadingModel && state.llmDownload.status != "Unsupported") {
+                    TextButton(onClick = onDownloadTextModel) {
+                        Text(
+                            if (state.llmDownload.status in setOf("Failed", "Cancelled")) "RETRY" else "DOWNLOAD",
+                            color = AuraTokens.Safelight,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.sp,
+                        )
+                    }
+                }
+            }
+            if (state.isLoadingModel) {
+                LinearProgressIndicator(
+                    progress = { state.llmDownload.progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = AuraTokens.Safelight,
+                    trackColor = AuraTokens.Surface3,
+                )
+            }
+            state.llmDownload.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
+            }
+        }
+        if (state.pendingActions.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                color = AuraTokens.Surface2,
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("AURA ACTIONS NEED APPROVAL · ${state.pendingActions.size}", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    Text(state.pendingActions.first().originalUserPrompt, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onApproveActions,
+                            enabled = !state.isProcessingPendingActions,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        ) { Text("APPROVE", fontSize = 9.sp) }
+                        TextButton(onClick = onDismissActions, enabled = !state.isProcessingPendingActions) {
+                            Text("DISCARD", color = AuraTokens.PaperMuted, fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            items(items = state.messages, key = { message -> message.id }) { message ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+                ) {
+                    Surface(
+                        modifier = Modifier.widthIn(max = 290.dp),
+                        color = if (message.fromUser) AuraTokens.Surface3 else AuraTokens.Surface2,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            message.text,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            color = AuraTokens.Paper,
+                            fontFamily = Manrope,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                }
+            }
+            if (!state.streamingMessage.isNullOrBlank()) {
+                item(key = "editor-streaming") {
+                    Text(state.streamingMessage.orEmpty(), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
+                }
+            } else if (state.isThinking) {
+                item(key = "editor-thinking") {
+                    Text("Aura is thinking…", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                }
+            }
+            state.modelError?.let { error ->
+                item(key = "editor-model-error") {
+                    Text(error, color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().imePadding().padding(top = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(1_000) },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Message Aura…", fontSize = 10.sp) },
+                enabled = state.isModelReady && !state.isThinking,
+                singleLine = false,
+                maxLines = 2,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = AuraTokens.Paper,
+                    unfocusedTextColor = AuraTokens.Paper,
+                    focusedBorderColor = AuraTokens.Safelight,
+                    unfocusedBorderColor = AuraTokens.Hairline,
+                    cursorColor = AuraTokens.Safelight,
+                    focusedContainerColor = AuraTokens.Surface2,
+                    unfocusedContainerColor = AuraTokens.Surface2,
+                ),
+            )
+            IconButton(
+                onClick = {
+                    if (state.isGeneratingResponse) {
+                        onStopResponse()
+                    } else {
+                        val prompt = draft.trim()
+                        if (prompt.isNotEmpty()) {
+                            onSendMessage(prompt)
+                            draft = ""
+                        }
+                    }
+                },
+                enabled = state.isGeneratingResponse || (state.isModelReady && !state.isThinking && draft.isNotBlank()),
+            ) {
+                if (state.isGeneratingResponse) {
+                    Text("■", color = AuraTokens.Safelight)
+                } else {
+                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send message", tint = AuraTokens.Safelight)
+                }
+            }
+        }
+        Text(
+            "The photo stays open while you chat. Use AI Tools to paint the eraser mask; chat currently works with text prompts.",
+            color = AuraTokens.PaperFaint,
+            fontFamily = Manrope,
+            fontSize = 8.sp,
+            lineHeight = 11.sp,
+        )
+    }
+}
+
+
 private enum class EditorMode(val label: String) {
-    ADJUST("Adjust"), CROP("Crop"), AI("AI Tools"),
+    ADJUST("Adjust"), CROP("Crop"), AI("AI Tools"), CHAT("Aura Chat"),
 }
 
 @Composable
