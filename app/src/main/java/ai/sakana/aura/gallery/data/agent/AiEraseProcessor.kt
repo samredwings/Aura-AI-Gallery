@@ -19,12 +19,12 @@ object AiEraseProcessor {
 
     fun erase(original: Bitmap, mask: Bitmap, modelFile: File): Bitmap {
         validateMaskDimensions(original.width, original.height, mask.width, mask.height)
-        val fullMaskPixels = IntArray(mask.width * mask.height)
-        mask.getPixels(fullMaskPixels, 0, mask.width, 0, 0, mask.width, mask.height)
-        validateMaskPixels(fullMaskPixels)
-        val bounds = maskBounds(mask, fullMaskPixels)
+        val bounds = maskBounds(mask)
             ?: error("Paint over an object or use Detect Text to choose an erase region.")
-        require(modelFile.isFile && modelFile.length() >= 80_000_000L) { "Download the local LaMa inpainting model first." }
+        require(modelFile.isFile && modelFile.length() >= 80_000_000L) {
+            "Download the local LaMa inpainting model first."
+        }
+
         val contextPadding = max(96, max(bounds.width(), bounds.height()) / 2)
         val left = (bounds.left - contextPadding).coerceAtLeast(0)
         val top = (bounds.top - contextPadding).coerceAtLeast(0)
@@ -34,11 +34,22 @@ object AiEraseProcessor {
         val height = bottom - top
         require(width > 0 && height > 0) { "The erase mask is empty." }
 
-        val imageCrop = Bitmap.createBitmap(original, left, top, width, height)
-        val maskCrop = Bitmap.createBitmap(mask, left, top, width, height)
-        val scaledImage = Bitmap.createScaledBitmap(imageCrop, INPUT_SIZE, INPUT_SIZE, true)
-        val scaledMask = Bitmap.createScaledBitmap(maskCrop, INPUT_SIZE, INPUT_SIZE, true)
+        val bitmaps = OwnedResourceScope<Bitmap> { bitmap ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
         try {
+            // Bitmap.createBitmap/createScaledBitmap may return their input unchanged.
+            // The original preview and caller-owned mask must never enter this cleanup scope.
+            fun ownIntermediate(bitmap: Bitmap): Bitmap {
+                if (bitmap !== original && bitmap !== mask) bitmaps.own(bitmap)
+                return bitmap
+            }
+
+            val imageCrop = ownIntermediate(Bitmap.createBitmap(original, left, top, width, height))
+            val maskCrop = ownIntermediate(Bitmap.createBitmap(mask, left, top, width, height))
+            val scaledImage = ownIntermediate(Bitmap.createScaledBitmap(imageCrop, INPUT_SIZE, INPUT_SIZE, true))
+            val scaledMask = ownIntermediate(Bitmap.createScaledBitmap(maskCrop, INPUT_SIZE, INPUT_SIZE, true))
+
             val pixelCount = INPUT_SIZE * INPUT_SIZE
             val pixels = IntArray(pixelCount)
             scaledImage.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
@@ -55,26 +66,39 @@ object AiEraseProcessor {
             }
 
             val environment = OrtEnvironment.getEnvironment()
-            val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
-            val session = environment.createSession(modelFile.absolutePath, options)
-            options.close()
+            val sessionOptions = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
+            val session = try {
+                environment.createSession(modelFile.absolutePath, sessionOptions)
+            } finally {
+                sessionOptions.close()
+            }
             val outputPixels = try {
-                val imageTensor = OnnxTensor.createTensor(environment, FloatBuffer.wrap(imageValues), longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()))
-                val maskTensor = OnnxTensor.createTensor(environment, FloatBuffer.wrap(maskValues), longArrayOf(1, 1, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()))
-                imageTensor.use { imageInput ->
-                    maskTensor.use { maskInput ->
+                OnnxTensor.createTensor(
+                    environment,
+                    FloatBuffer.wrap(imageValues),
+                    longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()),
+                ).use { imageInput ->
+                    OnnxTensor.createTensor(
+                        environment,
+                        FloatBuffer.wrap(maskValues),
+                        longArrayOf(1, 1, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()),
+                    ).use { maskInput ->
                         session.run(mapOf("image" to imageInput, "mask" to maskInput)).use { result ->
-                            val output = result.get(0) as? OnnxTensor ?: error("LaMa returned no image tensor.")
+                            val output = result.get(0) as? OnnxTensor
+                                ?: error("LaMa returned no image tensor.")
                             val values = flatten(output.value)
-                            require(values.size == pixelCount * 3) { "The inpainting model returned an unexpected image shape." }
-                            val filled = IntArray(pixelCount)
-                            for (i in 0 until pixelCount) {
-                                val red = values[i].toInt().coerceIn(0, 255)
-                                val green = values[pixelCount + i].toInt().coerceIn(0, 255)
-                                val blue = values[(pixelCount * 2) + i].toInt().coerceIn(0, 255)
-                                filled[i] = Color.rgb(red, green, blue)
+                            require(values.size == pixelCount * 3) {
+                                "The inpainting model returned an unexpected image shape."
                             }
-                            filled
+                            require(values.all { it.isFinite() }) {
+                                "The inpainting model returned non-finite pixel values."
+                            }
+                            IntArray(pixelCount) { index ->
+                                val red = values[index].roundToInt().coerceIn(0, 255)
+                                val green = values[pixelCount + index].roundToInt().coerceIn(0, 255)
+                                val blue = values[(pixelCount * 2) + index].roundToInt().coerceIn(0, 255)
+                                Color.rgb(red, green, blue)
+                            }
                         }
                     }
                 }
@@ -82,30 +106,41 @@ object AiEraseProcessor {
                 session.close()
             }
 
-            val generatedCrop = Bitmap.createBitmap(outputPixels, INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
-            val fillAtSourceSize = Bitmap.createScaledBitmap(generatedCrop, width, height, true)
-            val originalPixels = IntArray(width * height)
-            val generatedPixels = IntArray(width * height)
-            val cropMaskPixels = IntArray(width * height)
-            imageCrop.getPixels(originalPixels, 0, width, 0, 0, width, height)
-            fillAtSourceSize.getPixels(generatedPixels, 0, width, 0, 0, width, height)
-            maskCrop.getPixels(cropMaskPixels, 0, width, 0, 0, width, height)
-            val compositePixels = compositeMaskedPixels(originalPixels, generatedPixels, cropMaskPixels)
-            val compositeCrop = Bitmap.createBitmap(compositePixels, width, height, Bitmap.Config.ARGB_8888)
+            val generatedCrop = ownIntermediate(
+                Bitmap.createBitmap(outputPixels, INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888),
+            )
+            val fillAtSourceSize = ownIntermediate(
+                Bitmap.createScaledBitmap(generatedCrop, width, height, true),
+            )
+            val compositeCrop = ownIntermediate(
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888),
+            )
 
-            val output = original.copy(Bitmap.Config.ARGB_8888, true)
-                ?: error("Aura couldn't allocate a new image for the edited copy.")
-            Canvas(output).drawBitmap(compositeCrop, left.toFloat(), top.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            // Composite one row at a time; full-crop IntArrays add roughly 12 bytes per pixel.
+            val originalRow = IntArray(width)
+            val generatedRow = IntArray(width)
+            val maskRow = IntArray(width)
+            for (row in 0 until height) {
+                imageCrop.getPixels(originalRow, 0, width, 0, row, width, 1)
+                fillAtSourceSize.getPixels(generatedRow, 0, width, 0, row, width, 1)
+                maskCrop.getPixels(maskRow, 0, width, 0, row, width, 1)
+                val composedRow = compositeMaskedPixels(originalRow, generatedRow, maskRow)
+                compositeCrop.setPixels(composedRow, 0, width, 0, row, width, 1)
+            }
 
-            generatedCrop.recycle()
-            fillAtSourceSize.recycle()
-            compositeCrop.recycle()
-            return output
+            val output = bitmaps.own(
+                original.copy(Bitmap.Config.ARGB_8888, true)
+                    ?: error("Aura couldn't allocate a new image for the edited copy."),
+            )
+            Canvas(output).drawBitmap(
+                compositeCrop,
+                left.toFloat(),
+                top.toFloat(),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+            )
+            return bitmaps.transfer(output)
         } finally {
-            if (!scaledImage.isRecycled) scaledImage.recycle()
-            if (!scaledMask.isRecycled) scaledMask.recycle()
-            if (!imageCrop.isRecycled) imageCrop.recycle()
-            if (!maskCrop.isRecycled) maskCrop.recycle()
+            bitmaps.close()
         }
     }
 
@@ -157,24 +192,25 @@ object AiEraseProcessor {
         }
     }
 
-    private fun maskBounds(mask: Bitmap, pixels: IntArray): android.graphics.Rect? {
+    private fun maskBounds(mask: Bitmap): android.graphics.Rect? {
+        // A full-frame ARGB IntArray adds about 64 MiB for a 4096 x 4096 preview.
+        // Scan one row at a time to avoid that extra allocation.
+        val rowPixels = IntArray(mask.width)
         var left = mask.width
         var top = mask.height
         var right = -1
         var bottom = -1
-        var y = 0
-        while (y < mask.height) {
-            var x = 0
-            while (x < mask.width) {
-                if (Color.alpha(pixels[y * mask.width + x]) > 12) {
+
+        for (y in 0 until mask.height) {
+            mask.getPixels(rowPixels, 0, mask.width, 0, y, mask.width, 1)
+            for (x in rowPixels.indices) {
+                if (Color.alpha(rowPixels[x]) > 12) {
                     left = min(left, x)
                     top = min(top, y)
                     right = max(right, x)
                     bottom = max(bottom, y)
                 }
-                x++
             }
-            y++
         }
         if (right < left || bottom < top) return null
         return android.graphics.Rect(

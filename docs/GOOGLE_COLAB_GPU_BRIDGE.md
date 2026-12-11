@@ -20,8 +20,8 @@ The bridge has a working notebook endpoint and an Android transport client. AI E
 - A per-session random bearer token generated inside the user's own Colab runtime.
 - An HTTPS-only tunnel URL and authenticated `/health` handshake.
 - Encrypted Android storage for the user's bridge URL and token.
-- A Colab `/v1/edit` multipart endpoint accepting an RGB image, a white-on-black mask, and a text prompt, returning a PNG from `diffusers/stable-diffusion-xl-1.0-inpainting-0.1`.
-- Request bounds for prompt length, image size, steps, guidance and strength.
+- A Colab `/v1/edit` multipart endpoint accepting an RGB image, a white-on-black mask, and a text prompt, returning a size-bounded JPEG from `diffusers/stable-diffusion-xl-1.0-inpainting-0.1`.
+- Request bounds: prompt up to 2,000 characters, image dimensions up to 4096 pixels / 16.7 megapixels, each upload up to 15 MiB, encoded response up to 40 MiB, plus step, guidance and strength ranges.
 
 The Android client now implements the authenticated multipart `POST /v1/edit` request, validates source and mask image bytes, enforces a 15 MiB limit for each upload, bounds the response to 40 MiB, applies connection/read timeouts, and validates that the response is a supported image. Its unit tests cover multipart construction, successful image responses, authentication and validation errors, other HTTP failures, and invalid response bytes.
 
@@ -35,8 +35,9 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
   - `mask`: white editable region on black protected region
   - `prompt`: positive edit instruction
   - Optional `negative_prompt`, `steps` (10–35), `guidance_scale` (1–15), `strength` (0.1–1), `seed` (-1 for random)
+  - Prompt limit: 2,000 characters. Input images are limited to 4096 pixels per edge and 16.7 megapixels total.
   - Android client defaults: 25 steps, guidance scale 7.5 and strength 0.95.
-  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout and 120 s read timeout.
+  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout and 120 s read timeout. The notebook emits a JPEG response capped at 40 MiB.
   - Accepted response content types: PNG, JPEG or `application/octet-stream`; the returned bytes must still have a valid PNG/JPEG signature.
 
 ## Privacy and operational notes

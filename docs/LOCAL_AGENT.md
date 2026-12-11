@@ -105,7 +105,7 @@ This is targeted inpainting, not general prompt-driven image generation. The Edi
 
 ## 3. Chat, skills and media-version persistence
 
-The current Room database is version 13. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
+The current Room database is version 14. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.

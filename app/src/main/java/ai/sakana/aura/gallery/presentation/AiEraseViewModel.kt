@@ -17,6 +17,7 @@ import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.agent.AiEraseProcessor
+import ai.sakana.aura.gallery.data.export.ExportImageFormatPolicy
 import ai.sakana.aura.gallery.data.local.MediaVersionDao
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.domain.editing.AiEraseRequestRules
@@ -299,10 +300,12 @@ class AiEraseViewModel @Inject constructor(
     private fun saveNewCopy(bitmap: Bitmap, engine: AiEraseEngine): Uri {
         val resolver = context.contentResolver
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val imageFormat = ExportImageFormatPolicy.forAlpha(bitmap.hasAlpha())
+        val compressFormat = if (imageFormat.lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
         val values = ContentValues().apply {
             val prefix = if (engine == AiEraseEngine.COLAB_GPU) "Aura_Colab_AI_Erase" else "Aura_AI_Erase"
-            put(MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_$stamp.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_$stamp.${imageFormat.fileExtension}")
+            put(MediaStore.Images.Media.MIME_TYPE, imageFormat.mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Aura AI Edits")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -312,11 +315,13 @@ class AiEraseViewModel @Inject constructor(
             ?: error("Android couldn't create an edited copy in the gallery.")
         try {
             resolver.openOutputStream(destination, "w")?.use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) { "Aura couldn't encode the edited image." }
+                check(bitmap.compress(compressFormat, 95, output)) { "Aura couldn't encode the edited image." }
             } ?: error("Android couldn't open the edited image destination.")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                resolver.update(destination, ready, null, null)
+                check(resolver.update(destination, ready, null, null) > 0) {
+                    "Android couldn't publish the edited image in the gallery."
+                }
             }
             return destination
         } catch (error: Exception) {

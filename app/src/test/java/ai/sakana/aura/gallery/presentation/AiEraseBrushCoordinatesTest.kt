@@ -20,10 +20,14 @@ class AiEraseBrushCoordinatesTest {
 
     @Test
     fun singlePointBrushUsesTheSameCanvasCoordinateScaling() {
-        assertEquals(
-            listOf(Offset(30f, 70f)),
-            normalizedEraseStrokeToCanvas(listOf(Offset(0.3f, 0.7f)), 100f, 100f),
-        )
+        val point = normalizedEraseStrokeToCanvas(
+            listOf(Offset(0.3f, 0.7f)),
+            100f,
+            100f,
+        ).single()
+
+        assertEquals(30f, point.x, 0.0001f)
+        assertEquals(70f, point.y, 0.0001f)
     }
 
     @Test
