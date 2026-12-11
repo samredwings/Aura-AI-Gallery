@@ -91,3 +91,7 @@ Do not edit historical schema snapshots by hand. Export and commit the generated
     ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
 
 The tag workflow additionally requires a current-main tag, protected signing secrets, signature checks, Bundletool validation, R8 mapping retention, release metadata and artifact checksums.
+
+## Implementation history
+
+- **12 December 2026 — S0 increment committed:** commit [1647194c18fde179d93009f94a04aafe8f29cee0](https://github.com/samredwings/Aura-AI-Gallery/commit/1647194c18fde179d93009f94a04aafe8f29cee0) added the visual-test baseline, contrast policy/test, tag-derived versions, signed AAB release path and premium execution plan. Local checks passed for :app:check, debug/release JVM tests, lint, Roborazzi golden verification, tag-version regression, release APK/AAB generation, temporary-key signature verification and Bundletool validation. GitHub Actions status for this exact source commit is tracked separately; do not treat local verification as a substitute for the remote CI result.
