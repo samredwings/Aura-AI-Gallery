@@ -85,6 +85,9 @@ class AiEraseViewModel @Inject constructor(
     }
 
     internal fun disposePreviewBitmap(bitmap: Bitmap) {
+        // Compose's painter/display list may outlive the composition's onDispose callback.
+        // Do not recycle a bitmap that has been rendered; let Android reclaim it once unreachable.
+        previewBitmapLeases.markRendererOwned(bitmap)
         previewBitmapLeases.disposeWhenUnused(bitmap)
     }
 

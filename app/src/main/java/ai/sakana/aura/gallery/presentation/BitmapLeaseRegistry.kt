@@ -18,6 +18,9 @@ internal class BitmapLeaseRegistry<T : Any>(
     private val leaseCounts = IdentityHashMap<T, Int>()
     private val disposalRequested = identitySet<T>()
     private val disposed = WeakIdentitySet<T>()
+    // Compose may retain a Bitmap in a painter/display list after its composition is disposed.
+    // Such resources must be released by reachability/GC, never by an eager recycle() call.
+    private val rendererOwned = WeakIdentitySet<T>()
 
     fun retain(resource: T) {
         synchronized(lock) {
@@ -25,6 +28,16 @@ internal class BitmapLeaseRegistry<T : Any>(
                 "Cannot retain a resource after its disposal was requested."
             }
             leaseCounts[resource] = (leaseCounts[resource] ?: 0) + 1
+        }
+    }
+
+    /** Marks a resource that has been handed to a UI renderer whose final draw is not observable here. */
+    fun markRendererOwned(resource: T) {
+        synchronized(lock) {
+            check(resource !in disposalRequested && resource !in disposed) {
+                "Cannot expose a resource after its disposal was requested."
+            }
+            rendererOwned.add(resource)
         }
     }
 
@@ -51,6 +64,7 @@ internal class BitmapLeaseRegistry<T : Any>(
     fun disposeWhenUnused(resource: T) {
         val shouldDispose = synchronized(lock) {
             when {
+                resource in rendererOwned -> false
                 resource in disposed || resource in disposalRequested -> false
                 leaseCounts.containsKey(resource) -> {
                     disposalRequested.add(resource)

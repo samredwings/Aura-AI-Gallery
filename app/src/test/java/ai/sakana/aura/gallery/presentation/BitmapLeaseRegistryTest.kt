@@ -61,6 +61,20 @@ class BitmapLeaseRegistryTest {
     }
 
     @Test
+    fun doesNotRecycleRendererOwnedBitmapAfterItsFinalAsyncLeaseEnds() {
+        val bitmap = Any()
+        val disposed = mutableListOf<Any>()
+        val registry = BitmapLeaseRegistry<Any>(disposed::add)
+
+        registry.retain(bitmap)
+        registry.markRendererOwned(bitmap)
+        registry.disposeWhenUnused(bitmap)
+        registry.release(bitmap)
+
+        assertEquals(emptyList<Any>(), disposed)
+    }
+
+    @Test
     fun unbalancedReleaseIsRejected() {
         val registry = BitmapLeaseRegistry<Any> {}
 
