@@ -8,7 +8,9 @@ The M1 target is at least 95% of sampled Library-grid frames completed within 16
 
 ## Current build artifact
 
-The latest verified build is [Android verification run #259](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46505240376), for commit `3b9f9e952dbf705c0e6f41795ccdd3336654406f` on `main`. All configured steps passed, including API 35 Room migration instrumentation, and it published `aura-gallery-debug-apk-259` (152,005,721 bytes; retained until 14 December 2026 at 20:30 UTC). The artifact is a ZIP containing the debug APK. This CI result does not close physical-device performance or API 33/34/36 permission acceptance.
+The latest verified source revision is [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533). [Android verification run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) passed on this exact commit, including compile/tests/lint, debug and minified-release APK assembly, Room schema/migration checks and API 34/36 instrumentation. It uploaded universal and ARM64-only debug APK artifacts as ZIPs with 14-day retention. The CI success does not close physical-device performance or interactive API 33/34/36 permission acceptance.
+
+Download the desired APK ZIP from run #406's **Artifacts** section, extract the APK, and follow the benchmark steps below. Do not use a stale artifact from an earlier run when recording acceptance evidence.
 
 ## Prerequisites
 
@@ -54,7 +56,7 @@ For every device/API combination, keep the full log and record:
 - Total frame sample count and percentage within 16 ms.
 - Peak heap and any crash, dropped-frame or thermal symptoms.
 
-Run at least three passes after a warm-up pass. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and permission behavior is verified on API 33, 34 and 36. Local-model RAM/app-heap/ABI eligibility is a separate gate; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
+Run at least three passes after a warm-up pass. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and interactive permission behavior is verified on API 33, 34 and 36. Local-model RAM/app-heap/ABI eligibility is a separate gate; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
 
 ## Existing measurement record — emulator only
 

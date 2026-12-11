@@ -1,17 +1,19 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 10 December 2026
+**Last reconciled:** 11 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
-This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed.
+This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. See the [11 December build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the current implementation-to-release gap list.
 
 ## Current repository and CI status
 
-- GitHub's live branch inventory was checked on 10 December 2026: main is the only live remote branch. Earlier branch names in handoff records are historical.
-- Room database version is 14. The checked-in v7 schema is the historical migration baseline; v14 is the current generated schema, with v13 retained as the immediate migration source for character-reference links, v12 retained for durable Local Agent pending actions, and v11 retained as the v11→v12 Generation Intelligence migration source.
-- Latest completed green application-source verification: [workflow run #355](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48098462870) passed on application-source revision `6569ea05946caf5289e0f77f9c6ff55fae18ccb0`. All three jobs passed: `verify`, Android API 36 instrumentation, and Android API 34 instrumentation. Later commits on `main` in this reconciliation sequence changed documentation only; they did not alter the tested application source. The run includes Kotlin compile/tests/lint, debug and minified release APK builds, Room schema checks, and migration instrumentation. CI does not prove physical-device performance or a live Colab account/session.
-- CI uses JDK 17. It validates benchmark script syntax and fixtures, Kotlin source integrity, compile/check/tests/lint, debug and minified release APK builds, generated version and Room schema snapshots, then runs Room migration instrumentation on an API 35 emulator. Main pushes upload the debug APK with 14-day retention. CI does not prove physical-device performance or a live Colab account/session.
+- GitHub's live branch inventory was rechecked on 11 December 2026: `main` is the only live remote branch. Routine implementation remains on `main`.
+- Current source HEAD: [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533), titled **fix: improve editing, recognition and navigation UX**.
+- Latest completed green verification: [Android workflow run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) passed on that exact source SHA. Jobs `verify`, Android API 34 instrumentation and Android API 36 instrumentation all completed successfully.
+- The `verify` job passed Gradle-wrapper validation, benchmark-script fixtures, Kotlin source-integrity checks, compile/tests/lint, universal debug APK assembly and artifact validation, minified release APK assembly, generated-version validation, Room schema v14/v7 checks, schema-drift validation, Room migration instrumentation, and ARM64 debug APK ZIP/signature/alignment/ABI checks. Universal and ARM64 debug artifacts were uploaded.
+- Build configuration remains JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20, compile/target SDK 36 and Room v14. Main-push debug artifacts are retained for 14 days.
+- A green CI run verifies the exact commit's configured automated checks. It does not establish interactive permission acceptance on physical devices, real-device frame/memory/thermal performance, labelled recognition/editing quality, live Colab provider behavior or signed store-ready publication. The minified release APK in the verify job is an unsigned packaging/R8 check; the tag-triggered signed-release workflow needs protected signing secrets and a real tagged-release run.
 
 ## M0 — Android build foundation
 

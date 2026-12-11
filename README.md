@@ -9,11 +9,13 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 8 December 2026
+## Repository status — 11 December 2026
 
-GitHub's live branch inventory was checked during this documentation refresh: main is the only live remote branch. Names such as android/rebuild-m1, android/account-1-m1-hardening and legacy-reference/ai-studio-web are historical references, not current branches. Start work from main and commit completed work directly to it.
+GitHub's live branch inventory was checked against the current remote: `main` is the only live branch. Continue routine implementation and documentation directly on `main`; historical branch names in archived handoffs are not active branches.
 
-GitHub Actions is the authoritative record for each pushed `main` commit; see the [live Android verification runs](https://github.com/samredwings/Aura-AI-Gallery/actions). Workflow run #350 passed the configured Android checks for source commit `f9b6ded7571469f8756d283189a67b1b8b2f7325` on 8 December. The subsequent audit-hardening and secure-credential fixes are validated independently by the workflow attached to their exact commit; earlier green runs do not validate later source changes.
+The latest source commit at this reconciliation is [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533), titled **fix: improve editing, recognition and navigation UX**. Its matching [Android verification run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) completed successfully on that exact SHA. The run passed source integrity, compile/tests/lint, universal and ARM64 debug APK packaging, minified release APK assembly, Room v14/v7 schema checks, API 35 migration instrumentation and Android API 34/36 instrumentation. CI is green for this source revision; physical-device acceptance and signed release publication remain separate gates.
+
+See the [11 December build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the current gap audit and ordered completion checklist.
 
 ## Signed releases
 
@@ -25,7 +27,7 @@ Version tags matching `v*` trigger the signed-release workflow. Configure GitHub
 - Permission-aware media access, including Android 14+ partial photo/video selection and hiding cached media when all media permissions are revoked.
 - On-device scene feature extraction for photos and sampled video frames; visual similarity clusters are presented as suggestions and can be reviewed into user-managed AI Sets.
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
-- Room-backed Generation Intelligence: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. Automatic changed-face character matching and video keyframe continuity remain future work.
+- Room-backed Generation Intelligence: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. A bounded, user-triggered video keyframe feature index is also available; automatic changed-face character matching and cross-video character continuity remain future work.
 - Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
 - Non-destructive tone editing with Room-backed edit history, named presets and a per-photo **Version history** panel in the media viewer. Restore a saved derivative as another new MediaStore copy; the original and previously saved versions remain unchanged. Transparent sources retain alpha through PNG output, and opaque sources use JPEG.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference; cached model files are SHA-256-verified before runtime use.
@@ -53,6 +55,7 @@ The current Room database version is 14. The authoritative exports are app/schem
 
 ## Documentation
 
+- [Build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) — latest-source audit, successful CI evidence, remaining product gaps and release checklist.
 - [Project plan](docs/PROJECT_PLAN.md) — architecture, baseline, milestones and release gates.
 - [Roadmap](ROADMAP.md) — implementation checklist, benchmark data and status.
 - [NCNN Vision Engine Upgrade Blueprint](docs/NCNN_UPGRADE_BLUEPRINT.md) — phased plan, native runtime architecture, model governance, device benchmarks and acceptance gates.
@@ -69,10 +72,18 @@ The current Room database version is 14. The authoritative exports are app/schem
 Model binaries are downloaded or generated during the build/runtime flow and verified against pinned SHA-256 values where configured; they are not committed as large binaries. The bundled font and model license notices remain under app/src/main/assets.
 
 
+## 11 December 2026 verification update
+
+The latest source revision is `a835d16876286d91709f24572d802f2d96a52533`. Android verification run #406 passed on that exact commit. The change improves rotated crop-preview geometry, reports recognition-work stages, makes newly saved edit derivatives open reliably before MediaStore refresh catches up, tightens lifecycle/permission refresh handling and improves People/Agent progress presentation. See the [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the remaining product and device acceptance gates.
+
 ## 4 December 2026 implementation update
 
-The Local Agent streaming decoder now finds the top-level `message` field even when tool `actions` are serialized first, while keeping the parse buffer bounded. Tone-edit exports preserve transparency as PNG and keep JPEG for opaque images. Regression tests cover property ordering, split chunks, output-format selection and cached-model checksum/size validation. Cached model verification runs on IO and avoids repeated hashing when the file fingerprint is unchanged; the MediaStore alpha round-trip test compiles but still needs device execution.
+The Local Agent streaming decoder finds the top-level `message` field even when tool `actions` are serialized first, while keeping the parse buffer bounded. Tone-edit exports preserve transparency as PNG and use JPEG for opaque images. Regression tests cover property ordering, split chunks, output-format selection and cached-model checksum/size validation. Cached-model verification runs on IO and avoids repeated hashing when the file fingerprint is unchanged.
 
 ## 3 December 2026 implementation update
 
-The first user-facing Generation Intelligence workflow is now implemented. See [the current M6 implementation status](docs/GENERATION_INTELLIGENCE.md). Supported metadata is limited to allowlisted ComfyUI/Automatic1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Automatic changed-face character matching and video \n\n## Diagnostics\n\nAura records all app-owned Timber log levels locally and offers a user-initiated full-log export. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) for retention, redaction and scope details.\n
+The first user-facing Generation Intelligence workflow is implemented. Supported metadata is limited to allowlisted ComfyUI/AUTOMATIC1111 fields in PNG tEXt/iTXt chunks; raw prompts are not stored. Character groups, manual lineage and user-selected reference links are available. The later bounded video keyframe index adds scene-context features to source videos, but does not infer fictional-character identity or continuity.
+
+## Diagnostics
+
+Aura records app-owned Timber log levels locally and offers a user-initiated full-log export. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) for retention, redaction and scope details.

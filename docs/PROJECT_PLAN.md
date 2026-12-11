@@ -1,6 +1,6 @@
 # Aura AI Gallery — Project Plan
 
-**Plan refreshed:** 3 December 2026
+**Plan refreshed:** 11 December 2026
 **Product:** Android phone gallery, application ID ai.sakana.aura.gallery
 **Source of truth:** the repository's main branch
 **Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
@@ -21,7 +21,7 @@ Cloud services are not a prerequisite for browsing, recognition or editing. The 
 
 ## 2. Active repository and build baseline
 
-GitHub's branch inventory was checked on 1 December 2026. main is the only live remote branch. Historical branch labels are preserved only inside archived documents. Continue directly on main; do not create a new branch for routine project changes.
+GitHub's branch inventory was checked on 11 December 2026. main is the only live remote branch. Historical branch labels are preserved only inside archived documents. Continue directly on main; do not create a new branch for routine project changes.
 
 | Area | Current configuration |
 |---|---|
@@ -121,24 +121,46 @@ Local model availability is screened before download and inference using device-
 
 ### M6 — Generation Intelligence (initial workflow implemented; staged)
 **Implemented:** additive Room v12 persistence, a validated repository, bounded ComfyUI/Automatic1111 metadata import from PNG tEXt/iTXt, prompt fingerprinting without raw prompt retention, explicit metadata-trust confirmation, user-managed fictional-character groups, manually confirmed parent/variation/continuation relationships, and initial Smart Collections views reachable from Albums and Explore.
-**Still open:** more generator formats; direct first-party `AURA_JOB` capture (there is no generation-job API yet); dedicated subject descriptor model; automatic face-changing character matches; video keyframe/scene-change analysis; richer search/timeline/bulk controls; labelled quality evaluation. Do not use personal SFace identity embeddings as fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md).
+**Still open:** more generator formats; direct first-party `AURA_JOB` capture (there is no generation-job API yet); dedicated subject descriptor model; automatic face-changing character matches and relationship proposals; automatic video scene-change/character continuity; richer search/timeline/bulk controls; labelled quality evaluation. The current bounded video index is scene-context extraction only, not character continuity. Do not use personal SFace identity embeddings as fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md) and the [11 December build completion guide](BUILD_COMPLETION_GUIDE_2026-12-11.md).
 **Acceptance:** model/license review, labelled changed-face evaluation, false-merge/false-split metrics, reversible user corrections, privacy/security review and physical-device memory/thermal/performance evidence.
 
 A screen, progress indicator or successful compile is not by itself milestone acceptance. Every exit criterion must have concrete evidence.
 
 ## 7. Build, CI and delivery
 
-Local verification from the repository root:
+### Verified source revision
+
+The latest source revision checked for this plan is [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533), dated 11 December 2026. Its matching [Android verification run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) completed successfully on that exact SHA.
+
+All three jobs passed:
+
+- `verify`: Gradle wrapper, benchmark fixtures, Kotlin source integrity, compile/tests/lint, universal debug APK, minified release APK, generated Android version, Room schema v14 and v7, schema-drift check, API 35 Room migration instrumentation, universal artifact upload, and ARM64-only debug APK ZIP/signature/alignment/ABI validation and upload.
+- Android API 34 instrumentation.
+- Android API 36 instrumentation.
+
+The current toolchain is JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36 and Room v14. Main-push universal and ARM64 debug artifacts are uploaded with 14-day retention.
+
+### Local verification
+
+Run from the repository root:
 
     ./gradlew --no-daemon :app:check :app:testDebugUnitTest :app:lint
     ./gradlew --no-daemon :app:assembleDebug
     ./gradlew --no-daemon :app:assembleRelease
 
-GitHub Actions workflow .github/workflows/android.yml runs on pushes to main, android/** and fix/**, pull requests targeting main, and manual dispatch. Its verify job validates the wrapper, runs benchmark-script fixtures, compiles/tests/lints, builds debug and minified release APKs, verifies the generated version, checks Room schemas v13 and v7, rejects schema drift, runs Room instrumentation on an API 35 emulator and uploads the debug APK on main pushes. Artifacts are retained for 14 days.
+For an ARM64-only phone package:
 
-The last fully verified pre-Wave-3 run is [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/46868988989), for commit `012a64f3e58baf9b5d30c07a9ebda915fde24855`. All configured steps passed, including API 35 migration instrumentation, and the run published `aura-gallery-debug-apk-279` (152,085,738 bytes; expires 16 December 2026 at 11:24 UTC). The Wave 3 implementation and this documentation update are later commits; use the current main-branch Actions run for their verification.
+    ./gradlew --no-daemon -PauraAbiFilters=arm64-v8a :app:assembleDebug
 
-Release builds are unsigned unless all four release-signing environment variables are present in the local Gradle process. The current GitHub workflow does not inject release keystore secrets or publish a signed release artifact. See docs/RELEASE_SIGNING.md.
+The standard debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`. The standard release task is minified but unsigned unless signing values are configured in the local Gradle environment.
+
+### Release signing
+
+The separate tag-triggered workflow in `.github/workflows/release.yml` requires repository secrets `AURA_RELEASE_KEYSTORE_BASE64`, `AURA_RELEASE_STORE_PASSWORD`, `AURA_RELEASE_KEY_ALIAS` and `AURA_RELEASE_KEY_PASSWORD`. A green main-push verify run is not proof that a signed release was published. Before declaring store-ready, validate the protected secrets, create a reviewed version tag matching the workflow's `v*` pattern, confirm the signing/publishing run succeeds, and verify the resulting artifact/signature. See [Release signing](RELEASE_SIGNING.md).
+
+### Acceptance boundary
+
+Run #406 is a successful automated build and emulator verification result for its exact source SHA. It does not close physical-device performance, interactive API 33/34/36 permission acceptance, labelled recognition or editing quality, live Colab behavior, accessibility, or signed publication. Track those gates in [DEVICE_PERFORMANCE_VALIDATION.md](DEVICE_PERFORMANCE_VALIDATION.md), [ROADMAP.md](../ROADMAP.md), and the [11 December build completion guide](BUILD_COMPLETION_GUIDE_2026-12-11.md).
 
 ## 8. Privacy, safety and non-goals
 
