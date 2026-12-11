@@ -2,7 +2,7 @@ package ai.sakana.aura.gallery.data.local
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -38,7 +38,7 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_items WHERE sourceType = 'MEDIA_STORE'")
     suspend fun getMediaStoreRowsSnapshot(): List<MediaItemEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertAll(items: List<MediaItemEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

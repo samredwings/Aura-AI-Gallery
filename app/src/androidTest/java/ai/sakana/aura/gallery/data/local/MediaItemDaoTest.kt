@@ -48,6 +48,28 @@ class MediaItemDaoTest {
     }
 
     @Test
+    fun mediaStoreMetadataRefreshPreservesDependentEditHistory() = runBlocking {
+        val media = mediaItem()
+        dao.upsertAll(listOf(media))
+        database.editHistoryDao().insertActive(
+            EditHistoryEntity(
+                contentUri = media.contentUri,
+                name = "Warm",
+                brightness = 0.1f,
+                contrast = 0.2f,
+                saturation = 0.3f,
+                warmth = 0.4f,
+                appliedAt = 7_000L,
+            ),
+        )
+
+        dao.upsertAll(listOf(media.copy(displayName = "renamed.jpg", dateModifiedEpochMillis = 9_000L)))
+
+        assertTrue(database.editHistoryDao().getAllForUri(media.contentUri).single().isActive)
+        assertTrue(dao.getAvailableNotTrashed().single().displayName == "renamed.jpg")
+    }
+
+    @Test
     fun trashRemovesMediaFromLibraryAndRestoreMakesItAvailableAgain() = runBlocking {
         val media = mediaItem()
         dao.upsertAll(listOf(media))
