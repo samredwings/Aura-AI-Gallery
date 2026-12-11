@@ -1,9 +1,9 @@
 # Aura AI Gallery — Build Completion and Release Acceptance Guide
 
 **Revalidated:** 11 December 2026  
-**Repository:** \`samredwings/Aura-AI-Gallery\`  
-**Branch:** \`main\` (only live remote branch observed)  
-**Reviewed source HEAD:** \`a835d16876286d91709f24572d802f2d96a52533\`  
+**Repository:** `samredwings/Aura-AI-Gallery`  
+**Branch:** `main` (only live remote branch observed)  
+**Reviewed source HEAD:** `a835d16876286d91709f24572d802f2d96a52533`  
 **Latest matching Android CI:** [Run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) — **success**
 
 This is the current execution document for taking the committed Android application from a green CI build to a product-complete, release-accepted build. It supersedes earlier build-status statements that refer to the 3–8 December source snapshots. It does not claim that unimplemented product requirements or physical-device gates have passed.
@@ -12,13 +12,13 @@ This is the current execution document for taking the committed Android applicat
 
 ### Automated build status: passed
 
-The latest source commit is \`a835d16876286d91709f24572d802f2d96a52533\`, titled **fix: improve editing, recognition and navigation UX** (11 December 2026). Its matching Android workflow run #406 completed successfully on the exact SHA.
+The latest source commit is `a835d16876286d91709f24572d802f2d96a52533`, titled **fix: improve editing, recognition and navigation UX** (11 December 2026). Its matching Android workflow run #406 completed successfully on the exact SHA.
 
 All three jobs passed:
 
 | CI job | Result | Verified scope |
 |---|---|---|
-| \`verify\` | Passed | Gradle wrapper and benchmark fixtures; Kotlin source integrity; compile, unit tests and lint; universal debug APK; minified release APK; generated app version; Room v14 and v7 schema snapshots; migration instrumentation; universal APK artifact; ARM64 debug APK archive, signature, alignment and ABI validation |
+| `verify` | Passed | Gradle wrapper and benchmark fixtures; Kotlin source integrity; compile, unit tests and lint; universal debug APK; minified release APK; generated app version; Room v14 and v7 schema snapshots; migration instrumentation; universal APK artifact; ARM64 debug APK archive, signature, alignment and ABI validation |
 | Android API 34 instrumentation | Passed | Configured connected instrumentation suite on API 34 emulator |
 | Android API 36 instrumentation | Passed | Configured connected instrumentation suite on API 36 emulator |
 
@@ -39,7 +39,7 @@ The distinction is important:
 
 ## 2. What the latest commit changed
 
-Commit \`a835d16876286d91709f24572d802f2d96a52533\` modified 11 source/test files.
+Commit `a835d16876286d91709f24572d802f2d96a52533` modified 11 source/test files.
 
 | Area | Change in the latest commit |
 |---|---|
@@ -66,12 +66,12 @@ The uploaded 3 December full-build audit and 8 December live-repository audit ar
 
 | Earlier finding | Current source evidence | Current disposition |
 |---|---|---|
-| Diagnostic records persisted raw message/throwable text | \`DiagnosticFileTree\` runs message, tag and stack trace through \`DiagnosticRedactor\` before append. | Fixed in source; retain regression coverage and review exported reports before sharing. |
-| Colab health response was unbounded / redirects could forward private data | \`ColabBridgeClient\` uses the injected OkHttp client, bounded health/error/result body reads and a no-redirect network policy. | Fixed in source; live bridge/account test remains open. |
-| Cached model was only size-checked | \`AgentModelManager.modelFile()\` verifies against the model catalog SHA-256 through \`AgentModelDownloadIntegrity\`. | Fixed in source; still validate download/recovery on real supported devices. |
-| Stream parser assumed message property order / truncation was silent | \`AgentMessageStreamDecoder\` walks top-level JSON fields, bounds its buffers and exposes \`isTruncated\`. | Fixed in source; preserve parser/UI regression tests. |
+| Diagnostic records persisted raw message/throwable text | `DiagnosticFileTree` runs message, tag and stack trace through `DiagnosticRedactor` before append. | Fixed in source; retain regression coverage and review exported reports before sharing. |
+| Colab health response was unbounded / redirects could forward private data | `ColabBridgeClient` uses the injected OkHttp client, bounded health/error/result body reads and a no-redirect network policy. | Fixed in source; live bridge/account test remains open. |
+| Cached model was only size-checked | `AgentModelManager.modelFile()` verifies against the model catalog SHA-256 through `AgentModelDownloadIntegrity`. | Fixed in source; still validate download/recovery on real supported devices. |
+| Stream parser assumed message property order / truncation was silent | `AgentMessageStreamDecoder` walks top-level JSON fields, bounds its buffers and exposes `isTruncated`. | Fixed in source; preserve parser/UI regression tests. |
 | Agent pending proposals were memory-only / could be auto-replayed | Room-backed pending action rows are restored for review; explicit approval atomically consumes the batch before execution. | Fixed in source; process-death and repeated-tap device acceptance remains desirable. |
-| Colab health did not recheck on resume | \`LocalAgentViewModel\` includes lifecycle callbacks and a foreground health monitor with generation checks. | Fixed in source; validate with a live user-owned Colab runtime. |
+| Colab health did not recheck on resume | `LocalAgentViewModel` includes lifecycle callbacks and a foreground health monitor with generation checks. | Fixed in source; validate with a live user-owned Colab runtime. |
 | Agent message history was unbounded | DAO retention is capped to the newest 500 messages; the UI restores the latest 100. | Fixed in source. |
 | PNG alpha was lost for all edits | Export format policy uses PNG for alpha-bearing output and JPEG for opaque output. | Fixed in source; varied-image/device round-trip acceptance remains open. |
 | Missing DI/network modules, :443 parsing and secure-preference error ambiguity | Network/DB modules exist; Colab endpoint handling accepts explicit default HTTPS port; encrypted preference initialization/read failures are surfaced without plaintext fallback. | Earlier findings are stale; keep their tests. |
@@ -85,10 +85,10 @@ The target is a native, photo-first Android application: no desktop dashboard la
 
 | Priority | Required completion | Current revalidation |
 |---|---|---|
-| P0 — navigation | Remove the persistent Photos/Albums/Explore bottom bar. | \`GalleryScreen\` still renders \`AuraBottomBar\` for non-Agent destinations; \`GalleryNavigationComponents\` still defines it. |
-| P0 — Agent entry | Replace the expandable edit/info/chat FAB menu with one direct floating Aura Agent action. | \`FloatingAgentActions\` still expands to Edit selected photo, media info and Chat. Pass selected-photo context to the Agent when opening it. |
-| P0 — unified edit flow | Make the Agent the primary owner of erase, object/text removal, adjustments, replacement/background operations and supported generative edits. | Agent actions still route into standalone \`AiEraseScreen\` and \`AuraEditorScreen\`; keep LaMa/Colab/export/version logic, but orchestrate it from a shared Agent workspace. |
-| P0 — conversation media | Support photo attachments in the conversation and rich result cards for generated/edited outputs. | Selected media appears as an “OPEN PHOTO” context row outside the thread; \`AgentThread\` currently renders text/timestamp bubbles. \`AgentComposer\` has text entry and skill import, not a gallery attachment picker. |
+| P0 — navigation | Remove the persistent Photos/Albums/Explore bottom bar. | `GalleryScreen` still renders `AuraBottomBar` for non-Agent destinations; `GalleryNavigationComponents` still defines it. |
+| P0 — Agent entry | Replace the expandable edit/info/chat FAB menu with one direct floating Aura Agent action. | `FloatingAgentActions` still expands to Edit selected photo, media info and Chat. Pass selected-photo context to the Agent when opening it. |
+| P0 — unified edit flow | Make the Agent the primary owner of erase, object/text removal, adjustments, replacement/background operations and supported generative edits. | Agent actions still route into standalone `AiEraseScreen` and `AuraEditorScreen`; keep LaMa/Colab/export/version logic, but orchestrate it from a shared Agent workspace. |
+| P0 — conversation media | Support photo attachments in the conversation and rich result cards for generated/edited outputs. | Selected media appears as an “OPEN PHOTO” context row outside the thread; `AgentThread` currently renders text/timestamp bubbles. `AgentComposer` has text entry and skill import, not a gallery attachment picker. |
 | P0 — result review | After an edit, show before/after comparison, retry/re-prompt, save as a new version and share. | Non-destructive saving and version history exist, but a generic inline before/after result-review stage is not evidenced. |
 | P1 — viewer | Add pinch zoom, pan and double-tap zoom while retaining swipe previous/next. | Horizontal swipe navigation exists; the viewer source does not show zoom/pan gesture handling. |
 | P1 — albums | Add user-managed album create, rename, delete and add/remove membership. | Albums screen currently presents MediaStore-derived virtual/folder groupings with a fixed three-column grid; custom album CRUD/membership is not evidenced. |
@@ -122,7 +122,7 @@ Implementation rule: converge the UI without deleting working processing service
 
 ### Still required for the advanced architecture
 
-1. First-party Aura generation-job capture and provenance (\`AURA_JOB\`, job/parent/version identifiers).
+1. First-party Aura generation-job capture and provenance (`AURA_JOB`, job/parent/version identifiers).
 2. A dedicated, versioned fictional-character/subject descriptor model and inference adapter.
 3. Automatic candidate matching across changed face, hairstyle, outfit, pose, view angle, art style and scene, with user review and reversible corrections. Do not reuse SFace personal identity embeddings or general scene vectors as proof of fictional-character identity.
 4. Automatic video scene-change/keyframe relations and cross-video character continuity.
@@ -202,10 +202,10 @@ Expected universal debug APK path:
     app/build/outputs/apk/debug/app-debug.apk
 
 The verify workflow separately builds the minified release APK as an unsigned R8/package validation. The tag-triggered signed-release workflow requires all four repository secrets:
-- \`AURA_RELEASE_KEYSTORE_BASE64\`
-- \`AURA_RELEASE_STORE_PASSWORD\`
-- \`AURA_RELEASE_KEY_ALIAS\`
-- \`AURA_RELEASE_KEY_PASSWORD\`
+- `AURA_RELEASE_KEYSTORE_BASE64`
+- `AURA_RELEASE_STORE_PASSWORD`
+- `AURA_RELEASE_KEY_ALIAS`
+- `AURA_RELEASE_KEY_PASSWORD`
 
 Before distribution, verify that the release artifact is signed with the expected application identity and version. Do not treat an unsigned verify-job APK as a distributable release.
 
