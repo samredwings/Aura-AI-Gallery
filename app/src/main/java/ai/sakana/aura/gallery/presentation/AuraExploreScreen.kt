@@ -28,10 +28,12 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
@@ -56,6 +60,7 @@ internal fun AuraExploreScreen(
     deletedCount: Int,
     hasPhotos: Boolean,
     onAgent: () -> Unit,
+    onMore: () -> Unit,
     onPeople: () -> Unit,
     onAiSets: () -> Unit,
     onGeneration: () -> Unit,
@@ -74,27 +79,36 @@ internal fun AuraExploreScreen(
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "AURA  /  PERSONAL WORKSPACE",
-                color = AuraTokens.Safelight,
-                fontFamily = JetBrainsMono,
-                fontSize = 9.sp,
-                letterSpacing = 1.2.sp,
-            )
-            Text(
-                "Explore",
-                color = AuraTokens.Paper,
-                fontFamily = InstrumentSerif,
-                fontSize = 38.sp,
-                lineHeight = 42.sp,
-            )
-            Text(
-                "Your library, tools and visual intelligence.",
-                color = AuraTokens.PaperMuted,
-                fontFamily = Manrope,
-                fontSize = 12.sp,
-            )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "AURA  /  PERSONAL WORKSPACE",
+                    color = AuraTokens.Safelight,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.2.sp,
+                )
+                Text(
+                    "Explore",
+                    color = AuraTokens.Paper,
+                    fontFamily = InstrumentSerif,
+                    fontSize = 38.sp,
+                    lineHeight = 42.sp,
+                )
+                Text(
+                    "Your library, tools and visual intelligence.",
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 12.sp,
+                )
+            }
+            IconButton(onClick = onMore) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.nav_more_destinations),
+                    tint = AuraTokens.PaperMuted,
+                )
+            }
         }
 
         Card(

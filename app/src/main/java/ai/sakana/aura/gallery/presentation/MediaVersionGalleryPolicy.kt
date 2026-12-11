@@ -62,9 +62,13 @@ internal object MediaVersionGalleryPolicy {
 }
 
 internal object GalleryDestinationNavigation {
-    fun backTarget(destination: Destination): Destination? = when (destination) {
+    fun backTarget(
+        destination: Destination,
+        agentReturnDestination: Destination = Destination.PHOTOS,
+    ): Destination? = when (destination) {
         Destination.PHOTOS -> null
         Destination.ALBUMS, Destination.EXPLORE -> Destination.PHOTOS
+        Destination.AGENT -> agentReturnDestination.takeUnless { it == Destination.AGENT } ?: Destination.PHOTOS
         else -> Destination.EXPLORE
     }
 }

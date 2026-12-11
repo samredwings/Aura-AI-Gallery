@@ -8,4 +8,17 @@
     <string name="agent_chat_with_aura">Chat with Aura Agent</string>
     <string name="agent_hide_actions">Hide Aura Agent actions</string>
     <string name="agent_open_actions">Show Aura Agent actions</string>
+    <string name="agent_open_workspace">Open Aura Agent</string>
+    <string name="nav_more_destinations">More destinations</string>
+    <string name="nav_photos_subtitle">Browse your private library</string>
+    <string name="nav_albums_subtitle">Browse your collections</string>
+    <string name="nav_explore_subtitle">People, tools and visual intelligence</string>
+    <string name="nav_agent">Aura Agent</string>
+    <string name="nav_agent_subtitle">Your gallery, in conversation</string>
+    <string name="nav_generation">Generation Intelligence</string>
+    <string name="nav_generation_subtitle">Characters and image lineage</string>
+    <string name="nav_optimize">Optimize</string>
+    <string name="nav_optimize_subtitle">Storage and duplicate analysis</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_settings_subtitle">Privacy and app preferences</string>
 </resources>

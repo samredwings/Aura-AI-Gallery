@@ -8,4 +8,17 @@
     <string name="agent_chat_with_aura">Aura Agent とチャット</string>
     <string name="agent_hide_actions">Aura Agent の操作を非表示</string>
     <string name="agent_open_actions">Aura Agent の操作を表示</string>
+    <string name="agent_open_workspace">Aura Agent を開く</string>
+    <string name="nav_more_destinations">その他の画面</string>
+    <string name="nav_photos_subtitle">プライベートライブラリを表示</string>
+    <string name="nav_albums_subtitle">コレクションを表示</string>
+    <string name="nav_explore_subtitle">人物、ツール、ビジュアルインテリジェンス</string>
+    <string name="nav_agent">Aura Agent</string>
+    <string name="nav_agent_subtitle">会話でギャラリーを操作</string>
+    <string name="nav_generation">生成インテリジェンス</string>
+    <string name="nav_generation_subtitle">キャラクターと画像の系譜</string>
+    <string name="nav_optimize">最適化</string>
+    <string name="nav_optimize_subtitle">ストレージと重複の分析</string>
+    <string name="nav_settings">設定</string>
+    <string name="nav_settings_subtitle">プライバシーとアプリ設定</string>
 </resources>

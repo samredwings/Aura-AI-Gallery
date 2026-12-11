@@ -16,7 +16,6 @@ class GalleryDestinationNavigationTest {
 
     @Test fun `feature pages return to explore`() {
         listOf(
-            Destination.AGENT,
             Destination.PEOPLE,
             Destination.AI_SETS,
             Destination.GENERATION,
@@ -26,5 +25,13 @@ class GalleryDestinationNavigationTest {
         ).forEach { destination ->
             assertEquals(destination.name, Destination.EXPLORE, GalleryDestinationNavigation.backTarget(destination))
         }
+    }    @Test fun agentReturnsToTheDestinationThatOpenedIt() {
+        assertEquals(Destination.PHOTOS, GalleryDestinationNavigation.backTarget(Destination.AGENT, Destination.PHOTOS))
+        assertEquals(Destination.ALBUMS, GalleryDestinationNavigation.backTarget(Destination.AGENT, Destination.ALBUMS))
+        assertEquals(Destination.EXPLORE, GalleryDestinationNavigation.backTarget(Destination.AGENT, Destination.EXPLORE))
+    }
+
+    @Test fun agentNeverReturnsToItself() {
+        assertEquals(Destination.PHOTOS, GalleryDestinationNavigation.backTarget(Destination.AGENT, Destination.AGENT))
     }
 }

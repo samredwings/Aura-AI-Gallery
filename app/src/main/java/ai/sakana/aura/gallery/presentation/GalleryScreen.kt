@@ -24,11 +24,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.ui.edit.ExportProgressSheet
 import ai.sakana.aura.gallery.design.InstrumentSerif
@@ -131,6 +133,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val duplicateReviewState by viewModel.duplicateReviewState.collectAsState()
     val exportProgress by viewModel.exportProgress.collectAsState()
     var destination by remember { mutableStateOf(Destination.PHOTOS) }
+    var agentReturnDestination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     val agentShortcutMedia = remember(selected, visibleItems) {
@@ -160,6 +163,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+
+    fun openAgent(media: MediaItem? = null) {
+        agentReturnDestination = destination.takeUnless { it == Destination.AGENT } ?: Destination.PHOTOS
+        agentContextMedia = media ?: agentShortcutMedia?.takeUnless(MediaItem::isVideo)
+        selected = emptySet()
+        moreOpen = false
+        destination = Destination.AGENT
+    }
 
     fun openSavedVersion(uri: String, operation: String) {
         coroutineScope.launch {
@@ -365,7 +376,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             "optimize", "duplicates" -> destination = Destination.OPTIMIZE
                             "settings" -> destination = Destination.SETTINGS
                             "recently_deleted", "trash", "recycle_bin" -> showRecentlyDeleted = true
-                            "agent" -> { destination = Destination.AGENT; moreOpen = false }
+                            "agent" -> openAgent(agentContextMedia ?: agentShortcutMedia)
                             else -> error("Aura doesn't have a screen named ${args["screen"].orEmpty()}.")
                         }
                         "Opened ${args["screen"] ?: "the requested Aura screen"}."
@@ -749,20 +760,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     }
 
     BackHandler(enabled = destination != Destination.PHOTOS) {
-        GalleryDestinationNavigation.backTarget(destination)?.let { destination = it }
+        GalleryDestinationNavigation.backTarget(destination, agentReturnDestination)?.let { destination = it }
     }
 
-    Scaffold(
-        containerColor = AuraTokens.Void,
-        bottomBar = {
-            if (destination != Destination.AGENT) {
-                AuraBottomBar(destination) {
-                    destination = it
-                    selected = emptySet()
-                }
-            }
-        },
-    ) { contentPadding ->
+    Scaffold(containerColor = AuraTokens.Void) { contentPadding ->
         Box(Modifier.fillMaxSize().background(AuraTokens.Void).padding(contentPadding)) {
             when (destination) {
                 Destination.PHOTOS -> ScreenErrorBoundary(screenName = "Library", onRetry = viewModel::refresh) {
@@ -809,7 +810,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         aiSetCount = visibleSavedAiSets.size,
                         deletedCount = visibleTrashedItems.size,
                         hasPhotos = visibleItems.any { !it.isVideo },
-                        onAgent = { destination = Destination.AGENT },
+                        onAgent = { openAgent() },
+                        onMore = { moreOpen = true },
                         onPeople = { destination = Destination.PEOPLE },
                         onAiSets = { destination = Destination.AI_SETS },
                         onGeneration = { destination = Destination.GENERATION },
@@ -852,12 +854,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onSettings = { destination = Destination.SETTINGS },
                     )
                 }
-                Destination.AGENT -> ScreenErrorBoundary(screenName = "Aura Agent", onRetry = { destination = Destination.EXPLORE }) {
+                Destination.AGENT -> ScreenErrorBoundary(screenName = "Aura Agent", onRetry = { destination = agentReturnDestination }) {
                     LocalAgentScreen(
                         state = agentState,
                         itemCount = visibleItems.size,
                         activeMedia = agentContextMedia,
-                        onBack = { destination = Destination.EXPLORE },
+                        onBack = { destination = agentReturnDestination },
                         onClearMediaContext = { agentContextMedia = null },
                         hasMediaAccess = access != MediaAccessLevel.DENIED,
                         recognitionRunning = recognitionProgress.isRunning,
@@ -948,30 +950,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     SettingsScreen(context, visibleItems, onBack = { destination = Destination.EXPLORE })
                 }
             }
-            // The Image Studio has a full-width form and segmented controls at the bottom.
-            // Keep the global FAB off that screen so it cannot obscure the 1024px option.
-            if (destination != Destination.AGENT && destination != Destination.IMAGE_STUDIO) {
+            // One direct Agent entry point is available across gallery destinations.
+            // The Agent itself owns editing actions; selection is carried into its context.
+            if (destination != Destination.AGENT) {
                 FloatingAgentActions(
                     state = agentState,
-                    canEdit = agentShortcutMedia != null && !agentShortcutMedia.isVideo,
-                    canViewInfo = agentShortcutMedia != null,
-                    onEdit = {
-                        agentShortcutMedia?.takeUnless(MediaItem::isVideo)?.let { item ->
-                            editing = item
-                            selected = emptySet()
-                        }
-                    },
-                    onViewInfo = {
-                        agentShortcutMedia?.let { item ->
-                            showMediaInfoInitially = true
-                            viewing = item
-                            selected = emptySet()
-                        }
-                    },
-                    onChat = {
-                        agentContextMedia = agentShortcutMedia?.takeUnless(MediaItem::isVideo)
-                        destination = Destination.AGENT
-                    },
+                    onOpenAgent = { openAgent(agentShortcutMedia) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
@@ -1002,11 +986,19 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             contentColor = AuraTokens.Paper,
         ) {
             Text("Aura", Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontFamily = InstrumentSerif, fontSize = 25.sp)
-            SheetNavigationRow("Explore", "People and AI Sets", Icons.Outlined.Explore) { destination = Destination.EXPLORE; moreOpen = false }
-            SheetNavigationRow("Aura Agent", "Operate Aura with local commands", Icons.Outlined.AutoAwesome) { destination = Destination.AGENT; moreOpen = false }
-            SheetNavigationRow("Generation Intelligence", "Characters and image lineage", Icons.Outlined.CollectionsBookmark) { destination = Destination.GENERATION; moreOpen = false }
-            SheetNavigationRow("Optimize", "Storage and duplicate analysis", Icons.Outlined.Tune) { destination = Destination.OPTIMIZE; moreOpen = false }
-            SheetNavigationRow("Settings", "Backup, privacy and app settings", Icons.Outlined.Settings) { destination = Destination.SETTINGS; moreOpen = false }
+            SheetNavigationRow(stringResource(R.string.nav_photos), stringResource(R.string.nav_photos_subtitle), Icons.Outlined.GridView) {
+                destination = Destination.PHOTOS; selected = emptySet(); moreOpen = false
+            }
+            SheetNavigationRow(stringResource(R.string.nav_albums), stringResource(R.string.nav_albums_subtitle), Icons.Outlined.Folder) {
+                destination = Destination.ALBUMS; selected = emptySet(); moreOpen = false
+            }
+            SheetNavigationRow(stringResource(R.string.nav_explore), stringResource(R.string.nav_explore_subtitle), Icons.Outlined.Explore) {
+                destination = Destination.EXPLORE; moreOpen = false
+            }
+            SheetNavigationRow(stringResource(R.string.nav_agent), stringResource(R.string.nav_agent_subtitle), Icons.Outlined.AutoAwesome) { openAgent(agentContextMedia ?: agentShortcutMedia) }
+            SheetNavigationRow(stringResource(R.string.nav_generation), stringResource(R.string.nav_generation_subtitle), Icons.Outlined.CollectionsBookmark) { destination = Destination.GENERATION; moreOpen = false }
+            SheetNavigationRow(stringResource(R.string.nav_optimize), stringResource(R.string.nav_optimize_subtitle), Icons.Outlined.Tune) { destination = Destination.OPTIMIZE; moreOpen = false }
+            SheetNavigationRow(stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Outlined.Settings) { destination = Destination.SETTINGS; moreOpen = false }
             Spacer(Modifier.height(18.dp))
         }
     }
