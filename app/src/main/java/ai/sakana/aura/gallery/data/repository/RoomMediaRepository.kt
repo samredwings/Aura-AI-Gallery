@@ -104,7 +104,9 @@ class RoomMediaRepository @Inject constructor(
                         .filter { it.mediaType == mediaType && it.isAvailable && it.contentUri !in freshUris }
                         .map(MediaItemEntity::contentUri)
                         .toList()
-                    staleUris.chunked(500).forEach(dao::markMediaStoreItemsUnavailable)
+                    for (chunk in staleUris.chunked(500)) {
+                        dao.markMediaStoreItemsUnavailable(chunk)
+                    }
                 }
 
                 // Inaccessible or incomplete selected collections still fail closed, but already
