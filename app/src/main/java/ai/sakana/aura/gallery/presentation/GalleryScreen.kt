@@ -80,6 +80,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )
     }
     val latestVisibleItems by rememberUpdatedState(visibleItems)
+    val latestVisibleUris by rememberUpdatedState(visibleItems.mapTo(mutableSetOf()) { it.contentUri })
     val latestAccess by rememberUpdatedState(access)
     val visibleTrashedItems = trashedItems.filter { item ->
         MediaPermissionPolicy.canDisplayMediaItem(
@@ -147,6 +148,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             grantedMediaTypes = readGrantedMediaTypes(context)
             if (previousAccess == MediaAccessLevel.PARTIAL && access == MediaAccessLevel.PARTIAL) {
                 partialAccessSnapshotReady = false
+                viewModel.resetPermissionScopedAnalysis()
                 coroutineScope.launch {
                     val refreshed = viewModel.refreshAndAwait()
                     if (access == MediaAccessLevel.PARTIAL) partialAccessSnapshotReady = refreshed
@@ -178,6 +180,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         // The user can change the selected-photo allow-list in Settings without
                         // changing the coarse PARTIAL enum. Hide cached rows until it is rescanned.
                         partialAccessSnapshotReady = false
+                        viewModel.resetPermissionScopedAnalysis()
                         coroutineScope.launch {
                             val refreshed = viewModel.refreshAndAwait()
                             if (access == MediaAccessLevel.PARTIAL) partialAccessSnapshotReady = refreshed
@@ -197,12 +200,15 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     LaunchedEffect(access) {
         if (access == MediaAccessLevel.PARTIAL) {
             partialAccessSnapshotReady = false
+            viewModel.resetPermissionScopedAnalysis()
             partialAccessSnapshotReady = viewModel.refreshAndAwait() && access == MediaAccessLevel.PARTIAL
         } else if (access == MediaAccessLevel.FULL) {
             partialAccessSnapshotReady = true
             viewModel.refresh()
         } else {
             partialAccessSnapshotReady = false
+            viewModel.resetPermissionScopedAnalysis()
+            destination = Destination.PHOTOS
             // Keep the local catalogue for a possible future re-grant, but never render cached
             // device-media metadata or stale screens after Android revokes every media grant.
             selected = emptySet()
@@ -346,7 +352,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         if (duplicateReviewState.isScanning) "A duplicate scan is already running."
                         else {
                             destination = Destination.OPTIMIZE
-                            if (args["mode"].equals("similar", ignoreCase = true)) viewModel.scanSimilarPhotos() else viewModel.scanExactDuplicates()
+                            if (args["mode"].equals("similar", ignoreCase = true)) viewModel.scanSimilarPhotos(latestVisibleUris) else viewModel.scanExactDuplicates(latestVisibleUris)
                             "Opened Optimize and started a read-only ${args["mode"] ?: "exact"} duplicate scan."
                         }
                     }
@@ -799,9 +805,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     DuplicateReviewScreen(
                         state = duplicateReviewState,
                         onBack = { destination = Destination.EXPLORE },
-                        onScanExact = viewModel::scanExactDuplicates,
-                        onScanSimilar = viewModel::scanSimilarPhotos,
-                        onMoveToTrash = viewModel::moveDuplicateCopiesToTrash,
+                        onScanExact = { viewModel.scanExactDuplicates(latestVisibleUris) },
+                        onScanSimilar = { viewModel.scanSimilarPhotos(latestVisibleUris) },
+                        onMoveToTrash = { uris -> viewModel.moveDuplicateCopiesToTrash(uris, latestVisibleUris) },
                     )
                 }
                 Destination.SETTINGS -> ScreenErrorBoundary(screenName = "Settings", errorMessage = error, onRetry = viewModel::refresh) {

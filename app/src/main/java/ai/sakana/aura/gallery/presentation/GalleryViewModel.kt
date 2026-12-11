@@ -58,6 +58,7 @@ import ai.sakana.aura.gallery.domain.usecase.MergePersonsUseCase
 import ai.sakana.aura.gallery.domain.usecase.SplitPersonUseCase
 import ai.sakana.aura.gallery.domain.usecase.DeletePersonUseCase
 import ai.sakana.aura.gallery.worker.RecognitionWorker
+import ai.sakana.aura.gallery.worker.DedupWorker
 import ai.sakana.aura.gallery.data.deduplication.HashProgress
 import ai.sakana.aura.gallery.domain.usecase.DetectExactDuplicatesUseCase
 import ai.sakana.aura.gallery.domain.usecase.DetectSimilarPhotosUseCase
@@ -173,6 +174,7 @@ class GalleryViewModel @Inject constructor(
 
     private val refreshRequestCoalescer = RefreshRequestCoalescer()
     private var refreshJob: Job? = null
+    private var duplicateScanJob: Job? = null
     private var hasCompletedMediaStoreScan = false
     private val recognitionWorkManager = WorkManager.getInstance(applicationContext)
     private val recognitionWorkObserver = Observer<List<WorkInfo>> { workInfos ->
@@ -459,22 +461,38 @@ class GalleryViewModel @Inject constructor(
         }
     }
 
-    fun scanExactDuplicates() {
+    fun resetPermissionScopedAnalysis() {
+        duplicateScanJob?.cancel()
+        duplicateScanJob = null
+        _duplicateReviewState.value = DuplicateReviewUiState()
+        _recognitionProgress.value = RecognitionProgress()
+        recognitionWorkManager.cancelUniqueWork(RecognitionWorker.WORK_NAME)
+        DedupWorker.cancel(applicationContext)
+    }
+
+    fun scanExactDuplicates(allowedUris: Set<String>) {
         if (_duplicateReviewState.value.isScanning) return
-        viewModelScope.launch {
-            _duplicateReviewState.value = _duplicateReviewState.value.copy(
-                isScanning = true,
-                progressDone = 0,
-                progressTotal = 0,
-                progressLabel = "Hashing exact matches",
-                exactHashedCount = 0,
-                exactReusedHashCount = 0,
-                exactSkippedPickerCount = 0,
-                exactUnreadableCount = 0,
-                errorMessage = null,
+        if (allowedUris.isEmpty()) {
+            _duplicateReviewState.value = DuplicateReviewUiState(
+                hasScannedExact = true,
+                errorMessage = "No currently accessible media is available to scan.",
             )
+            return
+        }
+        _duplicateReviewState.value = _duplicateReviewState.value.copy(
+            isScanning = true,
+            progressDone = 0,
+            progressTotal = 0,
+            progressLabel = "Hashing exact matches",
+            exactHashedCount = 0,
+            exactReusedHashCount = 0,
+            exactSkippedPickerCount = 0,
+            exactUnreadableCount = 0,
+            errorMessage = null,
+        )
+        val job = viewModelScope.launch {
             try {
-                val result = detectExactDuplicates.scan { progress ->
+                val result = detectExactDuplicates.scan(allowedUris) { progress ->
                     updateDuplicateProgress(progress, "Hashing exact matches")
                 }
                 _duplicateReviewState.value = _duplicateReviewState.value.copy(
@@ -502,24 +520,33 @@ class GalleryViewModel @Inject constructor(
                 )
             }
         }
+        duplicateScanJob = job
+        job.invokeOnCompletion { if (duplicateScanJob === job) duplicateScanJob = null }
     }
 
-    fun scanSimilarPhotos() {
+    fun scanSimilarPhotos(allowedUris: Set<String>) {
         if (_duplicateReviewState.value.isScanning) return
-        viewModelScope.launch {
-            _duplicateReviewState.value = _duplicateReviewState.value.copy(
-                isScanning = true,
-                progressDone = 0,
-                progressTotal = 0,
-                progressLabel = "Calculating perceptual hashes",
-                similarHashedCount = 0,
-                similarReusedHashCount = 0,
-                similarFailedCount = 0,
-                similarDegenerateCount = 0,
-                errorMessage = null,
+        if (allowedUris.isEmpty()) {
+            _duplicateReviewState.value = DuplicateReviewUiState(
+                hasScannedSimilar = true,
+                errorMessage = "No currently accessible media is available to scan.",
             )
+            return
+        }
+        _duplicateReviewState.value = _duplicateReviewState.value.copy(
+            isScanning = true,
+            progressDone = 0,
+            progressTotal = 0,
+            progressLabel = "Calculating perceptual hashes",
+            similarHashedCount = 0,
+            similarReusedHashCount = 0,
+            similarFailedCount = 0,
+            similarDegenerateCount = 0,
+            errorMessage = null,
+        )
+        val job = viewModelScope.launch {
             try {
-                val result = detectSimilarPhotos.scan { progress ->
+                val result = detectSimilarPhotos.scan(allowedUris) { progress ->
                     updateDuplicateProgress(progress, "Calculating perceptual hashes")
                 }
                 _duplicateReviewState.value = _duplicateReviewState.value.copy(
@@ -547,6 +574,8 @@ class GalleryViewModel @Inject constructor(
                 )
             }
         }
+        duplicateScanJob = job
+        job.invokeOnCompletion { if (duplicateScanJob === job) duplicateScanJob = null }
     }
 
     private fun updateDuplicateProgress(progress: HashProgress, label: String) {
@@ -557,9 +586,19 @@ class GalleryViewModel @Inject constructor(
         )
     }
 
-    fun moveDuplicateCopiesToTrash(contentUris: List<String>) {
+    fun moveDuplicateCopiesToTrash(contentUris: List<String>, currentlyPermittedUris: Set<String>) {
         val requestedUris = contentUris.distinct()
         if (requestedUris.isEmpty()) return
+        if (requestedUris.any { it !in currentlyPermittedUris }) {
+            _duplicateReviewState.value = _duplicateReviewState.value.copy(
+                exactGroups = emptyList(),
+                similarGroups = emptyList(),
+                hasScannedExact = false,
+                hasScannedSimilar = false,
+                errorMessage = "Media access changed. Refresh and scan the accessible library again before moving copies to Trash.",
+            )
+            return
+        }
         viewModelScope.launch {
             var movedCount = 0
             try {
