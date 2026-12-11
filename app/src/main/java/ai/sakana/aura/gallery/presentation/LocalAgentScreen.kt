@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -205,28 +206,36 @@ internal fun LocalAgentScreen(
                 Text(if (hasMediaAccess) "$itemCount media items" else "Media access is off", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
                 Text("${if (recognitionRunning) "ANALYSIS RUNNING" else "ANALYSIS IDLE"} · ${if (duplicateScanRunning) "SCAN RUNNING" else "SCAN IDLE"}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
             }
-            ModelStatusRow(
-                name = "Private chat · ${AgentModelCatalog.LOCAL_LLM.displayName}",
-                size = AgentModelCatalog.LOCAL_LLM.approximateSizeLabel,
-                status = state.llmDownload.status,
-                progress = state.llmDownload.progress,
-                error = state.llmDownload.error,
-                ready = state.isModelReady,
-                loading = state.isLoadingModel,
-                actionLabel = if (state.llmDownload.status == "Failed" || state.llmDownload.status == "Cancelled") "RETRY" else "DOWNLOAD",
-                onAction = onDownloadTextModel,
-            )
-            ModelStatusRow(
-                name = "Image editing · LaMa",
-                size = AgentModelCatalog.INPAINTING.approximateSizeLabel,
-                status = state.inpaintDownload.status,
-                progress = state.inpaintDownload.progress,
-                error = state.inpaintDownload.error,
-                ready = state.isInpaintingModelReady,
-                loading = state.inpaintDownload.status == "Downloading",
-                actionLabel = if (state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start")) "RETRY" else "DOWNLOAD",
-                onAction = onDownloadInpaintingModel,
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                CompactModelStatus(
+                    modifier = Modifier.weight(1f),
+                    name = "CHAT · QWEN",
+                    size = AgentModelCatalog.LOCAL_LLM.approximateSizeLabel,
+                    status = state.llmDownload.status,
+                    progress = state.llmDownload.progress,
+                    error = state.llmDownload.error,
+                    ready = state.isModelReady,
+                    loading = state.isLoadingModel,
+                    actionLabel = if (state.llmDownload.status in setOf("Failed", "Cancelled")) "RETRY" else "GET",
+                    onAction = onDownloadTextModel,
+                )
+                CompactModelStatus(
+                    modifier = Modifier.weight(1f),
+                    name = "IMAGE EDIT · LaMa",
+                    size = AgentModelCatalog.INPAINTING.approximateSizeLabel,
+                    status = state.inpaintDownload.status,
+                    progress = state.inpaintDownload.progress,
+                    error = state.inpaintDownload.error,
+                    ready = state.isInpaintingModelReady,
+                    loading = state.inpaintDownload.status == "Downloading",
+                    actionLabel = if (state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start")) "RETRY" else "GET",
+                    onAction = onDownloadInpaintingModel,
+                )
+            }
             if (activeMedia != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 5.dp),
@@ -414,7 +423,8 @@ internal fun LocalAgentScreen(
 }
 
 @Composable
-private fun ModelStatusRow(
+private fun CompactModelStatus(
+    modifier: Modifier,
     name: String,
     size: String,
     status: String,
@@ -425,16 +435,54 @@ private fun ModelStatusRow(
     actionLabel: String,
     onAction: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight)
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text(name, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            Text("$size · ${if (ready) "LOCAL MODEL READY" else if (loading) "LOADING MODEL" else status.uppercase()}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-            if (status == "Downloading") LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = AuraTokens.Safelight, trackColor = AuraTokens.Surface3)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    Column(
+        modifier.clip(RoundedCornerShape(9.dp))
+            .background(AuraTokens.Surface2)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            name,
+            color = AuraTokens.Paper,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                size + " · " + when {
+                    ready -> "READY"
+                    loading -> "LOADING"
+                    else -> status.uppercase()
+                },
+                modifier = Modifier.weight(1f),
+                color = AuraTokens.PaperFaint,
+                fontFamily = JetBrainsMono,
+                fontSize = 7.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!ready && !loading && status != "Unsupported") {
+                androidx.compose.material3.TextButton(
+                    onClick = onAction,
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                ) {
+                    Text(actionLabel, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                }
+            }
         }
-        if (!ready && !loading && status != "Unsupported") androidx.compose.material3.TextButton(onClick = onAction) {
-            Text(actionLabel, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+        if (loading || status == "Downloading") {
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = AuraTokens.Safelight,
+                trackColor = AuraTokens.Surface3,
+            )
+        }
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -221,6 +221,10 @@ class GalleryViewModel @Inject constructor(
                     completed = done,
                     total = total,
                     isRunning = true,
+                    stage = RecognitionWorkProgressPolicy.stageLabel(
+                        work.progress.getString(RecognitionWorker.KEY_STAGE),
+                        isRunning = true,
+                    ),
                 )
             }
             WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED -> {
@@ -233,6 +237,10 @@ class GalleryViewModel @Inject constructor(
                     failed = data.getInt(RecognitionWorker.KEY_FAILED, 0),
                     skipped = data.getInt(RecognitionWorker.KEY_SKIPPED, 0),
                     isRunning = false,
+                    stage = RecognitionWorkProgressPolicy.stageLabel(
+                        data.getString(RecognitionWorker.KEY_STAGE),
+                        isRunning = false,
+                    ),
                     error = if (work.state == WorkInfo.State.FAILED) "Recognition needs attention. Check media access and retry." else null,
                 )
             }
@@ -929,6 +937,7 @@ data class RecognitionProgress(
     val skipped: Int = 0,
     val isRunning: Boolean = false,
     val error: String? = null,
+    val stage: String? = null,
 )
 
 /** Coalesces any number of overlapping refresh requests into one follow-up scan. */

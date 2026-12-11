@@ -114,6 +114,11 @@ internal fun PeopleScreen(
     var deleteTarget by remember { mutableStateOf<PersonClusterCandidate?>(null) }
     val mediaByUri = remember(items) { items.associateBy(MediaItem::contentUri) }
     val detectedMedia = remember(faces) { faces.groupBy(DetectedFace::contentUri) }
+    val detectedMediaCards = remember(detectedMedia, mediaByUri) {
+        detectedMedia.mapNotNull { (uri, samples) ->
+            mediaByUri[uri]?.let { item -> item to samples.size }
+        }.sortedByDescending { it.first.dateTakenEpochMillis }
+    }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         PageHeader("People", "LAYER 1 · FACE IDENTITY", onBack)
         Column(
@@ -144,8 +149,8 @@ internal fun PeopleScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (progress.isRunning) "FACE + VISUAL INDEXING" else "LAST ANALYSIS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp)
-                        Text(if (progress.total > 0) "${progress.completed}/${progress.total}" else "PREPARING", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                        Text((progress.stage ?: if (progress.isRunning) "Preparing on-device models" else "Last analysis").uppercase(), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        Text(if (progress.total > 0) "${progress.completed}/${progress.total}" else if (progress.isRunning) "QUEUED" else "—", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
                     }
                     if (progress.total > 0) {
                         LinearProgressIndicator(
@@ -163,6 +168,75 @@ internal fun PeopleScreen(
                     }
                     if (!progress.isRunning) {
                         Text("${progress.processed} analyzed · ${progress.alreadyAnalyzed} reused · ${progress.skipped} skipped · ${progress.failed} failed", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                    }
+                }
+            }
+
+            Text("DETECTED FACES", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            if (detectedMediaCards.isEmpty()) {
+                Text(
+                    when {
+                        progress.isRunning -> "No face samples yet. Aura will show each photo with detected faces as the scan progresses."
+                        progress.total > 0 -> "The last scan did not detect any faces in the accessible media. You can rescan after adding clearer photos."
+                        items.isEmpty() -> "Add or select photos before running on-device face detection."
+                        else -> "Run Analyze Library to detect faces. Repeated-person suggestions require matches across at least two media items."
+                    },
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    detectedMediaCards.forEach { (media, faceCount) ->
+                        Column(
+                            Modifier.width(116.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(AuraTokens.Surface1)
+                                .clickable { onOpenMedia(media) }
+                                .padding(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(104.dp)) {
+                                AsyncImage(
+                                    model = media.contentUri,
+                                    contentDescription = "Photo with detected faces",
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                Surface(
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                                    shape = CircleShape,
+                                    color = AuraTokens.Void.copy(alpha = 0.88f),
+                                ) {
+                                    Text(
+                                        faceCount.toString(),
+                                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                        color = AuraTokens.Safelight,
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 9.sp,
+                                    )
+                                }
+                            }
+                            Text(
+                                media.displayName ?: "Untitled",
+                                color = AuraTokens.Paper,
+                                fontFamily = Manrope,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                faceCount.toString() + " detected face sample(s)",
+                                color = AuraTokens.PaperFaint,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 7.sp,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

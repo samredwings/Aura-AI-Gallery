@@ -2,9 +2,20 @@ package ai.sakana.aura.gallery.domain.editing
 
 /** Crop frame coordinates relative to the preview canvas. */
 data class CropPreviewFrame(val left: Float, val top: Float, val right: Float, val bottom: Float)
+data class CropPreviewSourceSize(val width: Int, val height: Int)
 
 /** Maps the centred export crop onto the source image as it is fitted into a preview viewport. */
 object EditorCropPreviewRules {
+    /** Returns dimensions after the editor's explicit clockwise rotation. */
+    fun rotatedSourceSize(sourceWidth: Int, sourceHeight: Int, rotationDegrees: Int): CropPreviewSourceSize? {
+        if (sourceWidth <= 0 || sourceHeight <= 0) return null
+        return if (EditorCropRules.normalizeRotation(rotationDegrees) in setOf(90, 270)) {
+            CropPreviewSourceSize(sourceHeight, sourceWidth)
+        } else {
+            CropPreviewSourceSize(sourceWidth, sourceHeight)
+        }
+    }
+
     fun frame(
         containerWidth: Float,
         containerHeight: Float,

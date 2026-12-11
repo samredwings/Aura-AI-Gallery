@@ -163,20 +163,60 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
 
     fun openSavedVersion(uri: String, operation: String) {
         coroutineScope.launch {
+            val sourceItem = aiErasing ?: editing ?: viewing ?: agentContextMedia
             var saved = viewModel.mediaItems.value.firstOrNull { it.contentUri == uri }
             if (saved == null) {
                 viewModel.refreshAndAwait()
                 saved = viewModel.mediaItems.value.firstOrNull { it.contentUri == uri }
             }
-            if (saved != null) {
+
+            // MediaStore may lag behind the completed writer. The returned content URI is already
+            // published, so open it directly after verifying read access rather than telling the
+            // user that the edit is missing. A later gallery refresh will add the normal gallery row.
+            val openedItem = saved ?: sourceItem?.let { source ->
+                val resultUri = Uri.parse(uri)
+                val readable = runCatching {
+                    context.contentResolver.openInputStream(resultUri)?.use { input ->
+                        check(input.read() >= 0) { "The edited image is empty." }
+                    } ?: error("The edited image is not readable yet.")
+                }.isSuccess
+                if (!readable) {
+                    null
+                } else {
+                    val now = System.currentTimeMillis()
+                    val resultName = "Aura edit · " + (source.displayName ?: "Photo")
+                    source.copy(
+                        contentUri = uri,
+                        displayName = resultName,
+                        mimeType = context.contentResolver.getType(resultUri) ?: source.mimeType ?: "image/jpeg",
+                        sizeBytes = runCatching {
+                            context.contentResolver.openAssetFileDescriptor(resultUri, "r")?.use { it.length }
+                        }.getOrNull()?.takeIf { it >= 0L } ?: source.sizeBytes,
+                        dateTakenEpochMillis = now,
+                        dateModifiedEpochMillis = now,
+                        isFavorite = false,
+                        bucketName = "Aura AI Edits",
+                        relativePath = "Pictures/Aura AI Edits",
+                        isTrashed = false,
+                        trashedAtEpochMillis = 0L,
+                    )
+                }
+            }
+
+            if (openedItem != null) {
+                viewModel.dismissExportProgress()
                 aiErasing = null
                 editing = null
-                viewing = saved
-                agentContextMedia = saved
-                agentViewModel.addSystemMessage(operation + " saved successfully. Aura confirmed the file and its version-history record; it is now the latest gallery version.")
+                viewing = openedItem
+                agentContextMedia = openedItem
+                agentViewModel.addSystemMessage(
+                    operation + " saved successfully. Aura opened the edited image and confirmed its version-history record; it is the latest version. The original is preserved."
+                )
             } else {
-                agentViewModel.addSystemMessage(operation + " returned a saved file, but MediaStore has not indexed it yet. The original photo is unchanged; refresh the gallery before retrying.")
-                Timber.w("Saved Aura version %s was not returned by the MediaStore refresh", uri)
+                agentViewModel.addSystemMessage(
+                    operation + " did not produce a readable image. No success was reported; the original remains unchanged. Check the save error and try again."
+                )
+                Timber.w("Saved Aura version %s could not be read after the MediaStore refresh", uri)
             }
         }
     }
@@ -213,9 +253,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         },
     )
     DisposableEffect(lifecycleOwner) {
-        // LifecycleRegistry synchronizes a newly added observer to the current state immediately.
-        // If this effect is installed while already RESUMED, that first ON_RESUME is a catch-up
-        // notification, not a return from background; LaunchedEffect(access) owns initial scanning.
+        // Ignore the initial lifecycle catch-up notification. Initial media indexing is owned by
+        // LaunchedEffect(access), while this observer refreshes only after a real foreground return.
         var skipInitialResumeRefresh = lifecycleOwner.lifecycle.currentState
             .isAtLeast(Lifecycle.State.RESUMED)
         val observer = LifecycleEventObserver { _, event ->
@@ -234,8 +273,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         resumedAccess = resumedAccess,
                     )
                     if (resumedAccess == MediaAccessLevel.PARTIAL && shouldRefresh) {
-                        // The user can change the selected-photo allow-list in Settings without
-                        // changing the coarse PARTIAL enum. Hide cached rows until it is rescanned.
                         partialAccessSnapshotReady = false
                         viewModel.resetPermissionScopedAnalysis()
                         coroutineScope.launch {
@@ -248,27 +285,43 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> agentViewModel.onAppBackgrounded()
-SnapshotReady = true
-            viewModel.refresh()
-        } else {
-            partialAccessSnapshotReady = false
-            viewModel.resetPermissionScopedAnalysis()
-            destination = Destination.PHOTOS
-            // Keep the local catalogue for a possible future re-grant, but never render cached
-            // device-media metadata or stale screens after Android revokes every media grant.
-            selected = emptySet()
-            activeAlbum = null
-            showRecentlyDeleted = false
-            viewing = null
-            editing = null
-            aiErasing = null
-            pendingTrashUris = null
-            pendingWebSearchQuery = null
-            webSearchError = null
-            continuationShotSuggestions = emptyList()
-            showContinuationShotReview = false
-            findingContinuationShots = false
-            continuationShotError = null
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(access) {
+        when (access) {
+            MediaAccessLevel.FULL -> {
+                partialAccessSnapshotReady = true
+                viewModel.refresh()
+            }
+            MediaAccessLevel.PARTIAL -> {
+                partialAccessSnapshotReady = false
+                viewModel.resetPermissionScopedAnalysis()
+                val refreshed = viewModel.refreshAndAwait()
+                if (access == MediaAccessLevel.PARTIAL) partialAccessSnapshotReady = refreshed
+            }
+            MediaAccessLevel.DENIED -> {
+                partialAccessSnapshotReady = false
+                viewModel.resetPermissionScopedAnalysis()
+                destination = Destination.PHOTOS
+                selected = emptySet()
+                activeAlbum = null
+                showRecentlyDeleted = false
+                viewing = null
+                editing = null
+                aiErasing = null
+                pendingTrashUris = null
+                pendingWebSearchQuery = null
+                webSearchError = null
+                continuationShotSuggestions = emptyList()
+                showContinuationShotReview = false
+                findingContinuationShots = false
+                continuationShotError = null
+            }
         }
     }
 

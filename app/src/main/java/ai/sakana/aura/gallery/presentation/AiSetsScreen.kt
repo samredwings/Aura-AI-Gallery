@@ -100,8 +100,8 @@ internal fun AiSetsScreen(
             if (progress.isRunning || progress.total > 0) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AuraTokens.Surface1).padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (progress.isRunning) "ANALYZING ON THIS DEVICE" else "LAST ANALYSIS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp)
-                        Text(if (progress.total > 0) "${progress.completed}/${progress.total}" else "PREPARING", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                        Text((progress.stage ?: if (progress.isRunning) "Preparing on-device models" else "Last analysis").uppercase(), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        Text(if (progress.total > 0) "${progress.completed}/${progress.total}" else if (progress.isRunning) "QUEUED" else "—", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                     if (progress.total > 0) {

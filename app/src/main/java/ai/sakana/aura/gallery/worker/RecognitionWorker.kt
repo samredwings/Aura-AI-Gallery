@@ -90,6 +90,7 @@ class RecognitionWorker @AssistedInject constructor(
                         .putInt(KEY_COMPLETED, completed)
                         .putInt(KEY_TOTAL, total)
                         .putInt(KEY_PROCESSED, completed)
+                        .putString(KEY_STAGE, "Analyzing media")
                         .build(),
                 )
                 if (RecognitionProgressPolicy.shouldPublish(completed, total)) {
@@ -107,6 +108,7 @@ class RecognitionWorker @AssistedInject constructor(
                             .putInt(KEY_COMPLETED, completed)
                             .putInt(KEY_TOTAL, total)
                             .putInt(KEY_PROCESSED, completed)
+                            .putString(KEY_STAGE, "Analyzing media")
                             .build(),
                     )
                     setForeground(createForegroundInfo(completed, total))

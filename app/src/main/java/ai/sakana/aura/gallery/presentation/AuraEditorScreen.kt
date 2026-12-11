@@ -164,7 +164,7 @@ internal fun AuraEditorScreen(
         }
         Box(
             Modifier.fillMaxWidth()
-                .weight(if (editorMode == EditorMode.CHAT) 0.50f else 0.58f)
+                .weight(if (editorMode == EditorMode.CHAT) 0.35f else 0.58f)
                 .background(Color.Black),
         ) {
             AsyncImage(
@@ -177,12 +177,19 @@ internal fun AuraEditorScreen(
                 colorFilter = if (compareOriginal) null else ColorFilter.colorMatrix(matrix),
             )
             if (editorMode == EditorMode.CROP && !compareOriginal && cropAspectRatio != null) {
-                CropPreviewOverlay(
+                val previewSourceSize = EditorCropPreviewRules.rotatedSourceSize(
                     sourceWidth = item.width,
                     sourceHeight = item.height,
-                    targetAspectRatio = cropAspectRatio!!,
-                    modifier = Modifier.fillMaxSize(),
+                    rotationDegrees = rotationDegrees,
                 )
+                if (previewSourceSize != null) {
+                    CropPreviewOverlay(
+                        sourceWidth = previewSourceSize.width,
+                        sourceHeight = previewSourceSize.height,
+                        targetAspectRatio = cropAspectRatio!!,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Text(
                 if (compareOriginal) "ORIGINAL" else "PREVIEW",
@@ -193,7 +200,7 @@ internal fun AuraEditorScreen(
         }
         Column(
             Modifier.fillMaxWidth()
-                .weight(if (editorMode == EditorMode.CHAT) 0.50f else 0.42f)
+                .weight(if (editorMode == EditorMode.CHAT) 0.65f else 0.42f)
                 .background(AuraTokens.Surface1)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
