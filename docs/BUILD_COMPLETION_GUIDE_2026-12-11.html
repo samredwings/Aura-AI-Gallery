@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Aura AI Gallery — Development & Build Completion Guide</title>
+<style>
+:root{color-scheme:light dark;--bg:#101418;--panel:#171e24;--panel2:#202a32;--text:#edf2f5;--muted:#aab7c1;--line:#33424d;--accent:#9fe1c0;--accent2:#b7d7ff;--warn:#f5ce88;--bad:#ffaaa2;--ok:#9fe1c0;--shadow:0 16px 45px #0005}
+@media(prefers-color-scheme:light){:root{--bg:#f4f7f8;--panel:#fff;--panel2:#edf2f4;--text:#1c2931;--muted:#53636d;--line:#d7e0e5;--accent:#087c5b;--accent2:#235c98;--warn:#956012;--bad:#b13d38;--ok:#087c5b;--shadow:0 12px 36px #1c293110}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent2);text-decoration:none}a:hover{text-decoration:underline}.wrap{max-width:1160px;margin:auto;padding:24px}.hero{padding:42px 0 28px}.eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:11px;color:var(--accent);font-weight:750}.hero h1{font-size:clamp(2rem,5vw,3.45rem);line-height:1.08;letter-spacing:-.04em;max-width:850px;margin:12px 0}.lede{font-size:1.08rem;color:var(--muted);max-width:850px}.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.pill{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted)}.pill.ok{color:var(--ok);border-color:var(--accent)}.pill.warn{color:var(--warn);border-color:var(--warn)}.grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}.nav{position:sticky;top:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}.nav strong{display:block;margin:0 0 10px}.nav a{display:block;padding:5px 0;color:var(--muted);font-size:13px}.content{min-width:0}.card,section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;margin:0 0 18px;box-shadow:var(--shadow)}h2{font-size:1.55rem;letter-spacing:-.02em;margin:0 0 16px}h3{font-size:1.12rem;margin:24px 0 8px}p{margin:9px 0}li{margin:5px 0}ul,ol{padding-left:23px}.callout{background:var(--panel2);border-left:3px solid var(--accent);padding:14px 16px;border-radius:8px;margin:14px 0}.callout.warn{border-color:var(--warn)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat{background:var(--panel2);border-radius:12px;padding:14px}.stat b{display:block;font-size:1.25rem}.stat span{color:var(--muted);font-size:12px}table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0;display:block;overflow:auto}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:10px 11px;min-width:130px}th{color:var(--accent);font-weight:700;background:var(--panel2)}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}code{background:var(--panel2);border:1px solid var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}pre{background:#0a1014;color:#d8e8ef;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13px}pre code{background:none;border:0;padding:0}.task{list-style:none;margin:8px 0;padding:0}.task li{display:flex;gap:10px;align-items:flex-start;margin:9px 0}.task input{margin-top:6px;width:17px;height:17px;accent-color:var(--accent);flex:0 0 auto}.task label{cursor:pointer}.task input:checked+label{color:var(--muted);text-decoration:line-through}.progress{height:8px;background:var(--panel2);border-radius:10px;overflow:hidden;margin:10px 0}.progress>i{display:block;width:0;height:100%;background:var(--accent);transition:width .2s}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 12px;cursor:pointer}.btn:hover{border-color:var(--accent)}.small{font-size:12px;color:var(--muted)}.priority{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}.source{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.footer{padding:20px 0 45px;color:var(--muted);font-size:12px}.check-count{font-size:12px;color:var(--muted)}@media(max-width:850px){.grid{grid-template-columns:1fr}.nav{position:static}.navlinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.stats{grid-template-columns:1fr 1fr}}@media(max-width:520px){.wrap{padding:14px}.hero{padding-top:28px}.card,section{padding:17px}.stats{grid-template-columns:1fr 1fr}.navlinks{grid-template-columns:1fr 1fr}}
+@media print{body{background:#fff;color:#111}.wrap{max-width:none;padding:0}.nav,.actions{display:none}.grid{display:block}.card,section{box-shadow:none;break-inside:avoid;border-color:#ccc}.hero{padding:12px 0}.pill,th{color:#111}a{color:#0645ad}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+<div class="eyebrow">Aura AI Gallery · Android development handoff</div>
+<h1>Build completion &amp; release acceptance</h1>
+<p class="lede">A development-ready reconciliation of the latest verified application source, remaining UX work, Generation Intelligence roadmap and final release gates.</p>
+<div class="meta">
+<span class="pill ok">Latest application CI: passed</span>
+<span class="pill">Reviewed source: a835d168</span>
+<span class="pill">Documentation baseline: 11 Dec 2026</span>
+<span class="pill warn">Product acceptance: still open</span>
+</div>
+<p class="source">Repository: <a href="https://github.com/samredwings/Aura-AI-Gallery">samredwings/Aura-AI-Gallery</a> · Active branch: <code>main</code> · <a href="https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533">Reviewed source commit</a></p>
+</header>
+<div class="grid">
+<aside class="nav">
+<strong>Development sections</strong>
+<div class="navlinks">
+<a href="#verdict">1. Build verdict</a><a href="#latest">2. Latest commit</a>
+<a href="#audit">3. Audit reconciliation</a><a href="#ux">4. Product gaps</a>
+<a href="#generation">5. Generation Intelligence</a><a href="#waves">6. Development waves</a>
+<a href="#build">7. Build commands</a><a href="#acceptance">8. Acceptance checklist</a>
+</div>
+<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+<strong>Task progress</strong>
+<div class="progress"><i id="bar"></i></div>
+<div class="check-count" id="count">0 tasks checked</div>
+<div class="actions"><button class="btn" onclick="window.print()">Print / Save PDF</button><button class="btn" onclick="resetChecks()">Reset checks</button></div>
+<span class="small">Checklist ticks are saved in this browser only.</span>
+</aside>
+<main class="content">
+<section id="verdict">
+<h2>1. Current build verdict</h2>
+<div class="stats">
+<div class="stat"><b>Passed</b><span>Android verification #406</span></div>
+<div class="stat"><b>3 / 3</b><span>CI jobs successful</span></div>
+<div class="stat"><b>Room v14</b><span>Schema / migration baseline</span></div>
+</div>
+<div class="callout">The application source at <code>a835d16876286d91709f24572d802f2d96a52533</code> passed its matching <a href="https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716">Android verification run #406</a>. There is no evidenced compile blocker at that reviewed source revision.</div>
+<table><thead><tr><th>CI job</th><th>Result</th><th>Verified scope</th></tr></thead><tbody>
+<tr><td><code>verify</code></td><td>Passed</td><td>Gradle wrapper and benchmark fixtures; Kotlin source integrity; compile, unit tests and lint; universal debug APK; minified release APK; generated app version; Room v14/v7 schemas; migration instrumentation; universal APK artifact; ARM64 APK ZIP/signature/alignment/ABI checks.</td></tr>
+<tr><td>Android API 34 instrumentation</td><td>Passed</td><td>Configured connected suite on API 34 emulator.</td></tr>
+<tr><td>Android API 36 instrumentation</td><td>Passed</td><td>Configured connected suite on API 36 emulator.</td></tr>
+</tbody></table>
+<p>The verify job also ran Room migration instrumentation on API 35. Universal and ARM64-only debug artifacts were uploaded with 14-day retention.</p>
+<div class="callout warn">A green CI build is not the same as a product-complete or store-ready release. Real-device performance, interactive permissions, UX convergence, quality evaluation, privacy review and signing are still separate acceptance gates. Run #405 failed on the previous source SHA; run #406 is the applicable successful source check.</div>
+<ul>
+<li><b>Build pipeline for reviewed source:</b> passed.</li>
+<li><b>All agreed product UX implemented:</b> no.</li>
+<li><b>Physical-device and model-quality acceptance:</b> open.</li>
+<li><b>Signed production release published:</b> not evidenced.</li>
+</ul>
+</section>
+<section id="latest">
+<h2>2. What the latest application commit changed</h2>
+<p>Commit <code>a835d16876286d91709f24572d802f2d96a52533</code> changed 11 source/test files.</p>
+<table><thead><tr><th>Area</th><th>Change</th></tr></thead><tbody>
+<tr><td>Editor crop preview</td><td>Added source dimensions after explicit rotation; quarter-turns swap width and height for preview geometry.</td></tr>
+<tr><td>Crop regression tests</td><td>Added tests for 90°, 180° and -90° rotation cases.</td></tr>
+<tr><td>Saved edit handoff</td><td>When MediaStore has not indexed a new derivative, the app verifies the returned content URI is readable and opens it directly. The original remains unchanged.</td></tr>
+<tr><td>Recognition progress</td><td>Worker stage labels reach the ViewModel and People/AI Sets UI, distinguishing queued, model-preparation and analysis states.</td></tr>
+<tr><td>Permission/lifecycle refresh</td><td>Ignores initial lifecycle catch-up resume to avoid redundant refresh; permission-scoped refresh remains explicit.</td></tr>
+<tr><td>Agent status</td><td>Qwen chat and LaMa image-edit model status use compact side-by-side cards.</td></tr>
+<tr><td>People</td><td>Added visible detected-face media cards and face-sample counts.</td></tr>
+</tbody></table>
+<p>Implementation references:</p>
+<ul>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/domain/editing/EditorCropPreviewRules.kt">Editor crop preview rules</a> and <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/test/java/ai/sakana/aura/gallery/domain/editing/EditorCropPreviewRulesTest.kt">tests</a>.</li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/GalleryScreen.kt">Gallery route and saved derivative handling</a>.</li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/RecognitionWorkProgressPolicy.kt">Recognition progress policy</a> and <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/worker/RecognitionWorker.kt">worker</a>.</li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/LocalAgentScreen.kt">Agent workspace</a> and <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/PeopleScreen.kt">People screen</a>.</li>
+</ul>
+</section>
+<section id="audit">
+<h2>3. Reconciliation of earlier audit findings</h2>
+<p>The uploaded 3 December full-build audit and 8 December live-repository audit are historical snapshots. These findings have since been addressed in source; do not reopen them as current defects without new evidence.</p>
+<table><thead><tr><th>Earlier finding</th><th>Current source evidence</th><th>Disposition</th></tr></thead><tbody>
+<tr><td>Diagnostic logs persisted raw message/throwable text</td><td><code>DiagnosticFileTree</code> redacts message, tag and stack trace through <code>DiagnosticRedactor</code> before append.</td><td>Fixed in source; retain tests and review exported reports before sharing.</td></tr>
+<tr><td>Colab health response unbounded / redirects could forward private data</td><td><code>ColabBridgeClient</code> uses injected OkHttp, bounded health/error/result reads and no redirects.</td><td>Fixed in source; live bridge/account test remains open.</td></tr>
+<tr><td>Cached model only size-checked</td><td><code>AgentModelManager.modelFile()</code> verifies the model catalog SHA-256 through <code>AgentModelDownloadIntegrity</code>.</td><td>Fixed in source; validate download/recovery on physical devices.</td></tr>
+<tr><td>Stream parser assumed message order / truncation silent</td><td><code>AgentMessageStreamDecoder</code> walks top-level JSON fields, bounds buffers and exposes <code>isTruncated</code>.</td><td>Fixed in source; preserve regression tests.</td></tr>
+<tr><td>Agent proposals memory-only / automatic replay</td><td>Room-backed pending actions are restored for review; explicit approval atomically consumes the batch.</td><td>Fixed in source; device process-death/repeated-tap testing still desirable.</td></tr>
+<tr><td>Colab health not rechecked on resume</td><td><code>LocalAgentViewModel</code> has lifecycle callbacks and a foreground health monitor.</td><td>Fixed in source; live Colab runtime test remains open.</td></tr>
+<tr><td>Agent message history unbounded</td><td>DAO retains at most 500 messages; UI restores latest 100.</td><td>Fixed in source.</td></tr>
+<tr><td>PNG alpha lost in edits</td><td>Export policy uses PNG for alpha-bearing output and JPEG for opaque output.</td><td>Fixed in source; varied-image round-trip remains open.</td></tr>
+<tr><td>Missing DI/network modules, :443 parsing and secure-preference ambiguity</td><td>Network/DB modules exist; Colab accepts explicit HTTPS :443; encrypted-storage errors are surfaced without plaintext fallback.</td><td>Earlier findings stale; keep regression coverage.</td></tr>
+<tr><td>Generation Intelligence schema disconnected</td><td>Room v14, repository, ViewModel, screen, navigation and DAO instrumentation are present.</td><td>Earlier finding obsolete; automatic character intelligence remains unimplemented.</td></tr>
+</tbody></table>
+</section>
+<section id="ux">
+<h2>4. Remaining product gaps against the agreed Android UX</h2>
+<p>Target: native photo-first Android; no permanent bottom navigation; one floating Aura Agent entry point. Conversational Agent owns editing orchestration while reusing existing processing engines.</p>
+<table><thead><tr><th>Priority</th><th>Requirement</th><th>Current revalidation</th></tr></thead><tbody>
+<tr><td>P0 · Navigation</td><td>Remove persistent Photos/Albums/Explore bottom bar.</td><td><code>GalleryScreen</code> still renders <code>AuraBottomBar</code> for non-Agent destinations.</td></tr>
+<tr><td>P0 · Agent entry</td><td>Replace expandable edit/info/chat FAB with one direct Aura Agent action.</td><td><code>FloatingAgentActions</code> still expands into Edit, Info and Chat. Pass selected-photo context to Agent.</td></tr>
+<tr><td>P0 · Unified edit flow</td><td>Agent becomes primary owner of erase, adjustments, replacement/background operations and supported generative edits.</td><td>Agent actions still route into standalone <code>AiEraseScreen</code> and <code>AuraEditorScreen</code>. Reuse existing LaMa/Colab/export/version logic behind one Agent workflow.</td></tr>
+<tr><td>P0 · Conversation media</td><td>Attach photos in conversation and render rich edited/generated result cards.</td><td>Selected image appears as an external “OPEN PHOTO” context row; <code>AgentThread</code> renders text/timestamp bubbles; composer has no gallery attachment picker.</td></tr>
+<tr><td>P0 · Result review</td><td>Show before/after comparison, retry/re-prompt, save as new version and share.</td><td>Non-destructive saves and version history exist; generic inline before/after review is not evidenced.</td></tr>
+<tr><td>P1 · Viewer</td><td>Add pinch zoom, pan and double-tap zoom while retaining swipe navigation.</td><td>Horizontal swipe exists; zoom/pan gesture handling was not found in the inspected viewer source.</td></tr>
+<tr><td>P1 · Albums</td><td>Add custom album create/rename/delete and membership management.</td><td>Current screen shows MediaStore-derived folder/virtual collections with a fixed three-column grid. Custom album CRUD is not evidenced.</td></tr>
+<tr><td>P1 · Providers/settings</td><td>One provider manager for LocalDream, Colab and Hugging Face; Auto / On-device only / Online only; explicit cloud approval.</td><td>Colab settings exist; Hugging Face is separate in Image Studio; LocalDream and a unified processing policy are not in Settings.</td></tr>
+<tr><td>P1 · Settings</td><td>Add appearance, cache management and permission-status controls.</td><td>Storage/diagnostics exist; dedicated cache-clear and appearance settings were not evidenced.</td></tr>
+<tr><td>P1 · Responsive/accessibility</td><td>Verify compact/large phones, tablets, landscape, TalkBack, keyboard, touch targets and contrast.</td><td>Full tablet/landscape/accessibility acceptance is not demonstrated by current CI/source audit.</td></tr>
+</tbody></table>
+<p>Source files: <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/GalleryScreen.kt">GalleryScreen</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/GalleryNavigationComponents.kt">navigation</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/FloatingAgentActions.kt">FAB</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/MediaViewerScreen.kt">viewer</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/AgentThread.kt">thread</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/AgentComposer.kt">composer</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/AlbumsScreen.kt">albums</a> · <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/app/src/main/java/ai/sakana/aura/gallery/presentation/SettingsScreen.kt">settings</a>.</p>
+<div class="callout">Do not delete the working image processors, Room history, version restore, brush masks, local/Colab engine selection or credential protections during UI convergence. Original media must remain immutable; every successful edit is a separate derivative/version.</div>
+</section>
+<section id="generation">
+<h2>5. Generation Intelligence completion</h2>
+<h3>Already present</h3>
+<ul>
+<li>Room v14 persistence for provenance, relationships, fictional characters, membership, visual features and character references.</li>
+<li>Bounded allowlisted ComfyUI/AUTOMATIC1111 PNG metadata import. Metadata is unverified until user confirmation; raw prompt text is not retained.</li>
+<li>User-managed fictional-character groups separate from personal People groups.</li>
+<li>Manual confirmed lineage/relationships and primary/supporting reference-image links.</li>
+<li>Smart Collections views.</li>
+<li>User-triggered video indexing: up to 100 videos per run and up to six 224px representative frames per video. These are scene-context features stored against parent video, not extra gallery files or identity evidence.</li>
+</ul>
+<h3>Still required for advanced architecture</h3>
+<ol>
+<li>First-party Aura generation-job capture/provenance: <code>AURA_JOB</code>, job, parent and version identifiers.</li>
+<li>A dedicated, versioned fictional-character/subject descriptor model and inference adapter.</li>
+<li>Automatic candidate matching across changed face, hairstyle, outfit, pose, view angle, art style and scene, with user review and reversible corrections. Never reuse SFace personal identity embeddings or general scene vectors as fictional-character identity proof.</li>
+<li>Automatic video scene-change/keyframe relations and cross-video character continuity.</li>
+<li>Labelled data and measured precision/recall, false-merge/false-split rates, plus model/license, storage-security, privacy, thermal, memory and battery evaluation.</li>
+<li>Richer Smart Collections search, timeline/sequence review, bulk reversible corrections and exclusion/privacy settings.</li>
+</ol>
+<p>These are staged product features, not current Android compile failures. See <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/docs/GENERATION_INTELLIGENCE.md">Generation Intelligence details</a>.</p>
+</section>
+<section id="waves">
+<h2>6. Ordered development waves</h2>
+<h3>Wave 1 — Phone-first navigation and unified Agent</h3>
+<ul class="task">
+<li><input type="checkbox" id="w1a"><label for="w1a">Remove global bottom bar and replace expandable FAB with one direct Agent launcher.</label></li>
+<li><input type="checkbox" id="w1b"><label for="w1b">Support one selected image and reviewed multi-image attachments in Agent.</label></li>
+<li><input type="checkbox" id="w1c"><label for="w1c">Add attachment thumbnails and image-result cards to the conversation thread.</label></li>
+<li><input type="checkbox" id="w1d"><label for="w1d">Route erase, tone adjustments and future edits through one request/review/result lifecycle.</label></li>
+<li><input type="checkbox" id="w1e"><label for="w1e">Add before/after result review, retry, save-new-version and share.</label></li>
+<li><input type="checkbox" id="w1f"><label for="w1f">Keep local/Colab choice and cloud approval explicit at the operation boundary.</label></li>
+</ul>
+<div class="callout"><b>Wave 1 exit:</b> select a photo, open Aura Agent, request an edit conversationally, inspect/retry the result, save a separate version and share without navigating into standalone editing destinations.</div>
+<h3>Wave 2 — Viewer, albums and provider controls</h3>
+<ul class="task">
+<li><input type="checkbox" id="w2a"><label for="w2a">Add viewer pinch zoom, pan and double-tap zoom without breaking swipe navigation.</label></li>
+<li><input type="checkbox" id="w2b"><label for="w2b">Add Room-backed custom album metadata and transactional create/rename/delete/add/remove membership.</label></li>
+<li><input type="checkbox" id="w2c"><label for="w2c">Consolidate provider status/configuration; do not show LocalDream ready before its adapter/model lifecycle exists.</label></li>
+<li><input type="checkbox" id="w2d"><label for="w2d">Add Auto / On-device only / Online only processing preference and per-operation cloud consent.</label></li>
+<li><input type="checkbox" id="w2e"><label for="w2e">Add cache and appearance settings; show current Android media permission state.</label></li>
+</ul>
+<div class="callout"><b>Wave 2 exit:</b> gallery, viewer, album and provider workflows survive process restart; cloud processing never happens without explicit approval; custom albums reference originals rather than duplicate media.</div>
+<h3>Wave 3 — Advanced Generation Intelligence</h3>
+<ul class="task">
+<li><input type="checkbox" id="w3a"><label for="w3a">Capture first-party generation-job and parent provenance where Aura owns generation.</label></li>
+<li><input type="checkbox" id="w3b"><label for="w3b">Design and version a dedicated fictional-character descriptor pipeline.</label></li>
+<li><input type="checkbox" id="w3c"><label for="w3c">Generate candidate-only automatic matches and relationship proposals; never auto-merge.</label></li>
+<li><input type="checkbox" id="w3d"><label for="w3d">Extend video indexing into bounded scene-change/keyframe continuity with cancellation.</label></li>
+<li><input type="checkbox" id="w3e"><label for="w3e">Create labelled evaluation sets and publish precision/recall and false-merge/false-split evidence.</label></li>
+</ul>
+<div class="callout"><b>Wave 3 exit:</b> corrections are reversible, personal People recognition remains isolated, and automatic suggestions are gated by measured evaluation.</div>
+<h3>Wave 4 — Device, privacy and release acceptance</h3>
+<ul class="task">
+<li><input type="checkbox" id="w4a"><label for="w4a">Complete interactive API 33/34/36 permission testing on representative devices.</label></li>
+<li><input type="checkbox" id="w4b"><label for="w4b">Run at least three physical-device scrolling passes with 1,000+ media items; achieve ≥95% of frames within 16 ms.</label></li>
+<li><input type="checkbox" id="w4c"><label for="w4c">Measure Qwen/LaMa startup, inference, peak memory, thermal behavior, cancellation and recovery.</label></li>
+<li><input type="checkbox" id="w4d"><label for="w4d">Evaluate AI Erase quality on labelled real photos; validate EXIF, alpha, crop and restore round trips.</label></li>
+<li><input type="checkbox" id="w4e"><label for="w4e">Review encryption-at-rest, app backups, embeddings, model cache, diagnostic exports and provider credentials.</label></li>
+<li><input type="checkbox" id="w4f"><label for="w4f">Complete responsive layout and accessibility reviews: TalkBack, keyboard, contrast and touch targets.</label></li>
+<li><input type="checkbox" id="w4g"><label for="w4g">Run signed-release workflow with protected secrets and a reviewed version tag.</label></li>
+</ul>
+<div class="callout"><b>Wave 4 exit:</b> every gate has reproducible evidence with source SHA, APK/build identity, device/API identity, logs, outcome and sign-off.</div>
+</section>
+<section id="build">
+<h2>7. Build and validation commands</h2>
+<p>Use JDK 17 and the checked-in Gradle wrapper from the repository root.</p>
+<h3>Local verification</h3>
+<pre><code>./gradlew --no-daemon :app:check :app:testDebugUnitTest :app:lint</code></pre>
+<h3>Build APKs</h3>
+<pre><code>./gradlew --no-daemon :app:assembleDebug
+./gradlew --no-daemon :app:assembleRelease</code></pre>
+<h3>ARM64-only debug APK</h3>
+<pre><code>./gradlew --no-daemon -PauraAbiFilters=arm64-v8a :app:assembleDebug</code></pre>
+<h3>Connected instrumentation</h3>
+<pre><code>./gradlew --no-daemon :app:connectedDebugAndroidTest</code></pre>
+<p>Expected universal debug APK:</p>
+<pre><code>app/build/outputs/apk/debug/app-debug.apk</code></pre>
+<p>The verify workflow builds a minified unsigned release APK for R8/package validation. The tag-triggered signed-release workflow needs these protected repository secrets:</p>
+<ul><li><code>AURA_RELEASE_KEYSTORE_BASE64</code></li><li><code>AURA_RELEASE_STORE_PASSWORD</code></li><li><code>AURA_RELEASE_KEY_ALIAS</code></li><li><code>AURA_RELEASE_KEY_PASSWORD</code></li></ul>
+<p>Do not distribute an unsigned verify-job APK as a production release. Validate the signature, application identity and version after the signed workflow succeeds.</p>
+<p>Physical scrolling acceptance is at least 95% of sampled frames within 16 ms with 1,000+ real media items, a warm-up pass and three or more measured physical-device passes. See <a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/docs/DEVICE_PERFORMANCE_VALIDATION.md">device performance validation</a>.</p>
+</section>
+<section id="acceptance">
+<h2>8. Final release checklist</h2>
+<p>CI items below are already evidenced for source commit #406. Remaining items should be checked only when concrete evidence is attached.</p>
+<ul class="task">
+<li><input type="checkbox" checked disabled><label>Reviewed application source has matching green CI run #406.</label></li>
+<li><input type="checkbox" checked disabled><label>Kotlin integrity, compilation, tests and lint passed on reviewed source.</label></li>
+<li><input type="checkbox" checked disabled><label>Universal and ARM64 debug artifacts built and validated.</label></li>
+<li><input type="checkbox" checked disabled><label>Minified release APK built and Room schema v14/v7 validated.</label></li>
+<li><input type="checkbox" checked disabled><label>Room migration, API 34 and API 36 instrumentation passed in CI.</label></li>
+<li><input type="checkbox" id="r1"><label>Agreed bottom-navigation/FAB design is implemented.</label></li>
+<li><input type="checkbox" id="r2"><label>Agent owns conversational editing, attachments and result-review lifecycle.</label></li>
+<li><input type="checkbox" id="r3"><label>Viewer zoom/pan and custom album CRUD are implemented and tested.</label></li>
+<li><input type="checkbox" id="r4"><label>Provider manager and global processing policy enforce explicit upload consent.</label></li>
+<li><input type="checkbox" id="r5"><label>Interactive API 33/34/36 permission acceptance is recorded.</label></li>
+<li><input type="checkbox" id="r6"><label>1,000+ item physical-device performance target passes.</label></li>
+<li><input type="checkbox" id="r7"><label>Local model, AI Erase and recognition quality/device budgets pass.</label></li>
+<li><input type="checkbox" id="r8"><label>Generation Intelligence advanced matching is evaluated and safely gated or explicitly deferred.</label></li>
+<li><input type="checkbox" id="r9"><label>Privacy, at-rest encryption, accessibility and responsive reviews are signed off.</label></li>
+<li><input type="checkbox" id="r10"><label>Signed release workflow passes on a reviewed version tag.</label></li>
+</ul>
+</section>
+<section>
+<h2>Source-of-truth links</h2>
+<ul>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/tree/main">Repository main</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533">Reviewed application commit</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716">Matching green CI run #406</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/ROADMAP.md">ROADMAP.md</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/docs/PROJECT_PLAN.md">PROJECT_PLAN.md</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/docs/GENERATION_INTELLIGENCE.md">GENERATION_INTELLIGENCE.md</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/docs/LOCAL_AGENT.md">LOCAL_AGENT.md</a></li>
+<li><a href="https://github.com/samredwings/Aura-AI-Gallery/blob/main/docs/RELEASE_SIGNING.md">RELEASE_SIGNING.md</a></li>
+</ul>
+</section>
+<footer class="footer">Aura AI Gallery · Development handoff · Revalidated 11 December 2026 · Treat current GitHub main and its latest matching workflow as authoritative when work continues.</footer>
+</main>
+</div>
+</div>
+<script>
+const checks=[...document.querySelectorAll('input[type=checkbox]:not([disabled])')];
+const key='aura-build-completion-checks-v1';
+function refresh(){const done=checks.filter(x=>x.checked).length;document.getElementById('bar').style.width=(checks.length?done/checks.length*100:0)+'%';document.getElementById('count').textContent=done+' of '+checks.length+' development tasks checked';}
+function save(){const state={};checks.forEach(x=>state[x.id]=x.checked);try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}refresh();}
+try{const state=JSON.parse(localStorage.getItem(key)||'{}');checks.forEach(x=>{if(typeof state[x.id]==='boolean')x.checked=state[x.id];});}catch(e){}
+checks.forEach(x=>x.addEventListener('change',save));
+function resetChecks(){checks.forEach(x=>x.checked=false);try{localStorage.removeItem(key);}catch(e){}refresh();}
+refresh();
+</script>
+</body>
+</html>
