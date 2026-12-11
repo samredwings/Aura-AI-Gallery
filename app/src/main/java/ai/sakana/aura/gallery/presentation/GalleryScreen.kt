@@ -70,26 +70,31 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var permissionPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
     val items by viewModel.mediaItems.collectAsState()
     val trashedItems by viewModel.trashedItems.collectAsState()
-    val visibleItems = items.filter { item ->
-        MediaPermissionPolicy.canDisplayMediaItem(
-            sourceType = item.sourceType,
-            mediaType = item.mediaType,
+    // Keep this large permission-filtered collection stable across unrelated screen state changes.
+    // DateGroupedMediaGrid memoizes its thousands of date-grouped rows by list identity.
+    val mediaVisibility = remember(items, access, partialAccessSnapshotReady, grantedMediaTypes) {
+        createGalleryMediaVisibilitySnapshot(
+            items = items,
             accessLevel = access,
             partialSnapshotReady = partialAccessSnapshotReady,
             grantedMediaTypes = grantedMediaTypes,
         )
     }
+    val visibleItems = mediaVisibility.items
+    val visibleContentUris = mediaVisibility.contentUris
     val latestVisibleItems by rememberUpdatedState(visibleItems)
-    val latestVisibleUris by rememberUpdatedState(visibleItems.mapTo(mutableSetOf()) { it.contentUri })
+    val latestVisibleUris by rememberUpdatedState(visibleContentUris)
     val latestAccess by rememberUpdatedState(access)
-    val visibleTrashedItems = trashedItems.filter { item ->
-        MediaPermissionPolicy.canDisplayMediaItem(
-            sourceType = item.sourceType,
-            mediaType = item.mediaType,
-            accessLevel = access,
-            partialSnapshotReady = partialAccessSnapshotReady,
-            grantedMediaTypes = grantedMediaTypes,
-        )
+    val visibleTrashedItems = remember(trashedItems, access, partialAccessSnapshotReady, grantedMediaTypes) {
+        trashedItems.filter { item ->
+            MediaPermissionPolicy.canDisplayMediaItem(
+                sourceType = item.sourceType,
+                mediaType = item.mediaType,
+                accessLevel = access,
+                partialSnapshotReady = partialAccessSnapshotReady,
+                grantedMediaTypes = grantedMediaTypes,
+            )
+        }
     }
     val webSearchPrivateValues = remember(visibleItems, visibleTrashedItems) {
         (visibleItems + visibleTrashedItems).flatMap { item ->
@@ -103,7 +108,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val detectedFaces by viewModel.detectedFaces.collectAsState()
     val personClusters by viewModel.personClusters.collectAsState()
     val savedPeople by viewModel.savedPeople.collectAsState()
-    val visibleContentUris = remember(visibleItems) { visibleItems.mapTo(mutableSetOf()) { it.contentUri } }
     // Persisted recognition/grouping rows are historical. Only expose complete groups whose
     // every referenced media item is still in the current user-visible allow-list.
     val visibleSceneClusters = remember(sceneClusters, visibleContentUris) {
@@ -188,15 +192,27 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         },
     )
     DisposableEffect(lifecycleOwner) {
+        // LifecycleRegistry synchronizes a newly added observer to the current state immediately.
+        // If this effect is installed while already RESUMED, that first ON_RESUME is a catch-up
+        // notification, not a return from background; LaunchedEffect(access) owns initial scanning.
+        var skipInitialResumeRefresh = lifecycleOwner.lifecycle.currentState
+            .isAtLeast(Lifecycle.State.RESUMED)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     agentViewModel.onAppResumed()
+                    val skipResumeRefresh = skipInitialResumeRefresh
+                    skipInitialResumeRefresh = false
                     val previousAccess = access
                     val resumedAccess = readMediaAccess(context)
                     access = resumedAccess
                     grantedMediaTypes = readGrantedMediaTypes(context)
-                    if (resumedAccess == MediaAccessLevel.PARTIAL && previousAccess == MediaAccessLevel.PARTIAL) {
+                    val shouldRefresh = GalleryResumeRefreshPolicy.shouldRefreshAfterResume(
+                        skipInitialResume = skipResumeRefresh,
+                        previousAccess = previousAccess,
+                        resumedAccess = resumedAccess,
+                    )
+                    if (resumedAccess == MediaAccessLevel.PARTIAL && shouldRefresh) {
                         // The user can change the selected-photo allow-list in Settings without
                         // changing the coarse PARTIAL enum. Hide cached rows until it is rescanned.
                         partialAccessSnapshotReady = false
@@ -207,7 +223,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         }
                     } else if (resumedAccess == MediaAccessLevel.FULL) {
                         permissionPermanentlyDenied = false
-                        if (previousAccess == MediaAccessLevel.FULL) viewModel.refresh()
+                        if (shouldRefresh) viewModel.refresh()
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> agentViewModel.onAppBackgrounded()
