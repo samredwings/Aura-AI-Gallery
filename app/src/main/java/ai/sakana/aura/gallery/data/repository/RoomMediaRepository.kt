@@ -76,8 +76,21 @@ class RoomMediaRepository @Inject constructor(
                 fullyGrantedTypes = fullyGrantedTypes,
             )
             val newlyDiscovered = database.withTransaction {
-                val existingByUri = dao.getRefreshStateSnapshot().associateBy(MediaItemRefreshState::contentUri)
-                val existingMediaStoreByUri = dao.getMediaStoreRowsSnapshot().associateBy(MediaItemEntity::contentUri)
+                val existingMediaStoreByUri = dao.getMediaStoreRowsSnapshot()
+                    .associateBy(MediaItemEntity::contentUri)
+                val existingByUri = existingMediaStoreByUri.mapValues { (_, existing) ->
+                    MediaItemRefreshState(
+                        id = existing.id,
+                        contentUri = existing.contentUri,
+                        isFavorite = existing.isFavorite,
+                        isTrashed = existing.isTrashed,
+                        trashedAtEpochMillis = existing.trashedAtEpochMillis,
+                        sizeBytes = existing.sizeBytes,
+                        dateModifiedEpochMillis = existing.dateModifiedEpochMillis,
+                        sha256Hash = existing.sha256Hash,
+                        perceptualHash = existing.perceptualHash,
+                    )
+                }
                 val freshUrisByType = plan.itemsToUpsert
                     .groupBy(MediaItemEntity::mediaType)
                     .mapValues { (_, items) -> items.mapTo(mutableSetOf(), MediaItemEntity::contentUri) }
@@ -86,10 +99,12 @@ class RoomMediaRepository @Inject constructor(
                 // collection unavailable; do not toggle every visible row off and back on.
                 for (mediaType in plan.mediaTypesToReconcile) {
                     val freshUris = freshUrisByType[mediaType].orEmpty()
-                    existingMediaStoreByUri.values
+                    val staleUris = existingMediaStoreByUri.values
                         .asSequence()
                         .filter { it.mediaType == mediaType && it.isAvailable && it.contentUri !in freshUris }
-                        .forEach { dao.markMediaStoreItemUnavailable(it.contentUri) }
+                        .map(MediaItemEntity::contentUri)
+                        .toList()
+                    staleUris.chunked(500).forEach(dao::markMediaStoreItemsUnavailable)
                 }
 
                 // Inaccessible or incomplete selected collections still fail closed, but already

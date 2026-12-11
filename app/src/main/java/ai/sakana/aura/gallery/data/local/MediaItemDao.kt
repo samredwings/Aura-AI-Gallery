@@ -47,8 +47,8 @@ interface MediaItemDao {
     @Query("UPDATE media_items SET isAvailable = 0 WHERE sourceType = 'MEDIA_STORE' AND mediaType = :mediaType AND isAvailable = 1")
     suspend fun markMediaStoreUnavailable(mediaType: String)
 
-    @Query("UPDATE media_items SET isAvailable = 0 WHERE sourceType = 'MEDIA_STORE' AND contentUri = :contentUri AND isAvailable = 1")
-    suspend fun markMediaStoreItemUnavailable(contentUri: String)
+    @Query("UPDATE media_items SET isAvailable = 0 WHERE sourceType = 'MEDIA_STORE' AND contentUri IN (:contentUris) AND isAvailable = 1")
+    suspend fun markMediaStoreItemsUnavailable(contentUris: List<String>)
 
     @Query("UPDATE media_items SET isFavorite = CASE WHEN isFavorite = 1 THEN 0 ELSE 1 END WHERE contentUri = :contentUri")
     suspend fun toggleFavorite(contentUri: String)
