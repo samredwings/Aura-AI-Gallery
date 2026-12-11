@@ -21,9 +21,14 @@ class DetectExactDuplicatesUseCase @Inject constructor(
 ) {
     private val detector = ExactDuplicateDetector(ContentResolverByteSource(context.contentResolver))
 
-    suspend fun scan(onProgress: (HashProgress) -> Unit = {}): ExactDuplicateScanResult {
-        val items = mediaItemDao.getAvailableNotTrashed()
-        val known = mediaItemDao.getKnownSha256Hashes().mapNotNull { row -> row.sha256Hash?.let { row.contentUri to it } }.toMap()
+    suspend fun scan(
+        allowedUris: Set<String>,
+        onProgress: (HashProgress) -> Unit = {},
+    ): ExactDuplicateScanResult {
+        val items = mediaItemDao.getAvailableNotTrashed().filter { it.contentUri in allowedUris }
+        val known = mediaItemDao.getKnownSha256Hashes()
+            .mapNotNull { row -> row.sha256Hash?.takeIf { row.contentUri in allowedUris }?.let { row.contentUri to it } }
+            .toMap()
         return detector.detect(
             items = items,
             knownHashes = known,

@@ -21,9 +21,14 @@ class DetectSimilarPhotosUseCase @Inject constructor(
 ) {
     private val detector = SimilarPhotoDetector(PerceptualHashGenerator(AndroidGrayThumbnailSource(context)))
 
-    suspend fun scan(onProgress: (HashProgress) -> Unit = {}): SimilarScanResult {
-        val items = mediaItemDao.getAvailableNotTrashed()
-        val known = mediaItemDao.getKnownPerceptualHashes().mapNotNull { row -> row.perceptualHash?.let { row.contentUri to it } }.toMap()
+    suspend fun scan(
+        allowedUris: Set<String>,
+        onProgress: (HashProgress) -> Unit = {},
+    ): SimilarScanResult {
+        val items = mediaItemDao.getAvailableNotTrashed().filter { it.contentUri in allowedUris }
+        val known = mediaItemDao.getKnownPerceptualHashes()
+            .mapNotNull { row -> row.perceptualHash?.takeIf { row.contentUri in allowedUris }?.let { row.contentUri to it } }
+            .toMap()
         return detector.detect(
             items = items,
             knownHashes = known,

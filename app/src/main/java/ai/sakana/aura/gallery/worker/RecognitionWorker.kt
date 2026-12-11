@@ -21,6 +21,8 @@ import ai.sakana.aura.gallery.domain.repository.MediaRecognitionRepository
 import ai.sakana.aura.gallery.domain.repository.MediaRepository
 import ai.sakana.aura.gallery.domain.repository.PersonClusterRepository
 import ai.sakana.aura.gallery.domain.repository.RecognitionProgressState
+import ai.sakana.aura.gallery.data.mediastore.MediaStoreDataSource
+import ai.sakana.aura.gallery.data.mediastore.MediaStoreAccessSnapshotPolicy
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -42,6 +44,7 @@ class RecognitionWorker @AssistedInject constructor(
     private val mediaRepository: MediaRepository,
     private val recognitionRepository: MediaRecognitionRepository,
     private val personClusterRepository: PersonClusterRepository,
+    private val mediaStoreDataSource: MediaStoreDataSource,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -51,7 +54,16 @@ class RecognitionWorker @AssistedInject constructor(
 
             // Revisit the full current library on every run. The repository's source-fingerprint
             // cache skips unchanged media, while newly imported older-dated items are still found.
-            val items = mediaRepository.observeMedia().first()
+            val cachedItems = mediaRepository.observeMedia().first()
+            val accessSnapshot = mediaStoreDataSource.readMedia()
+            val allowedUris = MediaStoreAccessSnapshotPolicy.allowedUris(
+                scan = accessSnapshot,
+                persistedPickerUris = cachedItems.asSequence()
+                    .filter { it.sourceType == "PICKER" }
+                    .map { it.contentUri }
+                    .toList(),
+            )
+            val items = cachedItems.filter { it.contentUri in allowedUris }
             if (items.isEmpty()) {
                 personClusterRepository.saveRecognitionProgress(
                     RecognitionProgressState(0, 0, 0, System.currentTimeMillis(), false),

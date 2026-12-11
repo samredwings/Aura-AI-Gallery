@@ -13,6 +13,8 @@ import androidx.work.WorkerParameters
 import ai.sakana.aura.gallery.data.deduplication.ExactDuplicateDetector
 import ai.sakana.aura.gallery.data.deduplication.HashStore
 import ai.sakana.aura.gallery.data.deduplication.SimilarPhotoDetector
+import ai.sakana.aura.gallery.data.mediastore.MediaStoreDataSource
+import ai.sakana.aura.gallery.data.mediastore.MediaStoreAccessSnapshotPolicy
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -26,18 +28,28 @@ class DedupWorker @AssistedInject constructor(
     private val store: HashStore,
     private val exactDetector: ExactDuplicateDetector,
     private val similarDetector: SimilarPhotoDetector,
+    private val mediaStoreDataSource: MediaStoreDataSource,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = try {
-        val items = store.availableItems()
+        val cachedItems = store.availableItems()
+        val accessSnapshot = mediaStoreDataSource.readMedia()
+        val allowedUris = MediaStoreAccessSnapshotPolicy.allowedUris(
+            scan = accessSnapshot,
+            persistedPickerUris = cachedItems.asSequence()
+                .filter { it.sourceType == "PICKER" }
+                .map { it.contentUri }
+                .toList(),
+        )
+        val items = cachedItems.filter { it.contentUri in allowedUris }
         val exact = exactDetector.detect(
             items = items,
-            knownHashes = store.knownSha256(),
+            knownHashes = store.knownSha256().filterKeys(allowedUris::contains),
             onHashComputed = store::saveSha256,
         )
         val similar = similarDetector.detect(
             items = items,
-            knownHashes = store.knownPerceptualHashes(),
+            knownHashes = store.knownPerceptualHashes().filterKeys(allowedUris::contains),
             onHashComputed = store::savePerceptualHash,
         )
         Result.success(DedupWorkerContract.outputData(exact, similar))
@@ -79,6 +91,10 @@ class DedupWorker @AssistedInject constructor(
                 ExistingWorkPolicy.REPLACE,
                 request,
             )
+        }
+
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
     }
 }
