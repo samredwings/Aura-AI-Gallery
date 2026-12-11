@@ -35,14 +35,20 @@ interface MediaItemDao {
     @Query("SELECT id, contentUri, isFavorite, isTrashed, trashedAtEpochMillis, sizeBytes, dateModifiedEpochMillis, sha256Hash, perceptualHash FROM media_items")
     suspend fun getRefreshStateSnapshot(): List<MediaItemRefreshState>
 
+    @Query("SELECT * FROM media_items WHERE sourceType = 'MEDIA_STORE'")
+    suspend fun getMediaStoreRowsSnapshot(): List<MediaItemEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<MediaItemEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPicked(items: List<MediaItemEntity>)
 
-    @Query("UPDATE media_items SET isAvailable = 0 WHERE sourceType = 'MEDIA_STORE' AND mediaType = :mediaType")
+    @Query("UPDATE media_items SET isAvailable = 0 WHERE sourceType = 'MEDIA_STORE' AND mediaType = :mediaType AND isAvailable = 1")
     suspend fun markMediaStoreUnavailable(mediaType: String)
+
+    @Query("UPDATE media_items SET isAvailable = 0 WHERE sourceType = 'MEDIA_STORE' AND contentUri = :contentUri AND isAvailable = 1")
+    suspend fun markMediaStoreItemUnavailable(contentUri: String)
 
     @Query("UPDATE media_items SET isFavorite = CASE WHEN isFavorite = 1 THEN 0 ELSE 1 END WHERE contentUri = :contentUri")
     suspend fun toggleFavorite(contentUri: String)

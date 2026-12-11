@@ -77,6 +77,20 @@ class MediaStoreRefreshMergerTest {
         assertEquals(1, MediaStoreRefreshMerger.countNew(listOf(fresh), emptyMap()))
     }
 
+    @Test
+    fun unchangedRowsAreNotIncludedInTheUpsertBatch() {
+        val existing = mediaItem().copy(id = 77L, isAvailable = true)
+        val changed = existing.copy(displayName = "renamed.jpg")
+        val added = mediaItem().copy(contentUri = "content://media/external/images/media/99")
+
+        val changedRows = MediaStoreRefreshMerger.changedItems(
+            mergedItems = listOf(existing, changed, added),
+            existingByUri = mapOf(existing.contentUri to existing),
+        )
+
+        assertEquals(listOf(changed, added), changedRows)
+    }
+
     private fun mediaItem(
         sizeBytes: Long = 1_000L,
         modifiedAt: Long = 2_000L,

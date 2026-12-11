@@ -70,18 +70,37 @@ class RoomMediaRepository @Inject constructor(
             )
             // A selected-media grant is a live allow-list, not blanket access to cached rows.
             // If that collection cannot be re-read, fail closed rather than exposing old URIs.
-            val typesToInvalidate = plan.mediaTypesToReconcile + MediaPermissionPolicy.mediaTypesToInvalidate(
+            val typesToInvalidate = MediaPermissionPolicy.mediaTypesToInvalidate(
                 completedTypes = plan.mediaTypesToReconcile,
                 visibleTypes = visibleTypes,
                 fullyGrantedTypes = fullyGrantedTypes,
             )
             val newlyDiscovered = database.withTransaction {
                 val existingByUri = dao.getRefreshStateSnapshot().associateBy(MediaItemRefreshState::contentUri)
+                val existingMediaStoreByUri = dao.getMediaStoreRowsSnapshot().associateBy(MediaItemEntity::contentUri)
+                val freshUrisByType = plan.itemsToUpsert
+                    .groupBy(MediaItemEntity::mediaType)
+                    .mapValues { (_, items) -> items.mapTo(mutableSetOf(), MediaItemEntity::contentUri) }
+
+                // A completed collection is a current allow-list. Only mark rows absent from that
+                // collection unavailable; do not toggle every visible row off and back on.
+                for (mediaType in plan.mediaTypesToReconcile) {
+                    val freshUris = freshUrisByType[mediaType].orEmpty()
+                    existingMediaStoreByUri.values
+                        .asSequence()
+                        .filter { it.mediaType == mediaType && it.isAvailable && it.contentUri !in freshUris }
+                        .forEach { dao.markMediaStoreItemUnavailable(it.contentUri) }
+                }
+
+                // Inaccessible or incomplete selected collections still fail closed, but already
+                // hidden rows are skipped by the DAO predicate instead of being rewritten.
                 for (mediaType in typesToInvalidate) {
                     dao.markMediaStoreUnavailable(mediaType)
                 }
+
                 val updated = MediaStoreRefreshMerger.merge(plan.itemsToUpsert, existingByUri)
-                if (updated.isNotEmpty()) dao.upsertAll(updated)
+                val changed = MediaStoreRefreshMerger.changedItems(updated, existingMediaStoreByUri)
+                if (changed.isNotEmpty()) dao.upsertAll(changed)
                 MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingByUri)
             }
             RecognitionWorker.enqueueIfNeeded(context, newlyDiscovered)

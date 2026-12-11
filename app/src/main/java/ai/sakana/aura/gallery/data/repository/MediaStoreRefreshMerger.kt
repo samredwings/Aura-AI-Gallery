@@ -28,6 +28,16 @@ internal object MediaStoreRefreshMerger {
         )
     }
 
+    /**
+     * Avoid REPLACE writes for media rows whose complete persisted representation did not change.
+     * Room invalidates observers on writes, so skipping unchanged rows prevents needless gallery
+     * recompositions and database churn on every incremental refresh.
+     */
+    fun changedItems(
+        mergedItems: List<MediaItemEntity>,
+        existingByUri: Map<String, MediaItemEntity>,
+    ): List<MediaItemEntity> = mergedItems.filter { existingByUri[it.contentUri] != it }
+
     fun countNew(
         freshItems: List<MediaItemEntity>,
         existingByUri: Map<String, MediaItemRefreshState>,
