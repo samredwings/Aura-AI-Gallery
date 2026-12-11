@@ -88,6 +88,7 @@ fun GenerationIntelligenceScreen(
     onBack: () -> Unit,
     onOpenPeople: () -> Unit,
     onOpenAiSets: () -> Unit,
+    isLibraryComplete: Boolean = true,
 ) {
     val characters by viewModel.characters.collectAsState()
     val members by viewModel.characterMembers.collectAsState()
@@ -97,6 +98,24 @@ fun GenerationIntelligenceScreen(
     val videoKeyframeCount by viewModel.videoKeyframeCount.collectAsState()
     val videoIndexState by viewModel.videoKeyframeIndexState.collectAsState()
     val status by viewModel.status.collectAsState()
+    val visibleItemIds = remember(items) { items.mapTo(mutableSetOf()) { it.id } }
+    val visibleMembers = remember(members, visibleItemIds) { members.filter { it.mediaItemId in visibleItemIds } }
+    val visibleCharacterIds = remember(characters, visibleMembers, visibleItemIds) {
+        buildSet {
+            visibleMembers.forEach { add(it.characterId) }
+            characters.filter { it.coverMediaItemId in visibleItemIds }.forEach { add(it.id) }
+        }
+    }
+    val visibleCharacters = remember(characters, visibleCharacterIds) { characters.filter { it.id in visibleCharacterIds } }
+    val visibleReferences = remember(references, visibleCharacterIds, visibleItemIds) {
+        references.filter { it.characterId in visibleCharacterIds && it.mediaItemId in visibleItemIds }
+    }
+    val visibleRelationships = remember(relationships, visibleItemIds) {
+        relationships.filter { it.fromMediaItemId in visibleItemIds && it.toMediaItemId in visibleItemIds }
+    }
+    val visibleProvenance = remember(provenance, visibleItemIds) {
+        provenance.filter { it.mediaItemId in visibleItemIds && (it.parentMediaItemId == null || it.parentMediaItemId in visibleItemIds) }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var relationshipFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -143,20 +162,21 @@ fun GenerationIntelligenceScreen(
             GenerationTab.COLLECTIONS -> CollectionsPanel(
                 viewModel = viewModel,
                 items = items,
-                characters = characters,
-                members = members,
-                referenceCount = references.size,
-                relationships = relationships,
-                provenance = provenance,
-                videoKeyframeCount = videoKeyframeCount,
+                characters = visibleCharacters,
+                members = visibleMembers,
+                referenceCount = visibleReferences.size,
+                relationships = visibleRelationships,
+                provenance = visibleProvenance,
+                videoKeyframeCount = if (isLibraryComplete) videoKeyframeCount else 0,
                 videoIndexState = videoIndexState,
+                isLibraryComplete = isLibraryComplete,
                 onOpenPeople = onOpenPeople,
                 onOpenAiSets = onOpenAiSets,
                 onOpenCharacters = { tab = 1 },
                 onOpenLineage = { filter -> relationshipFilter = filter; tab = 2 },
             )
-            GenerationTab.CHARACTERS -> CharactersPanel(viewModel, items, characters, members, references)
-            GenerationTab.LINEAGE -> LineagePanel(viewModel, items, relationships, provenance, relationshipFilter)
+            GenerationTab.CHARACTERS -> CharactersPanel(viewModel, items, visibleCharacters, visibleMembers, visibleReferences)
+            GenerationTab.LINEAGE -> LineagePanel(viewModel, items, visibleRelationships, visibleProvenance, relationshipFilter)
         }
     }
 }
@@ -172,6 +192,7 @@ private fun CollectionsPanel(
     provenance: List<GenerationProvenanceEntity>,
     videoKeyframeCount: Int,
     videoIndexState: VideoKeyframeIndexState,
+    isLibraryComplete: Boolean,
     onOpenPeople: () -> Unit,
     onOpenAiSets: () -> Unit,
     onOpenCharacters: () -> Unit,
@@ -185,7 +206,7 @@ private fun CollectionsPanel(
             color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 12.sp,
         )
         val availableVideos = items.count(MediaItem::isVideo)
-        if (availableVideos > 0) {
+        if (availableVideos > 0 && isLibraryComplete) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface2),

@@ -51,6 +51,8 @@ internal fun AiSetsScreen(
     onDismissError: () -> Unit,
 ) {
     val mediaByUri = remember(items) { items.associateBy(MediaItem::contentUri) }
+    val visibleUris = remember(items) { mediaByUri.keys }
+    val currentSaveUris = pendingSaveUris.orEmpty().filter(visibleUris::contains).distinct()
     var pendingSaveUris by remember { mutableStateOf<List<String>?>(null) }
     var newSetName by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
@@ -68,8 +70,8 @@ internal fun AiSetsScreen(
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${savedAiSets.size} saved AI Sets", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text("${savedAiSets.sumOf { it.mediaUris.size }} memberships", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                    Text("${savedAiSets.size} accessible AI Sets", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("${savedAiSets.sumOf { it.mediaUris.size }} visible memberships", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
                 }
                 AmberButton(
                     if (progress.isRunning) "ANALYZING" else if (progress.total > 0) "RESCAN" else "ANALYZE LIBRARY",
@@ -175,14 +177,14 @@ internal fun AiSetsScreen(
                         placeholder = { Text("e.g. Bedroom setup") },
                         singleLine = true,
                     )
-                    Text("${pendingSaveUris.orEmpty().distinct().size} different media items", color = AuraTokens.PaperMuted, fontSize = 11.sp)
+                    Text("${currentSaveUris.size} currently accessible media items", color = AuraTokens.PaperMuted, fontSize = 11.sp)
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = newSetName.isNotBlank() && pendingSaveUris.orEmpty().distinct().size >= 2,
+                    enabled = newSetName.isNotBlank() && currentSaveUris.size >= 2,
                     onClick = {
-                        onSaveAiSet(newSetName, pendingSaveUris.orEmpty())
+                        onSaveAiSet(newSetName, currentSaveUris)
                         pendingSaveUris = null
                     },
                 ) { Text("Save AI Set") }

@@ -103,6 +103,27 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val detectedFaces by viewModel.detectedFaces.collectAsState()
     val personClusters by viewModel.personClusters.collectAsState()
     val savedPeople by viewModel.savedPeople.collectAsState()
+    val visibleContentUris = remember(visibleItems) { visibleItems.mapTo(mutableSetOf()) { it.contentUri } }
+    // Persisted recognition/grouping rows are historical. Only expose complete groups whose
+    // every referenced media item is still in the current user-visible allow-list.
+    val visibleSceneClusters = remember(sceneClusters, visibleContentUris) {
+        sceneClusters.filter { it.mediaUris.size >= 2 && it.mediaUris.all(visibleContentUris::contains) }
+    }
+    val visiblePersonClusters = remember(personClusters, visibleContentUris) {
+        personClusters.filter { it.mediaUris.size >= 2 && it.mediaUris.all(visibleContentUris::contains) }
+    }
+    val visibleSavedPeople = remember(savedPeople, visibleContentUris) {
+        savedPeople.filter { it.mediaUris.size >= 2 && it.mediaUris.all(visibleContentUris::contains) }
+    }
+    val visibleDetectedFaces = remember(detectedFaces, visibleContentUris) {
+        detectedFaces.filter { it.contentUri in visibleContentUris }
+    }
+    val visibleSavedAiSets = remember(savedAiSets, visibleContentUris) {
+        savedAiSets.mapNotNull { set ->
+            val members = set.mediaUris.filter(visibleContentUris::contains)
+            set.copy(mediaUris = members).takeIf { members.size >= 2 }
+        }
+    }
     val recognitionProgress by viewModel.recognitionProgress.collectAsState()
     val duplicateReviewState by viewModel.duplicateReviewState.collectAsState()
     val exportProgress by viewModel.exportProgress.collectAsState()
@@ -679,8 +700,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 Destination.EXPLORE -> ScreenErrorBoundary(screenName = "Explore", errorMessage = error, onRetry = viewModel::refresh) {
                     AuraExploreScreen(
                         mediaCount = visibleItems.size,
-                        peopleCount = savedPeople.size,
-                        aiSetCount = savedAiSets.size,
+                        peopleCount = visibleSavedPeople.size,
+                        aiSetCount = visibleSavedAiSets.size,
                         deletedCount = visibleTrashedItems.size,
                         hasPhotos = visibleItems.any { !it.isVideo },
                         onAgent = { destination = Destination.AGENT },
@@ -751,10 +772,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 Destination.PEOPLE -> ScreenErrorBoundary(screenName = "People", errorMessage = recognitionProgress.error ?: error, onRetry = viewModel::refresh) {
                     PeopleScreen(
                     items = visibleItems,
-                    faces = detectedFaces,
-                    clusters = personClusters,
-                    sceneClusters = sceneClusters,
-                    savedPeople = savedPeople,
+                    faces = visibleDetectedFaces,
+                    clusters = visiblePersonClusters,
+                    sceneClusters = visibleSceneClusters,
+                    savedPeople = visibleSavedPeople,
                     progress = recognitionProgress,
                     onAnalyze = { viewModel.analyzeLibrary(visibleItems) },
                     onOpenMedia = { viewing = it },
@@ -772,6 +793,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onBack = { destination = Destination.EXPLORE },
                         onOpenPeople = { destination = Destination.PEOPLE },
                         onOpenAiSets = { destination = Destination.AI_SETS },
+                        isLibraryComplete = access == MediaAccessLevel.FULL,
                     )
                 }
                 Destination.IMAGE_STUDIO -> ScreenErrorBoundary(screenName = "Image Studio", onRetry = viewModel::refresh) {
@@ -788,8 +810,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 Destination.AI_SETS -> ScreenErrorBoundary(screenName = "AI Sets", onRetry = viewModel::refresh) {
                     AiSetsScreen(
                     items = visibleItems,
-                    clusters = sceneClusters,
-                    savedAiSets = savedAiSets,
+                    clusters = visibleSceneClusters,
+                    savedAiSets = visibleSavedAiSets,
                     progress = recognitionProgress,
                     error = error,
                     onAnalyze = { viewModel.analyzeLibrary(visibleItems) },
