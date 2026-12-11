@@ -50,6 +50,8 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/test-release-version.sh
+          python3 -m unittest tools/test_compose_string_resources.py
+          python3 tools/check_compose_string_resources.py "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
           ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
 
       - name: Validate release tag and resolved version
