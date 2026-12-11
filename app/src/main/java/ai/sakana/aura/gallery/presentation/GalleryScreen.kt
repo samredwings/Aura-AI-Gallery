@@ -273,13 +273,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         org.json.JSONObject().put("ok", true).put("count", matches.size).put("items", array).toString()
                     }
                     "open_latest_media" -> {
-                        val latest = visibleItems.filter { item ->
-                            when (args["media_type"].orEmpty().lowercase(Locale.ROOT)) {
-                                "video", "videos" -> item.isVideo
-                                else -> !item.isVideo
-                            }
-                        }.maxByOrNull(MediaItem::dateTakenEpochMillis)
-                        if (latest == null) error("No matching media is available on this device.")
+                        val mediaType = args["media_type"].orEmpty().ifBlank { "photo" }
+                        val query = args["query"].orEmpty()
+                        val latest = AgentMediaSearch.matchingMedia(query, mediaType, visibleItems)
+                            .maxByOrNull(MediaItem::dateTakenEpochMillis)
+                        if (latest == null) {
+                            if (query.isBlank()) error("No matching media is available on this device.")
+                            else error("No accessible $mediaType matches '$query' in your photo names, albums or folders. Nothing was opened.")
+                        }
                         viewing = latest
                         "Opened ${latest.displayName ?: if (latest.isVideo) "latest video" else "latest photo"}."
                     }
@@ -309,9 +310,16 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         "Started a local refresh of your device media index."
                     }
                     "analyze_library" -> {
+                        when (args["destination"].orEmpty()) {
+                            "people" -> destination = Destination.PEOPLE
+                            "ai_sets", "sets" -> destination = Destination.AI_SETS
+                        }
                         if (visibleItems.isEmpty()) error("No accessible media is indexed yet. Add media or grant access before analysis.")
-                        if (recognitionProgress.isRunning) "On-device analysis is already running."
-                        else { viewModel.analyzeLibrary(visibleItems); "Started on-device People and scene analysis for ${visibleItems.size} items." }
+                        if (recognitionProgress.isRunning) "On-device face and scene analysis is already running for the accessible library."
+                        else {
+                            viewModel.analyzeLibrary(visibleItems)
+                            "Started on-device face and scene analysis for ${visibleItems.size} accessible media items."
+                        }
                     }
                     "scan_duplicates" -> {
                         if (visibleItems.isEmpty()) error("No accessible media is indexed yet. Add media or grant access before scanning.")

@@ -176,7 +176,11 @@ class GalleryViewModel @Inject constructor(
     private var hasCompletedMediaStoreScan = false
     private val recognitionWorkManager = WorkManager.getInstance(applicationContext)
     private val recognitionWorkObserver = Observer<List<WorkInfo>> { workInfos ->
-        val work = workInfos.firstOrNull()
+        val work = workInfos.firstOrNull {
+            it.state == WorkInfo.State.ENQUEUED ||
+                it.state == WorkInfo.State.BLOCKED ||
+                it.state == WorkInfo.State.RUNNING
+        } ?: workInfos.firstOrNull()
         if (work == null) {
             if (!_recognitionProgress.value.isRunning) _recognitionProgress.value = RecognitionProgress()
             return@Observer
@@ -185,9 +189,17 @@ class GalleryViewModel @Inject constructor(
             RecognitionWorker.KEY_COMPLETED,
             work.outputData.getInt(RecognitionWorker.KEY_COMPLETED, 0),
         )
-        val total = work.progress.getInt(
+        val reportedTotal = work.progress.getInt(
             RecognitionWorker.KEY_TOTAL,
-            work.outputData.getInt(RecognitionWorker.KEY_TOTAL, _recognitionProgress.value.total),
+            work.outputData.getInt(RecognitionWorker.KEY_TOTAL, 0),
+        )
+        val total = RecognitionWorkProgressPolicy.resolveTotal(
+            reportedTotal = reportedTotal,
+            lastKnownTotal = _recognitionProgress.value.total,
+            indexedMediaCount = mediaItems.value.size,
+            isRunning = work.state == WorkInfo.State.ENQUEUED ||
+                work.state == WorkInfo.State.BLOCKED ||
+                work.state == WorkInfo.State.RUNNING,
         )
         when (work.state) {
             WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.RUNNING -> {
