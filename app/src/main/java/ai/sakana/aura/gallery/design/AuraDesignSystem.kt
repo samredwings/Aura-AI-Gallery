@@ -19,7 +19,7 @@ object AuraTokens {
     val Surface3 = Color(0xFF1E1E21)
     val Paper = Color(0xFFF4F2EE)
     val PaperMuted = Color(0xFFA8A5A0)
-    val PaperFaint = Color(0xFF7C7A74)
+    val PaperFaint = Color(0xFF8F8D87)
     val Safelight = Color(0xFF4D7DFF)
     val InkOnAccent = Color(0xFF07132E)
     val AuraA = Color(0xFF356DFF)
@@ -41,7 +41,7 @@ val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono, weight = FontWeight.Medium),
 )
 
-private val AuraTypography = Typography(
+internal val AuraTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = InstrumentSerif,
         fontWeight = FontWeight.Normal,
@@ -95,7 +95,7 @@ private val AuraTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Normal,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         letterSpacing = 1.2.sp,
         fontFeatureSettings = "tnum",
     ),

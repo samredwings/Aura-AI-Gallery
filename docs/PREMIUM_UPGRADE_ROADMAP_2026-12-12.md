@@ -1,0 +1,93 @@
+# Aura AI Gallery — Premium Upgrade Execution Plan
+
+**Source brief:** aura-ai-gallery-premium-upgrade.html  
+**Implementation baseline:** main at 4b2ee8d476ab0788dc67fb43c7f376f77132166a  
+**Execution policy:** direct commits to main; no task branches  
+**Last revalidated:** 12 December 2026
+
+This plan reconciles the premium-upgrade audit with docs/BUILD_COMPLETION_GUIDE_2026-12-11.md. The premium brief changes the order: establish release truth, automated visual protection, and localization/accessibility safeguards before the major Agent UI refactor.
+
+## Current progress
+
+### S0 — Release truth and safety net
+
+- [x] Derive versionName from a validated vMAJOR.MINOR.PATCH Git tag; retain run-number naming for CI builds and 0.1.0-dev for local builds.
+- [x] Add a regression script proving tag, branch-build, and malformed-tag behavior. The original configuration failed the v1.2.3 assertion; the corrected configuration passes.
+- [x] Add Roborazzi 1.79.0 + Robolectric 4.18.1 Compose screenshot infrastructure.
+- [x] Record and verify the first 360dp dark design-system screenshot golden.
+- [x] Add automated 4.5:1 contrast checks for PaperFaint on Void, Surface2 and Surface3; update the token to #8F8D87.
+- [x] Raise the smallest token-driven metadata style to 12sp.
+- [x] Add Android CI verification for tag-version policy and screenshot comparison.
+- [x] Build both release APK and AAB locally; validate the AAB with pinned Bundletool 1.18.2 and its verified SHA-256.
+- [x] Update tag-release workflow to produce a signed APK and AAB, validate both signatures/bundle structure, and publish the R8 mapping, release metadata and SHA-256 manifest.
+- [x] Make the tag workflow require the tag to equal the current main commit and rerun source, unit, lint and visual regression gates on that exact tagged source before signing/publishing.
+- [ ] Expand visual coverage to the six canonical Library, Viewer, Agent, Albums, Settings and Result surfaces across dark/light themes and four density configurations.
+- [ ] Extract existing user-facing Compose copy into resources, add locale configuration and Japanese resources, and enforce the string-resource guard in CI.
+- [ ] Execute the signed tag workflow with the protected release secrets. A local AAB validation without signing secrets is not a signed distribution artifact.
+- [ ] Confirm the first fully green Android workflow run for the implementation commit after it is pushed.
+
+S0 evidence from the implementation workspace: :app:check, debug and release JVM tests, lint, and :app:verifyRoborazziDebug passed together. tools/test-release-version.sh passed. :app:assembleRelease :app:bundleRelease produced the APK and AAB; Bundletool 1.18.2 validated the AAB. A second build used a disposable local PKCS12 certificate and passed apksigner, jarsigner and Bundletool checks; that certificate and its artifacts are verification-only and are not distribution credentials. The protected GitHub signing secrets are still required for a real release.
+
+### S1 — Agent-first product shell
+
+- [ ] Remove the persistent AuraBottomBar; keep Photos, Albums and Explore reachable from a clear navigation surface, then ensure secondary destinations remain discoverable.
+- [ ] Replace the expandable FAB with one direct Aura Agent orb. Carry selected-photo context into the Agent; retain secondary shortcuts through long-press/context affordances.
+- [ ] Add a multi-photo picker limited to nine reviewed attachments, thumbnail strip, and removal controls.
+- [ ] Create a Room-backed edit-job lifecycle (Request → Plan → Preview → Review → Commit) with cancellation and explicit approval before any external upload.
+- [ ] Route erase, tone adjustments and supported edit engines through the shared Agent lifecycle without deleting existing LaMa, Colab, export, version-history or credential protections.
+- [ ] Add inline attachment and result cards, before/after review, re-prompt/retry, discard, save-as-new-version and share actions.
+
+**Exit:** a user can select and attach photo(s), ask Aura to edit conversationally, approve the plan, preview and review the result, retry or discard it, then commit a separate version and share it without leaving the Agent conversation.
+
+### S2 — Premium visual feel and accessibility
+
+- [x] Fix the measured faint-text contrast and 12sp metadata floor.
+- [ ] Split palette, semantic colors, shapes, typography, elevations and motion into a coherent theme system.
+- [ ] Add a light theme and ensure screenshots cover both theme modes.
+- [ ] Apply 48dp interactive targets, clear TalkBack labels, keyboard focus and reduced-motion behavior.
+- [ ] Add AuraScaffold, AuraTopBar, AuraEmptyState, AuraPermissionGate and AuraErrorSurface where they reduce actual duplication.
+- [ ] Apply splash, edge-to-edge and system-bar appearance consistently.
+
+### S3 — Scale and media performance
+
+- [ ] Move large MediaStore collections to a Room-backed Paging 3 presentation pipeline and reconcile refreshes without duplicating originals.
+- [ ] Bound thumbnail loading/caching and use Coil's appropriate media/video components.
+- [ ] Add Baseline Profiles and JankStats/benchmark instrumentation.
+- [ ] Measure memory pressure, concurrent local model residency and cancellation behavior on real device classes.
+- [ ] Preserve the existing 1,000+ media physical-device acceptance target (at least 95% of sampled frames within 16ms over three warm runs); use 20,000 items as a scale test target, not a claim about current results.
+
+### S4 — Store and privacy release
+
+- [ ] Add Room-backed custom album metadata and membership (create, rename, delete, add/remove; reference MediaStore originals rather than copying assets).
+- [ ] Consolidate provider status and Auto / On-device only / Online only policy with explicit per-operation cloud approval. Do not show LocalDream as available until its real adapter and model lifecycle exist.
+- [ ] Add locale selection/resources, app data-safety declarations, model-license/provenance audit and opt-in crash reporting.
+- [ ] Replace deprecated Security Crypto encrypted preferences with a Keystore-backed AES-GCM credential store; migrate securely and fail closed with no plaintext fallback.
+- [ ] Complete device, permission, accessibility, thermal, privacy and signed-store acceptance.
+
+**Explicit deferrals:** automatic fictional-character identity claims, NCNN model-facing features, cloud-backup/provider-transfer assumptions, video-generation extras, and broad tablet-specific redesign remain deferred until their dedicated quality, licensing and device criteria are met.
+
+## Database migration sequencing
+
+The premium source brief assigns both agent_edit_jobs and custom album tables to Room v15. That is a version collision. Implement the migrations sequentially instead:
+
+1. **Room v15:** Agent edit jobs and their status/proposal/result metadata.
+2. **Room v16:** custom albums and membership.
+
+Do not edit historical schema snapshots by hand. Export and commit the generated schemas, provide additive migrations, and test the entire migration chain from supported historical versions before updating the database version.
+
+## Non-negotiable product and safety invariants
+
+- The original media item is immutable; successful edits are new derivatives and version-history records.
+- No private photo is uploaded to Colab or another remote provider as a side effect of chatting. Cloud transfer requires operation-level user approval.
+- Existing pending-action approval remains explicit, durable across process death and single-consumption.
+- Imported generation metadata remains untrusted until confirmed; prompt text is not retained as raw provenance.
+- Personal People identity and fictional-character matching remain separate systems. Visual similarity is candidate evidence, not proof of identity; automatic merging remains disabled.
+- Never claim physical-device performance, model quality, interactive permissions, signing or Play distribution without corresponding reproducible evidence.
+
+## Validation commands
+
+    ./gradlew --no-daemon :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
+    bash tools/test-release-version.sh
+    ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+
+The tag workflow additionally requires a current-main tag, protected signing secrets, signature checks, Bundletool validation, R8 mapping retention, release metadata and artifact checksums.

@@ -12,12 +12,20 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.roborazzi)
 }
 
 val githubRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toLongOrNull()?.takeIf { it > 0L }
 val resolvedRunNumber = githubRunNumber ?: 1L
 val generatedVersionCode = (resolvedRunNumber.coerceAtMost(Int.MAX_VALUE.toLong() - 1_000L) + 1_000L).toInt()
-val generatedVersionName = githubRunNumber?.let { "0.1.0-$it" } ?: "0.1.0-dev"
+val tagVersionName = System.getenv("GITHUB_REF_NAME")
+    ?.takeIf { it.startsWith("v") }
+    ?.removePrefix("v")
+val releaseVersionPattern = Regex("""\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?""")
+require(tagVersionName == null || releaseVersionPattern.matches(tagVersionName)) {
+    "Release tags must use vMAJOR.MINOR.PATCH (optional pre-release/build metadata), got: ${System.getenv("GITHUB_REF_NAME")}"
+}
+val generatedVersionName = tagVersionName ?: githubRunNumber?.let { "0.1.0-$it" } ?: "0.1.0-dev"
 
 val supportedAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val requestedAbis = providers.gradleProperty("auraAbiFilters")
@@ -302,6 +310,10 @@ android {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -390,11 +402,19 @@ dependencies {
     implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.espresso.core)
     debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.ui.test.manifest)
+    releaseImplementation(libs.compose.ui.test.manifest)
 }
 
 // Room's schema export directory is shared by Android variants. Serialize the two KSP
@@ -410,4 +430,8 @@ tasks.register("printResolvedVersion") {
         println("AURA_VERSION_CODE=$generatedVersionCode")
         println("AURA_VERSION_NAME=$generatedVersionName")
     }
+}
+
+roborazzi {
+    outputDir.set(file("src/screenshots"))
 }

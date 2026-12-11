@@ -56,6 +56,7 @@ The current Room database version is 14. The authoritative exports are app/schem
 ## Documentation
 
 - [Build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) — latest-source audit, successful CI evidence, remaining product gaps and release checklist.
+- [Premium upgrade execution plan](docs/PREMIUM_UPGRADE_ROADMAP_2026-12-12.md) — premium S0–S4 sequence, source-audit reconciliation, validation evidence and remaining acceptance gates.
 - [Project plan](docs/PROJECT_PLAN.md) — architecture, baseline, milestones and release gates.
 - [Roadmap](ROADMAP.md) — implementation checklist, benchmark data and status.
 - [NCNN Vision Engine Upgrade Blueprint](docs/NCNN_UPGRADE_BLUEPRINT.md) — phased plan, native runtime architecture, model governance, device benchmarks and acceptance gates.
