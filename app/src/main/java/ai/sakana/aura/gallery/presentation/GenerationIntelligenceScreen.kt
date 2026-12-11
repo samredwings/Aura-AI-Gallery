@@ -103,7 +103,7 @@ fun GenerationIntelligenceScreen(
     val visibleCharacterIds = remember(characters, visibleMembers, visibleItemIds) {
         buildSet {
             visibleMembers.forEach { add(it.characterId) }
-            characters.filter { it.coverMediaItemId in visibleItemIds }.forEach { add(it.id) }
+            characters.filter { it.coverMediaItemId?.let(visibleItemIds::contains) == true }.forEach { add(it.id) }
         }
     }
     val visibleCharacters = remember(characters, visibleCharacterIds) { characters.filter { it.id in visibleCharacterIds } }

@@ -119,9 +119,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         detectedFaces.filter { it.contentUri in visibleContentUris }
     }
     val visibleSavedAiSets = remember(savedAiSets, visibleContentUris) {
-        savedAiSets.mapNotNull { set ->
-            val members = set.mediaUris.filter(visibleContentUris::contains)
-            set.copy(mediaUris = members).takeIf { members.size >= 2 }
+        savedAiSets.filter { set ->
+            set.mediaUris.size >= 2 && set.mediaUris.all(visibleContentUris::contains)
         }
     }
     val recognitionProgress by viewModel.recognitionProgress.collectAsState()

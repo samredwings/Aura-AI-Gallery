@@ -11,26 +11,34 @@ import java.util.IdentityHashMap
 internal class OwnedResourceScope<T : Any>(
     private val dispose: (T) -> Unit,
 ) : AutoCloseable {
-    private val owned = IdentityHashMap<T, Unit>()
+    private val identities = IdentityHashMap<T, Boolean>()
+    private val resourcesInAcquisitionOrder = ArrayList<T>()
     private var closed = false
 
     fun <R : T> own(resource: R): R {
         check(!closed) { "Cannot add a resource after the scope is closed." }
-        owned[resource] = Unit
+        if (!identities.containsKey(resource)) {
+            identities[resource] = true
+            resourcesInAcquisitionOrder += resource
+        }
         return resource
     }
 
     fun transfer(resource: T): T {
         check(!closed) { "Cannot transfer a resource after the scope is closed." }
-        check(owned.remove(resource) != null) { "Cannot transfer a resource not owned by this scope." }
+        check(identities.remove(resource) != null) { "Cannot transfer a resource not owned by this scope." }
+        val index = resourcesInAcquisitionOrder.indexOfFirst { it === resource }
+        if (index >= 0) resourcesInAcquisitionOrder.removeAt(index)
         return resource
     }
 
     override fun close() {
         if (closed) return
         closed = true
-        val resources = owned.keys.toList().asReversed()
-        owned.clear()
+
+        val resources = resourcesInAcquisitionOrder.asReversed().toList()
+        resourcesInAcquisitionOrder.clear()
+        identities.clear()
         var failure: Throwable? = null
         resources.forEach { resource ->
             try {
