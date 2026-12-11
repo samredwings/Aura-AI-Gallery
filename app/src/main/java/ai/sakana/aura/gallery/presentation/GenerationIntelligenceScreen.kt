@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -312,6 +314,8 @@ private fun CharactersPanel(
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<GenerationCharacterEntity?>(null) }
     var addingTo by remember { mutableStateOf<GenerationCharacterEntity?>(null) }
+    var memberSearch by remember { mutableStateOf("") }
+    var selectedMemberIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val mediaById = remember(items) { items.associateBy(MediaItem::id) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -400,7 +404,14 @@ private fun CharactersPanel(
                             }
                         }
                     }
-                    OutlinedButton(onClick = { addingTo = character }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            memberSearch = ""
+                            selectedMemberIds = emptySet()
+                            addingTo = character
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Icon(Icons.Outlined.Add, null); Text("Add from library")
                     }
                 }
@@ -420,23 +431,93 @@ private fun CharactersPanel(
         }
     }
     addingTo?.let { character ->
+        val alreadyAdded = remember(members, character.id) {
+            members.filter { it.characterId == character.id }.map { it.mediaItemId }.toSet()
+        }
+        val availableMedia = remember(items, alreadyAdded) { items.filterNot { it.id in alreadyAdded } }
+        val filteredMedia = remember(availableMedia, memberSearch) {
+            val query = memberSearch.trim()
+            if (query.isBlank()) availableMedia
+            else availableMedia.filter { media ->
+                media.displayName.orEmpty().contains(query, ignoreCase = true) ||
+                    media.bucketName.contains(query, ignoreCase = true) ||
+                    media.relativePath.contains(query, ignoreCase = true)
+            }
+        }
         AlertDialog(
-            onDismissRequest = { addingTo = null },
+            onDismissRequest = {
+                addingTo = null
+                selectedMemberIds = emptySet()
+            },
             title = { Text("Add media to ${character.name}") },
             text = {
-                Column(Modifier.height(360.dp).verticalScroll(rememberScrollState())) {
-                    val alreadyAdded = members.filter { it.characterId == character.id }.map { it.mediaItemId }.toSet()
-                    items.filterNot { it.id in alreadyAdded }.take(250).forEach { media ->
-                        TextButton(onClick = {
-                            viewModel.addCharacterMember(character.id, media.id)
-                            addingTo = null
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text(media.displayName ?: "${if (media.isVideo) "Video" else "Image"} #${media.id}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.fillMaxWidth().height(400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = memberSearch,
+                        onValueChange = { memberSearch = it.take(100) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Search photos and videos") },
+                    )
+                    Text("${filteredMedia.size} available · ${selectedMemberIds.size} selected", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    if (filteredMedia.isEmpty()) {
+                        EmptyRule("No matching media", "Try another filename, album or folder name.")
+                    } else {
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(count = filteredMedia.size, key = { filteredMedia[it].id }) { index ->
+                                val media = filteredMedia[index]
+                                val checked = media.id in selectedMemberIds
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        selectedMemberIds = if (checked) selectedMemberIds - media.id else selectedMemberIds + media.id
+                                    }.padding(vertical = 3.dp, horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { selected ->
+                                            selectedMemberIds = if (selected) selectedMemberIds + media.id else selectedMemberIds - media.id
+                                        },
+                                    )
+                                    Icon(
+                                        if (media.isVideo) Icons.Outlined.Movie else Icons.Outlined.PhotoLibrary,
+                                        contentDescription = null,
+                                        tint = AuraTokens.Safelight,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                        Text(
+                                            media.displayName ?: "${if (media.isVideo) "Video" else "Image"} #${media.id}",
+                                            color = AuraTokens.Paper,
+                                            fontFamily = Manrope,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(media.bucketName, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { addingTo = null }) { Text("Done") } },
+            confirmButton = {
+                TextButton(
+                    enabled = selectedMemberIds.isNotEmpty(),
+                    onClick = {
+                        selectedMemberIds.forEach { mediaId -> viewModel.addCharacterMember(character.id, mediaId) }
+                        addingTo = null
+                        selectedMemberIds = emptySet()
+                    },
+                ) { Text("ADD ${selectedMemberIds.size} ITEMS") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    addingTo = null
+                    selectedMemberIds = emptySet()
+                }) { Text("CANCEL") }
+            },
         )
     }
 }
@@ -553,20 +634,68 @@ private fun LineagePanel(
 
 @Composable
 private fun MediaPicker(label: String, items: List<MediaItem>, selectedId: Long?, onSelect: (Long) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+    var pickerOpen by remember { mutableStateOf(false) }
+    var search by remember(label) { mutableStateOf("") }
     val selected = items.firstOrNull { it.id == selectedId }
-    Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("$label: ${selected?.displayName ?: "Choose media"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val filteredItems = remember(items, search) {
+        val query = search.trim()
+        if (query.isBlank()) items
+        else items.filter { media ->
+            media.displayName.orEmpty().contains(query, ignoreCase = true) ||
+                media.bucketName.contains(query, ignoreCase = true) ||
+                media.relativePath.contains(query, ignoreCase = true)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            items.take(250).forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(item.displayName ?: "Media #${item.id}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = { onSelect(item.id); expanded = false },
-                )
-            }
-        }
+    }
+    OutlinedButton(onClick = { search = ""; pickerOpen = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("$label: ${selected?.displayName ?: "Choose media"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text("Choose $label") },
+            text = {
+                Column(Modifier.fillMaxWidth().height(390.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it.take(100) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Search filename, album or folder") },
+                    )
+                    Text("${filteredItems.size} matching media items", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    if (filteredItems.isEmpty()) {
+                        EmptyRule("No matching media", "Try another filename, album or folder name.")
+                    } else {
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(count = filteredItems.size, key = { filteredItems[it].id }) { index ->
+                                val media = filteredItems[index]
+                                TextButton(
+                                    onClick = { onSelect(media.id); pickerOpen = false },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            if (media.isVideo) Icons.Outlined.Movie else Icons.Outlined.PhotoLibrary,
+                                            contentDescription = null,
+                                            tint = AuraTokens.Safelight,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            media.displayName ?: "${if (media.isVideo) "Media" else "Image"} #${media.id}",
+                                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickerOpen = false }) { Text("CANCEL") } },
+        )
     }
 }
 
