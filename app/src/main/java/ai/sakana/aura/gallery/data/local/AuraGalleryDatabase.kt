@@ -6,8 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class],
-    version = 14,
+    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentEditJobEntity::class],
+    version = 15,
     exportSchema = true,
 )
 abstract class AuraGalleryDatabase : RoomDatabase() {
@@ -18,9 +18,19 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun agentSkillDao(): AgentSkillDao
     abstract fun agentMessageDao(): AgentMessageDao
     abstract fun agentPendingActionDao(): AgentPendingActionDao
+    abstract fun agentEditJobDao(): AgentEditJobDao
     abstract fun generationIntelligenceDao(): GenerationIntelligenceDao
 
     companion object {
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agent_messages ADD COLUMN attachmentUrisJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS \`agent_edit_jobs\` (\`id\` TEXT NOT NULL, \`requestMessageId\` INTEGER, \`requestText\` TEXT NOT NULL, \`attachmentUrisJson\` TEXT NOT NULL, \`stage\` TEXT NOT NULL, \`planJson\` TEXT, \`previewContentUri\` TEXT, \`committedVersionContentUri\` TEXT, \`providerId\` TEXT, \`requiresCloudApproval\` INTEGER NOT NULL, \`cloudApprovedAtEpochMillis\` INTEGER, \`createdAtEpochMillis\` INTEGER NOT NULL, \`updatedAtEpochMillis\` INTEGER NOT NULL, \`errorMessage\` TEXT, PRIMARY KEY(\`id\`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_agent_edit_jobs_stage_updatedAtEpochMillis\` ON \`agent_edit_jobs\`(\`stage\`, \`updatedAtEpochMillis\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_agent_edit_jobs_requestMessageId\` ON \`agent_edit_jobs\`(\`requestMessageId\`)")
+            }
+        }
+
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS generation_character_references (characterId TEXT NOT NULL, mediaItemId INTEGER NOT NULL, referenceRole TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(characterId, mediaItemId), FOREIGN KEY(characterId) REFERENCES generation_characters(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(mediaItemId) REFERENCES media_items(id) ON UPDATE NO ACTION ON DELETE CASCADE)")

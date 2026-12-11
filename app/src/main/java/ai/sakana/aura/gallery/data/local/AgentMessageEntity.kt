@@ -1,5 +1,6 @@
 package ai.sakana.aura.gallery.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -10,4 +11,5 @@ data class AgentMessageEntity(
     val fromUser: Boolean,
     val text: String,
     val createdAtEpochMillis: Long,
+    @ColumnInfo(defaultValue = "'[]'") val attachmentUrisJson: String = "[]",
 )

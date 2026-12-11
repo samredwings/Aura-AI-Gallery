@@ -28,7 +28,7 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
-    fun migration1To14_preservesMediaAcrossFullHistoricalChain() {
+    fun migration1To15_preservesMediaAcrossFullHistoricalChain() {
         helper.createDatabase(TEST_DATABASE, 1).apply {
             insertMedia("content://aura/migration-v1")
             close()
@@ -36,7 +36,7 @@ class AuraGalleryDatabaseMigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(
             TEST_DATABASE,
-            14,
+            15,
             true,
             AuraGalleryDatabase.MIGRATION_1_2,
             AuraGalleryDatabase.MIGRATION_2_3,
@@ -51,11 +51,13 @@ class AuraGalleryDatabaseMigrationTest {
             AuraGalleryDatabase.MIGRATION_11_12,
             AuraGalleryDatabase.MIGRATION_12_13,
             AuraGalleryDatabase.MIGRATION_13_14,
+            AuraGalleryDatabase.MIGRATION_14_15,
         )
         try {
             assertMediaPreserved(migrated, "content://aura/migration-v1")
             assertTableExists(migrated, "agent_messages")
             assertTableExists(migrated, "agent_pending_actions")
+            assertTableExists(migrated, "agent_edit_jobs")
             listOf(
                 "generation_provenance",
                 "media_relationships",
@@ -115,6 +117,24 @@ class AuraGalleryDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration14To15_addsAttachmentReferencesWithoutChangingExistingChat() {
+        helper.createDatabase(TEST_DATABASE, 14).apply {
+            execSQL("INSERT INTO agent_messages (fromUser, text, createdAtEpochMillis) VALUES (1, 'before migration', 123)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(TEST_DATABASE, 15, true, AuraGalleryDatabase.MIGRATION_14_15)
+        try {
+            assertTableExists(migrated, "agent_edit_jobs")
+            migrated.query("SELECT fromUser, text, createdAtEpochMillis, attachmentUrisJson FROM agent_messages").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals("before migration", cursor.getString(1))
+                assertEquals(123L, cursor.getLong(2))
+                assertEquals("[]", cursor.getString(3))
+            }
+        } finally { migrated.close() }
+    }
     @Test
     fun migration13To14_addsCharacterReferencesWithoutChangingExistingMemberships() {
         helper.createDatabase(TEST_DATABASE, 13).apply {
