@@ -100,11 +100,8 @@ fun GenerationIntelligenceScreen(
     val status by viewModel.status.collectAsState()
     val visibleItemIds = remember(items) { items.mapTo(mutableSetOf()) { it.id } }
     val visibleMembers = remember(members, visibleItemIds) { members.filter { it.mediaItemId in visibleItemIds } }
-    val visibleCharacterIds = remember(characters, visibleMembers, visibleItemIds) {
-        buildSet {
-            visibleMembers.forEach { add(it.characterId) }
-            characters.filter { it.coverMediaItemId?.let(visibleItemIds::contains) == true }.forEach { add(it.id) }
-        }
+    val visibleCharacterIds = remember(visibleMembers) {
+        visibleMembers.mapTo(mutableSetOf()) { it.characterId }
     }
     val visibleCharacters = remember(characters, visibleCharacterIds) { characters.filter { it.id in visibleCharacterIds } }
     val visibleReferences = remember(references, visibleCharacterIds, visibleItemIds) {
