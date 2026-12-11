@@ -52,8 +52,8 @@ internal fun AiSetsScreen(
 ) {
     val mediaByUri = remember(items) { items.associateBy(MediaItem::contentUri) }
     val visibleUris = remember(items) { mediaByUri.keys }
-    val currentSaveUris = pendingSaveUris.orEmpty().filter(visibleUris::contains).distinct()
     var pendingSaveUris by remember { mutableStateOf<List<String>?>(null) }
+    val currentSaveUris = pendingSaveUris.orEmpty().filter(visibleUris::contains).distinct()
     var newSetName by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         PageHeader("AI Sets", "ON-DEVICE SCENE SIMILARITY")
