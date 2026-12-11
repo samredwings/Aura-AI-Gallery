@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.io.ByteArrayOutputStream
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
@@ -58,6 +59,7 @@ data class AiEraseUiState(
 @HiltViewModel
 class AiEraseViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val savedStateHandle: SavedStateHandle,
     private val modelManager: AgentModelManager,
     private val colabBridgeClient: ColabBridgeClient,
     private val mediaVersionDao: MediaVersionDao,
@@ -67,13 +69,23 @@ class AiEraseViewModel @Inject constructor(
         if (!bitmap.isRecycled) bitmap.recycle()
     }
     private val initialColabCredentials = colabCredentialStore.load()
+    private val interruptedOperationAt = savedStateHandle.get<Long>(KEY_OPERATION_STARTED_AT)
     private val _state = MutableStateFlow(
         AiEraseUiState(
+            error = interruptedOperationAt?.let {
+                "The previous erase was interrupted before Aura confirmed a saved version. The original photo was never changed. Check version history before retrying."
+            },
             colabConfigured = initialColabCredentials != null,
             colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
         ),
     )
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
+
+    init {
+        // A running ViewModel job is not durable across process death. SavedStateHandle lets
+        // the next instance report an interrupted operation instead of silently losing it.
+        if (interruptedOperationAt != null) savedStateHandle[KEY_OPERATION_STARTED_AT] = null
+    }
 
     fun refreshColabConfiguration() {
         val credentials = colabCredentialStore.load()
@@ -170,6 +182,7 @@ class AiEraseViewModel @Inject constructor(
             }
             return
         }
+        savedStateHandle[KEY_OPERATION_STARTED_AT] = System.currentTimeMillis()
         _state.update { it.copy(isProcessing = true, error = null, savedVersionUri = null) }
         previewBitmapLeases.retain(original)
         val processingJob = viewModelScope.launch(Dispatchers.IO) {
@@ -227,6 +240,7 @@ class AiEraseViewModel @Inject constructor(
                     throw error
                 }
                 withContext(Dispatchers.Main) {
+                    savedStateHandle[KEY_OPERATION_STARTED_AT] = null
                     _state.update {
                         it.copy(
                             isProcessing = false,
@@ -238,10 +252,21 @@ class AiEraseViewModel @Inject constructor(
                     }
                 }
             } catch (cancelled: CancellationException) {
+                withContext(Dispatchers.Main) {
+                    savedStateHandle[KEY_OPERATION_STARTED_AT] = null
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            error = "The erase operation was cancelled before a version was saved. The original photo is unchanged.",
+                            savedVersionUri = null,
+                        )
+                    }
+                }
                 throw cancelled
             } catch (error: Exception) {
                 Timber.e(error, "AI erase failed using %s", engine.name)
                 withContext(Dispatchers.Main) {
+                    savedStateHandle[KEY_OPERATION_STARTED_AT] = null
                     _state.update {
                         it.copy(
                             isProcessing = false,
@@ -304,7 +329,7 @@ class AiEraseViewModel @Inject constructor(
         val compressFormat = if (imageFormat.lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
         val values = ContentValues().apply {
             val prefix = if (engine == AiEraseEngine.COLAB_GPU) "Aura_Colab_AI_Erase" else "Aura_AI_Erase"
-            put(MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_$stamp.${imageFormat.fileExtension}")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_${stamp}_${java.util.UUID.randomUUID().toString().take(8)}.${imageFormat.fileExtension}")
             put(MediaStore.Images.Media.MIME_TYPE, imageFormat.mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Aura AI Edits")
@@ -332,5 +357,6 @@ class AiEraseViewModel @Inject constructor(
 
     private companion object {
         const val COLAB_MODEL_ID = "colab-remote-inpainting"
+        const val KEY_OPERATION_STARTED_AT = "ai_erase_operation_started_at"
     }
 }

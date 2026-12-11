@@ -141,7 +141,7 @@ object MediaEditorExporter {
             val quality = options.quality.coerceIn(ExportSettings.MIN_QUALITY, ExportSettings.MAX_QUALITY)
             val format = ExportImageFormatPolicy.forAlpha(decoded.hasAlpha())
             val path = ExportLocation.sanitize(options.relativePath)
-            val fileName = "Aura_Edit_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".${format.fileExtension}"
+            val fileName = "Aura_Edit_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + "_" + java.util.UUID.randomUUID().toString().take(8) + ".${format.fileExtension}"
             val handle = AtomicMediaWriter.write(
                 sink = ResolverPendingSink(resolver),
                 displayName = fileName,

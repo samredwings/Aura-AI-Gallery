@@ -101,6 +101,7 @@ internal fun MediaViewerScreen(
     onFavorite: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onAskAura: () -> Unit = {},
     versions: List<MediaVersionEntity> = emptyList(),
     isRestoringVersion: Boolean = false,
     onRestoreVersion: (MediaVersionEntity) -> Unit = {},
@@ -188,6 +189,10 @@ internal fun MediaViewerScreen(
                     DropdownMenuItem(text = { Text("Details") }, onClick = { showDetails = true; moreOpen = false })
                     if (!item.isVideo) {
                         DropdownMenuItem(
+                            text = { Text("Ask Aura about this photo") },
+                            onClick = { moreOpen = false; onAskAura() },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Version history · ${versions.size}") },
                             onClick = { showVersionHistory = true; moreOpen = false },
                         )
@@ -212,7 +217,7 @@ internal fun MediaViewerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        "Every edit is saved as a separate photo. Restoring a version creates another new copy; the original and older versions stay unchanged.",
+                        "The gallery shows the latest version of this photo. Earlier edits and the original stay available here; restoring one makes it the latest version without overwriting the source.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                     )
@@ -235,6 +240,7 @@ internal fun MediaViewerScreen(
                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 val label = when (version.operation) {
+                                    "ORIGINAL" -> "Original photo · unchanged"
                                     "TONE_EDIT" -> "Tone edit"
                                     "AI_ERASE" -> "AI Erase"
                                     "RESTORE_VERSION" -> "Restored copy"
@@ -244,11 +250,16 @@ internal fun MediaViewerScreen(
                                 val created = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a", locale)
                                     .withZone(ZoneId.systemDefault())
                                     .format(java.time.Instant.ofEpochMilli(version.createdAtEpochMillis))
-                                Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                                val isCurrentVersion = version.versionContentUri == item.contentUri
+                                Text(
+                                    if (isCurrentVersion) "CURRENT · $label" else label,
+                                    color = if (isCurrentVersion) AuraTokens.Safelight else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                                 Text(created, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                 Text("Model: ${version.modelId}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                                 val detail = if (version.operation == "RESTORE_VERSION") {
-                                    "Restored from version #${version.prompt}"
+                                    if (version.prompt == "original-source") "Restored from the original photo" else "Restored from version #${version.prompt}"
                                 } else {
                                     version.prompt
                                 }
@@ -273,7 +284,7 @@ internal fun MediaViewerScreen(
                                         onClick = { onRestoreVersion(version) },
                                         enabled = !isRestoringVersion,
                                     ) {
-                                        Text(if (isRestoringVersion) "RESTORING…" else "RESTORE AS NEW COPY")
+                                        Text(if (isRestoringVersion) "RESTORING…" else "MAKE THIS VERSION CURRENT")
                                     }
                                 }
                             }

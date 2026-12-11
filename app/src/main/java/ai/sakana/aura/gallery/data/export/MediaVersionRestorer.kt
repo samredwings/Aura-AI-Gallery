@@ -16,10 +16,11 @@ internal object MediaVersionRestorer {
         context: Context,
         sourceItem: MediaItem,
         version: MediaVersionEntity,
+        allowAncestorVersion: Boolean = false,
         onProgress: (Int) -> Unit = {},
     ): Uri {
         require(!sourceItem.isVideo) { "Version restore is available for photos only." }
-        require(sourceItem.contentUri == version.sourceContentUri) {
+        require(allowAncestorVersion || sourceItem.contentUri == version.sourceContentUri) {
             "The selected version belongs to a different original photo."
         }
         require(sourceItem.contentUri != version.versionContentUri) {

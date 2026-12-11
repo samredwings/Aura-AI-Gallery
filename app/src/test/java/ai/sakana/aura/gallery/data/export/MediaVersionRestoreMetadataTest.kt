@@ -34,6 +34,22 @@ class MediaVersionRestoreMetadataTest {
     }
 
     @Test
+    fun restoreMetadataCanBranchFromTheCurrentLatestVersionToRestoreAnAncestor() {
+        val currentLatest = "content://media/derivative/latest"
+        val restored = MediaVersionRestoreMetadata.create(
+            sourceContentUri = currentLatest,
+            restoredContentUri = "content://media/derivative/restored",
+            restoredFrom = priorVersion,
+            createdAtEpochMillis = 1_700_000_200_000L,
+            allowAncestorVersion = true,
+        )
+
+        assertEquals(currentLatest, restored.sourceContentUri)
+        assertEquals("content://media/derivative/restored", restored.versionContentUri)
+        assertEquals("7", restored.prompt)
+    }
+
+    @Test
     fun restoreMetadataRejectsAUriThatWouldOverwriteTheOriginal() {
         assertThrows(IllegalArgumentException::class.java) {
             MediaVersionRestoreMetadata.create(

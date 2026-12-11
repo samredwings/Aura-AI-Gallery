@@ -40,6 +40,7 @@ internal fun AiSetsScreen(
     items: List<MediaItem>,
     clusters: List<SceneCluster>,
     savedAiSets: List<AiSet>,
+    onBack: () -> Unit,
     progress: RecognitionProgress,
     error: String?,
     onAnalyze: () -> Unit,
@@ -56,7 +57,7 @@ internal fun AiSetsScreen(
     val currentSaveUris = pendingSaveUris.orEmpty().filter(visibleUris::contains).distinct()
     var newSetName by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
-        PageHeader("AI Sets", "ON-DEVICE SCENE SIMILARITY")
+        PageHeader("AI Sets", "ON-DEVICE SCENE SIMILARITY", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

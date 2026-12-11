@@ -84,6 +84,7 @@ import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.editing.EditorCropRules
+import ai.sakana.aura.gallery.domain.editing.EditorCropPreviewRules
 import ai.sakana.aura.gallery.ui.edit.EditHistoryPanel
 import ai.sakana.aura.gallery.domain.recognition.AiSet
 import ai.sakana.aura.gallery.domain.recognition.AiSetRules
@@ -170,9 +171,19 @@ internal fun AuraEditorScreen(
                 model = item.contentUri.toUri(),
                 contentDescription = "Photo preview",
                 modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = if (compareOriginal) 0f else rotationDegrees.toFloat() },
-                contentScale = if (cropAspectRatio == null) ContentScale.Fit else ContentScale.Crop,
+                // Keep the whole source fitted in this viewport. In Crop mode the overlay
+                // marks the exact centred rectangle that EditorCropRules exports.
+                contentScale = ContentScale.Fit,
                 colorFilter = if (compareOriginal) null else ColorFilter.colorMatrix(matrix),
             )
+            if (editorMode == EditorMode.CROP && !compareOriginal && cropAspectRatio != null) {
+                CropPreviewOverlay(
+                    sourceWidth = item.width,
+                    sourceHeight = item.height,
+                    targetAspectRatio = cropAspectRatio!!,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Text(
                 if (compareOriginal) "ORIGINAL" else "PREVIEW",
                 Modifier.align(Alignment.TopStart).padding(16.dp)
@@ -231,7 +242,7 @@ internal fun AuraEditorScreen(
                         }
                         EditorMode.CROP -> {
                             Text("Rotate and crop", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Choose a crop shape. The original file is never overwritten.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
+                            Text("Choose a crop shape. The bright frame in the preview is the exact area that will be exported. The original file is never overwritten.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Original" to null, "1:1" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f)).forEach { (label, ratio) ->
                                     Box(Modifier.weight(1f)) {
@@ -307,7 +318,7 @@ internal fun AuraEditorScreen(
                 }
                 Box(Modifier.weight(1f)) {
                     HairlineButton(
-                        if (isExporting) "Exporting…" else "Save edited copy",
+                        if (isExporting) "Saving version…" else "Save as latest version",
                         { onSaveCopy(matrix, params, rotationDegrees, cropAspectRatio) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isExporting,
@@ -323,6 +334,57 @@ internal fun AuraEditorScreen(
             text = { Text("The installed LaMa model fills a user-selected region inside an existing photo. Extending the canvas requires a separate generative image model, which is not included in this build. No image has been changed.") },
             confirmButton = { TextButton(onClick = { showAiEditInfo = false }) { Text("OK") } },
         )
+    }
+}
+
+@Composable
+private fun CropPreviewOverlay(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetAspectRatio: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val frame = EditorCropPreviewRules.frame(
+            containerWidth = size.width,
+            containerHeight = size.height,
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+            targetAspectRatio = targetAspectRatio,
+        ) ?: return@Canvas
+        val shade = Color.Black.copy(alpha = 0.62f)
+        val frameWidth = frame.right - frame.left
+        val frameHeight = frame.bottom - frame.top
+        drawRect(shade, size = androidx.compose.ui.geometry.Size(size.width, frame.top))
+        drawRect(
+            shade,
+            topLeft = Offset(0f, frame.bottom),
+            size = androidx.compose.ui.geometry.Size(size.width, (size.height - frame.bottom).coerceAtLeast(0f)),
+        )
+        drawRect(
+            shade,
+            topLeft = Offset(0f, frame.top),
+            size = androidx.compose.ui.geometry.Size(frame.left, frameHeight),
+        )
+        drawRect(
+            shade,
+            topLeft = Offset(frame.right, frame.top),
+            size = androidx.compose.ui.geometry.Size((size.width - frame.right).coerceAtLeast(0f), frameHeight),
+        )
+        val stroke = 2.dp.toPx()
+        drawRect(
+            color = Color.White,
+            topLeft = Offset(frame.left, frame.top),
+            size = androidx.compose.ui.geometry.Size(frameWidth, frameHeight),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+        )
+        // Thirds guides make it clear that this frame—not the whole viewport—is being saved.
+        for (fraction in listOf(1f / 3f, 2f / 3f)) {
+            val x = frame.left + frameWidth * fraction
+            val y = frame.top + frameHeight * fraction
+            drawLine(Color.White.copy(alpha = 0.55f), Offset(x, frame.top), Offset(x, frame.bottom), strokeWidth = 1.dp.toPx())
+            drawLine(Color.White.copy(alpha = 0.55f), Offset(frame.left, y), Offset(frame.right, y), strokeWidth = 1.dp.toPx())
+        }
     }
 }
 
@@ -424,7 +486,7 @@ private fun EditorAuraChatPanel(
                     horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
                 ) {
                     Surface(
-                        modifier = Modifier.widthIn(max = 290.dp),
+                        modifier = Modifier.widthIn(max = 420.dp),
                         color = if (message.fromUser) AuraTokens.Surface3 else AuraTokens.Surface2,
                         shape = RoundedCornerShape(12.dp),
                     ) {

@@ -98,6 +98,7 @@ internal fun PeopleScreen(
     clusters: List<PersonCluster>,
     sceneClusters: List<SceneCluster>,
     savedPeople: List<PersonClusterCandidate>,
+    onBack: () -> Unit,
     progress: RecognitionProgress,
     onAnalyze: () -> Unit,
     onOpenMedia: (MediaItem) -> Unit,
@@ -114,7 +115,7 @@ internal fun PeopleScreen(
     val mediaByUri = remember(items) { items.associateBy(MediaItem::contentUri) }
     val detectedMedia = remember(faces) { faces.groupBy(DetectedFace::contentUri) }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
-        PageHeader("People", "LAYER 1 · FACE IDENTITY")
+        PageHeader("People", "LAYER 1 · FACE IDENTITY", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

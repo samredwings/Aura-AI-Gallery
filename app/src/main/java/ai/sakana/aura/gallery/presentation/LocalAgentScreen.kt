@@ -68,6 +68,7 @@ import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.io.Reader
 import java.util.Locale
 
@@ -75,11 +76,13 @@ import java.util.Locale
 internal fun LocalAgentScreen(
     state: LocalAgentUiState,
     itemCount: Int,
+    activeMedia: MediaItem?,
     onBack: () -> Unit,
+    onClearMediaContext: () -> Unit,
     hasMediaAccess: Boolean,
     recognitionRunning: Boolean,
     duplicateScanRunning: Boolean,
-    onSendMessage: (String) -> Unit,
+    onSendMessage: (String, MediaItem?) -> Unit,
     onStopResponse: () -> Unit,
     onClearHistory: () -> Unit,
     onDownloadTextModel: () -> Unit,
@@ -149,7 +152,7 @@ internal fun LocalAgentScreen(
     fun submit(raw: String) {
         val command = raw.trim()
         if (command.isNotEmpty() && !state.isThinking && state.isModelReady) {
-            onSendMessage(command)
+            onSendMessage(command, activeMedia)
             draft = ""
         }
     }
@@ -174,23 +177,23 @@ internal fun LocalAgentScreen(
     }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
             color = AuraTokens.Surface1,
             shape = RoundedCornerShape(18.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to gallery", tint = AuraTokens.PaperMuted)
                 }
-                Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(42.dp)) {
+                Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(36.dp)) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(21.dp))
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("Aura Agent", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 28.sp)
+                    Text("Aura Agent", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 24.sp)
                     Text("Your private, on-device gallery assistant", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
                 }
                 TextButton(
@@ -213,8 +216,44 @@ internal fun LocalAgentScreen(
                 actionLabel = if (state.llmDownload.status == "Failed" || state.llmDownload.status == "Cancelled") "RETRY" else "DOWNLOAD",
                 onAction = onDownloadTextModel,
             )
-            if (!state.isModelReady && !state.isLoadingModel) {
-                Text("Qwen powers chat and gallery actions. LaMa is a separate image-editing model for local object removal.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+            ModelStatusRow(
+                name = "Image editing · LaMa",
+                size = AgentModelCatalog.INPAINTING.approximateSizeLabel,
+                status = state.inpaintDownload.status,
+                progress = state.inpaintDownload.progress,
+                error = state.inpaintDownload.error,
+                ready = state.isInpaintingModelReady,
+                loading = state.inpaintDownload.status == "Downloading",
+                actionLabel = if (state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start")) "RETRY" else "DOWNLOAD",
+                onAction = onDownloadInpaintingModel,
+            )
+            if (activeMedia != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "OPEN PHOTO · ${activeMedia.displayName ?: "Untitled"}",
+                            color = AuraTokens.Safelight,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "${activeMedia.width} × ${activeMedia.height} · Aura will target this image for edit requests.",
+                            color = AuraTokens.PaperFaint,
+                            fontFamily = Manrope,
+                            fontSize = 9.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(onClick = onClearMediaContext) {
+                        Text("CLEAR", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                 Surface(shape = RoundedCornerShape(50), color = AuraTokens.Safelight.copy(alpha = 0.10f)) {
@@ -336,7 +375,6 @@ internal fun LocalAgentScreen(
             skillImportError = skillImportError,
             onClearSkillImportError = { skillImportError = null },
             onPickSkill = { skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*")) },
-            onDownloadInpaintingModel = onDownloadInpaintingModel,
         )
     }
     if (pendingLargeSkillUri != null) {

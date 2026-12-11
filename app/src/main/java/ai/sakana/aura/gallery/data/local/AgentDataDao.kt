@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MediaVersionDao {
+    @Query("SELECT * FROM media_versions ORDER BY createdAtEpochMillis DESC, id DESC")
+    fun observeAllVersions(): Flow<List<MediaVersionEntity>>
+
     @Query("SELECT * FROM media_versions WHERE sourceContentUri = :sourceUri OR versionContentUri = :sourceUri ORDER BY createdAtEpochMillis DESC")
     fun observeVersions(sourceUri: String): Flow<List<MediaVersionEntity>>
 

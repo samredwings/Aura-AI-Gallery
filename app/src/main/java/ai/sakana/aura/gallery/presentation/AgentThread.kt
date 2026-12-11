@@ -106,7 +106,7 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
     if (message.fromUser) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Column(
-                Modifier.widthIn(max = 320.dp)
+                Modifier.widthIn(max = 460.dp)
                     .background(AuraTokens.Surface2, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 5.dp))
                     .padding(horizontal = 14.dp, vertical = 11.dp),
             ) {

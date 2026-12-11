@@ -28,6 +28,7 @@ import ai.sakana.aura.gallery.data.export.ToneEditVersionMetadata
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.repository.EditHistoryRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import ai.sakana.aura.gallery.domain.usecase.ImportPickedMediaUseCase
@@ -75,6 +76,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import ai.sakana.aura.gallery.diagnostics.PerformanceMetrics
 import ai.sakana.aura.gallery.diagnostics.GalleryErrorReporter
@@ -85,6 +87,7 @@ data class ExportProgressUiState(
     val errorMessage: String? = null,
     val operationLabel: String = "Exporting edited copy",
     val successLabel: String = "Saved",
+    val resultContentUri: String? = null,
 )
 
 @HiltViewModel
@@ -150,7 +153,16 @@ class GalleryViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
-    val mediaItems = observeMedia().stateIn(
+    // A derivative is a new physical MediaStore file, but it is one logical gallery item.
+    // While an edit lineage is being refreshed, keep the previous tile visible until the newest
+    // file is indexed; once it is available, collapse all older copies into version history.
+    val mediaItems = combine(observeMedia(), mediaVersionDao.observeAllVersions()) { media, versions ->
+        val visibleUris = MediaVersionGalleryPolicy.visibleContentUris(
+            availableContentUris = media.map(MediaItem::contentUri),
+            versions = versions,
+        )
+        media.filter { it.contentUri in visibleUris }
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -360,9 +372,9 @@ class GalleryViewModel @Inject constructor(
         .let(ShotSequenceGrouper::group)
 
     fun observeMediaVersions(contentUri: String): Flow<List<MediaVersionEntity>> =
-        mediaVersionDao.observeVersions(contentUri)
+        mediaVersionDao.observeAllVersions().map { versions -> MediaVersionGalleryPolicy.historyFor(contentUri, versions) }
 
-    fun restoreMediaVersion(sourceItem: MediaItem, version: MediaVersionEntity) {
+    fun restoreMediaVersion(sourceItem: MediaItem, version: MediaVersionEntity, onSaved: (String) -> Unit = {}) {
         if (_exportProgress.value?.isExporting == true || !exportOperationGate.tryAcquire()) return
         viewModelScope.launch(Dispatchers.IO) {
             _exportProgress.value = ExportProgressUiState(
@@ -375,6 +387,7 @@ class GalleryViewModel @Inject constructor(
                     context = applicationContext,
                     sourceItem = sourceItem,
                     version = version,
+                    allowAncestorVersion = true,
                     onProgress = { percent ->
                         _exportProgress.value = ExportProgressUiState(
                             percent = percent.coerceIn(0, 99),
@@ -390,19 +403,26 @@ class GalleryViewModel @Inject constructor(
                             restoredContentUri = restoredUri.toString(),
                             restoredFrom = version,
                             createdAtEpochMillis = System.currentTimeMillis(),
+                            allowAncestorVersion = true,
                         ),
                     )
                 } catch (historyError: Exception) {
-                    Timber.e(historyError, "Restored copy was saved, but version history could not be recorded")
-                    _errorMessage.value = "Restored copy saved, but Aura couldn't add it to version history."
+                    runCatching { applicationContext.contentResolver.delete(restoredUri, null, null) }
+                    throw IllegalStateException(
+                        "The selected version could not be added to history, so Aura discarded the restore copy. Please try again.",
+                        historyError,
+                    )
                 }
+                val refreshed = refreshAndAwait()
                 _exportProgress.value = ExportProgressUiState(
                     percent = 100,
                     isExporting = false,
+                    errorMessage = if (refreshed) null else "The restored version was saved, but the gallery could not refresh. Pull to refresh to see it.",
                     operationLabel = "Restoring previous version",
-                    successLabel = "Restored as a new copy",
+                    successLabel = "Selected version is now current",
+                    resultContentUri = restoredUri.toString(),
                 )
-                refresh()
+                withContext(Dispatchers.Main.immediate) { onSaved(restoredUri.toString()) }
             } catch (cancelled: CancellationException) {
                 _exportProgress.value = null
                 throw cancelled
@@ -716,6 +736,7 @@ class GalleryViewModel @Inject constructor(
         params: EditParams,
         rotationDegrees: Int = 0,
         cropAspectRatio: Float? = null,
+        onSaved: (String) -> Unit = {},
     ) {
         if (_exportProgress.value?.isExporting == true || !exportOperationGate.tryAcquire()) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -750,8 +771,13 @@ class GalleryViewModel @Inject constructor(
                         ),
                     )
                 } catch (versionError: Exception) {
-                    Timber.e(versionError, "Edited copy was saved, but version metadata could not be recorded")
-                    historyWarnings += "version history"
+                    // Do not leave an untracked derivative in the main library: without this row
+                    // Aura cannot collapse it into the source photo's version history.
+                    runCatching { applicationContext.contentResolver.delete(exportedUri, null, null) }
+                    throw IllegalStateException(
+                        "The edit could not be added to version history, so Aura discarded the extra copy. Please try again.",
+                        versionError,
+                    )
                 }
                 try {
                     editHistoryRepository.recordExportedEdit(item.contentUri, params, System.currentTimeMillis())
@@ -762,8 +788,15 @@ class GalleryViewModel @Inject constructor(
                 if (historyWarnings.isNotEmpty()) {
                     _errorMessage.value = "Edited copy saved, but Aura couldn't save its " + historyWarnings.joinToString(" and ") + "."
                 }
-                _exportProgress.value = ExportProgressUiState(percent = 100, isExporting = false)
-                refresh()
+                val refreshed = refreshAndAwait()
+                _exportProgress.value = ExportProgressUiState(
+                    percent = 100,
+                    isExporting = false,
+                    errorMessage = if (refreshed) null else "The edited copy was saved, but the gallery could not refresh. Pull to refresh to see the latest version.",
+                    successLabel = "Saved as the latest version",
+                    resultContentUri = exportedUri.toString(),
+                )
+                withContext(Dispatchers.Main.immediate) { onSaved(exportedUri.toString()) }
             } catch (cancelled: CancellationException) {
                 _exportProgress.value = null
                 throw cancelled

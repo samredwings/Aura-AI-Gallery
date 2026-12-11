@@ -139,6 +139,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var activeAlbum by remember { mutableStateOf<ai.sakana.aura.gallery.domain.grouping.MediaAlbum?>(null) }
     var showRecentlyDeleted by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<MediaItem?>(null) }
+    var agentContextMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showMediaInfoInitially by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MediaItem?>(null) }
     var aiErasing by remember { mutableStateOf<MediaItem?>(null) }
@@ -159,6 +160,26 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+
+    fun openSavedVersion(uri: String, operation: String) {
+        coroutineScope.launch {
+            var saved = viewModel.mediaItems.value.firstOrNull { it.contentUri == uri }
+            if (saved == null) {
+                viewModel.refreshAndAwait()
+                saved = viewModel.mediaItems.value.firstOrNull { it.contentUri == uri }
+            }
+            if (saved != null) {
+                aiErasing = null
+                editing = null
+                viewing = saved
+                agentContextMedia = saved
+                agentViewModel.addSystemMessage(operation + " saved successfully. Aura confirmed the file and its version-history record; it is now the latest gallery version.")
+            } else {
+                agentViewModel.addSystemMessage(operation + " returned a saved file, but MediaStore has not indexed it yet. The original photo is unchanged; refresh the gallery before retrying.")
+                Timber.w("Saved Aura version %s was not returned by the MediaStore refresh", uri)
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 50),
@@ -227,19 +248,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> agentViewModel.onAppBackgrounded()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(access) {
-        if (access == MediaAccessLevel.PARTIAL) {
-            partialAccessSnapshotReady = false
-            viewModel.resetPermissionScopedAnalysis()
-            partialAccessSnapshotReady = viewModel.refreshAndAwait() && access == MediaAccessLevel.PARTIAL
-        } else if (access == MediaAccessLevel.FULL) {
-            partialAccessSnapshotReady = true
+SnapshotReady = true
             viewModel.refresh()
         } else {
             partialAccessSnapshotReady = false
@@ -348,9 +357,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                     "open_ai_erase" -> {
                         val query = args["query"].orEmpty()
-                        val found = AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
-                            .maxByOrNull(MediaItem::dateTakenEpochMillis)
-                            ?: error("I couldn't find an accessible photo matching '${query.ifBlank { "latest photo" }}'.")
+                        val currentPhoto = agentContextMedia?.takeUnless(MediaItem::isVideo)
+                            ?.takeIf { current -> visibleItems.any { it.contentUri == current.contentUri } }
+                        val found = currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
+                            ?: AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
+                                .maxByOrNull(MediaItem::dateTakenEpochMillis)
+                            ?: error("I couldn't find an accessible photo matching this request. Open the photo first or choose one from the gallery.")
                         aiErasePrompt = args["operation"] ?: originalPrompt
                         aiErasing = found
                         editing = null
@@ -359,9 +371,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                     "open_tone_editor" -> {
                         val query = args["query"].orEmpty()
-                        val found = AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
-                            .maxByOrNull(MediaItem::dateTakenEpochMillis)
-                            ?: error("I couldn't find an accessible photo to edit.")
+                        val currentPhoto = agentContextMedia?.takeUnless(MediaItem::isVideo)
+                            ?.takeIf { current -> visibleItems.any { it.contentUri == current.contentUri } }
+                        val found = currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
+                            ?: AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
+                                .maxByOrNull(MediaItem::dateTakenEpochMillis)
+                            ?: error("I couldn't find an accessible photo to edit. Open a photo first or choose one from the gallery.")
                         editing = found
                         viewing = null
                         "Opened ${found.displayName ?: "the selected photo"} in Aura's non-destructive tone editor. Adjust the preview and save a new version."
@@ -557,7 +572,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 requestPrompt = aiErasePrompt,
                 onBack = { aiErasing = null },
                 onDownloadModel = agentViewModel::downloadInpaintingModel,
-                onSaved = viewModel::refresh,
+                onSaved = { uri -> openSavedVersion(uri, "AI Erase") },
             )
         }
         return
@@ -577,10 +592,21 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onDeletePreset = viewModel::deleteEditPreset,
                 onResetHistory = { viewModel.resetEditHistory(editing!!.contentUri) },
                 onSaveCopy = { matrix, params, rotation, cropRatio ->
-                    viewModel.exportEditedCopy(editing!!, matrix.values, params, rotation, cropRatio)
+                    viewModel.exportEditedCopy(
+                        item = editing!!,
+                        matrixValues = matrix.values,
+                        params = params,
+                        rotationDegrees = rotation,
+                        cropAspectRatio = cropRatio,
+                        onSaved = { uri -> openSavedVersion(uri, "Photo edit") },
+                    )
                 },
                 agentState = agentState,
-                onAgentSendMessage = agentViewModel::sendMessage,
+                onAgentSendMessage = { prompt ->
+                    val media = editing
+                    if (media != null) agentContextMedia = media
+                    agentViewModel.sendMessage(prompt, media)
+                },
                 onAgentStopResponse = agentViewModel::stopGeneration,
                 onDownloadAgentModel = agentViewModel::downloadTextModel,
                 onApproveAgentActions = {
@@ -614,9 +640,18 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onFavorite = { viewModel.toggleFavorite(activeItem.contentUri) },
                 onEdit = { editing = activeItem },
                 onDelete = { pendingTrashUris = listOf(activeItem.contentUri) },
+                onAskAura = {
+                    agentContextMedia = activeItem.takeUnless(MediaItem::isVideo)
+                    destination = Destination.AGENT
+                    viewing = null
+                },
                 versions = viewerVersions,
                 isRestoringVersion = exportProgress?.isExporting == true,
-                onRestoreVersion = { version -> viewModel.restoreMediaVersion(activeItem, version) },
+                onRestoreVersion = { version ->
+                    viewModel.restoreMediaVersion(activeItem, version) { uri ->
+                        openSavedVersion(uri, "Version restore")
+                    }
+                },
                 itemPosition = viewerIndex + 1,
                 itemCount = viewerItems.size,
                 initialShowDetails = showMediaInfoInitially,
@@ -660,7 +695,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         return
     }
 
-    BackHandler(enabled = destination == Destination.AGENT) { destination = Destination.EXPLORE }
+    BackHandler(enabled = destination != Destination.PHOTOS) {
+        GalleryDestinationNavigation.backTarget(destination)?.let { destination = it }
+    }
 
     Scaffold(
         containerColor = AuraTokens.Void,
@@ -766,11 +803,16 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     LocalAgentScreen(
                         state = agentState,
                         itemCount = visibleItems.size,
+                        activeMedia = agentContextMedia,
                         onBack = { destination = Destination.EXPLORE },
+                        onClearMediaContext = { agentContextMedia = null },
                         hasMediaAccess = access != MediaAccessLevel.DENIED,
                         recognitionRunning = recognitionProgress.isRunning,
                         duplicateScanRunning = duplicateReviewState.isScanning,
-                        onSendMessage = agentViewModel::sendMessage,
+                        onSendMessage = { prompt, media ->
+                            agentContextMedia = media
+                            agentViewModel.sendMessage(prompt, media)
+                        },
                         onStopResponse = agentViewModel::stopGeneration,
                         onClearHistory = agentViewModel::clearChatHistory,
                         onDownloadTextModel = agentViewModel::downloadTextModel,
@@ -791,6 +833,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     clusters = visiblePersonClusters,
                     sceneClusters = visibleSceneClusters,
                     savedPeople = visibleSavedPeople,
+                    onBack = { destination = Destination.EXPLORE },
                     progress = recognitionProgress,
                     onAnalyze = { viewModel.analyzeLibrary(visibleItems) },
                     onOpenMedia = { viewing = it },
@@ -827,6 +870,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     items = visibleItems,
                     clusters = visibleSceneClusters,
                     savedAiSets = visibleSavedAiSets,
+                    onBack = { destination = Destination.EXPLORE },
                     progress = recognitionProgress,
                     error = error,
                     onAnalyze = { viewModel.analyzeLibrary(visibleItems) },
@@ -871,7 +915,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             selected = emptySet()
                         }
                     },
-                    onChat = { destination = Destination.AGENT },
+                    onChat = {
+                        agentContextMedia = agentShortcutMedia?.takeUnless(MediaItem::isVideo)
+                        destination = Destination.AGENT
+                    },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }

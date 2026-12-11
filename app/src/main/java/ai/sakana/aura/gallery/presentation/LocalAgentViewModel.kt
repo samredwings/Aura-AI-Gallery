@@ -25,6 +25,7 @@ import ai.sakana.aura.gallery.data.local.AgentPendingActionEntity
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentLocalCommandRouter
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
+import ai.sakana.aura.gallery.domain.model.MediaItem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -427,9 +428,12 @@ class LocalAgentViewModel @Inject constructor(
             }
     }
 
-    fun sendMessage(prompt: String) {
+    fun sendMessage(prompt: String, mediaContext: MediaItem? = null) {
         val trimmed = prompt.trim().take(1_000)
         if (trimmed.isBlank() || _state.value.isThinking) return
+        val contextualPrompt = mediaContext?.takeUnless(MediaItem::isVideo)?.let { media ->
+            AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, media.displayName, media.width, media.height)
+        } ?: trimmed
         val deterministicAction = AgentLocalCommandRouter.resolve(trimmed)
         if (deterministicAction != null) {
             _state.update { current ->
@@ -445,7 +449,12 @@ class LocalAgentViewModel @Inject constructor(
                         PendingAgentAction(
                             id = UUID.randomUUID().toString(),
                             tool = deterministicAction.tool,
-                            arguments = deterministicAction.arguments,
+                            arguments = deterministicAction.arguments.toMutableMap().apply {
+                                if (mediaContext != null && !mediaContext.isVideo &&
+                                    deterministicAction.tool in setOf("open_ai_erase", "open_tone_editor") &&
+                                    AgentMediaContextPolicy.isCurrentPhotoReference(this["query"].orEmpty())
+                                ) this["query"] = AgentMediaContextPolicy.CURRENT_PHOTO_QUERY
+                            },
                             originalUserPrompt = trimmed,
                         ),
                     )
@@ -488,7 +497,7 @@ class LocalAgentViewModel @Inject constructor(
                 val enabledSkills = skillDao.getEnabledSkills()
                 val streamDecoder = AgentMessageStreamDecoder()
                 val parsed = conversationOrchestrator.respondToUserPrompt(
-                    userPrompt = trimmed,
+                    userPrompt = contextualPrompt,
                     skills = enabledSkills.map { it.name to it.instructions },
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
@@ -872,7 +881,7 @@ class LocalAgentViewModel @Inject constructor(
         appendLine("For every turn output one JSON object with the message property FIRST: {\"message\":\"brief natural language answer\",\"actions\":[{\"tool\":\"tool_name\",\"arguments\":{\"key\":\"value\"}}]}. Keep message first so Aura can stream the visible answer while it validates the complete tool list. Use an empty actions array when no tool is needed. Do not include markdown fences.")
         appendLine("Allowed tools: navigate(screen); search_media(query, media_type); open_latest_media(media_type); refresh_library(); analyze_library(); scan_duplicates(mode); open_ai_erase(query, operation); open_tone_editor(query); find_continuation_shots(); save_continuation_set(group_index, name); move_media_to_trash(query); restore_from_trash(query); open_settings(); search_web(query).")
         appendLine("Before move_media_to_trash, make sure the user explicitly asked to delete, trash, or move the matching media to Recently Deleted. A request to remove text or a watermark means edit pixels, never trash the photo. Permanent deletion is not available.")
-        appendLine("Image editing must never overwrite the original. Start AI erase or chat edit by opening the selected photo in Aura's editor; show the mask/preview and save a new version only after user confirmation.")
+        appendLine("Image editing must never overwrite the original. When a current open-photo context is supplied with a turn, use it for 'this photo' or 'this image' requests; do not ask for a directory or file path. Use the current-photo query token for open_ai_erase or open_tone_editor. Those tools only open an editor; never claim pixels were edited or saved until the app confirms a saved version.")
         appendLine("For requests to remove text, writing, captions, subtitles or a watermark, call open_ai_erase with the best matching photo query and preserve the user's instruction in the operation argument. The AI Erase screen runs on-device OCR and highlights candidate text regions for review; do not claim anything was removed until the user confirms Erase & Save and the app reports success.")
         appendLine("Continuation-shot groups are suggestions based on capture time, aspect ratio and perceptual similarity. Do not claim these are verified unless the app says so. Save groups only after the user explicitly asks.")
         appendLine("Use search_web only when external factual information is necessary or the user asks to search the web. Never send a user's photo, private URI, local path, media filename, OCR text, gallery contents or personal data to a web search. Use only a short public topic. The app will show the exact query and require the user to approve before opening a browser.")

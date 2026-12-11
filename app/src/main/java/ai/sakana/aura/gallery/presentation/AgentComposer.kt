@@ -43,7 +43,6 @@ internal fun AgentComposer(
     skillImportError: String?,
     onClearSkillImportError: () -> Unit,
     onPickSkill: () -> Unit,
-    onDownloadInpaintingModel: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().imePadding().background(AuraTokens.Surface1)
@@ -111,38 +110,6 @@ internal fun AgentComposer(
                 Text("LEARN SKILL", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("IMAGE EDIT MODEL · LaMa", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                Text("Separate from the Qwen chat model", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp)
-            }
-            TextButton(
-                onClick = onDownloadInpaintingModel,
-                enabled = state.inpaintDownload.status !in setOf("Downloading", "Downloaded", "Ready", "Unsupported"),
-            ) {
-                Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
-                Text(
-                    when (state.inpaintDownload.status) {
-                        "Downloaded", "Ready" -> "READY"
-                        "Downloading" -> "${state.inpaintDownload.progress}%"
-                        "Not downloaded" -> "DOWNLOAD"
-                        else -> state.inpaintDownload.status.uppercase()
-                    },
-                    color = AuraTokens.Safelight,
-                    fontFamily = JetBrainsMono,
-                    fontSize = 8.sp,
-                )
-            }
-        }
-        if (state.inpaintDownload.status == "Downloading") {
-            LinearProgressIndicator(
-                progress = { state.inpaintDownload.progress / 100f },
-                modifier = Modifier.fillMaxWidth(),
-                color = AuraTokens.Safelight,
-                trackColor = AuraTokens.Surface3,
-            )
-        }
-        state.inpaintDownload.error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 9.sp) }
     }
 }
 

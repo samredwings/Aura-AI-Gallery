@@ -71,8 +71,27 @@ class RecognitionWorker @AssistedInject constructor(
                 return Result.success(resultData(0, 0, 0, 0, 0))
             }
 
+            // Publish the denominator before the first image/model initialization. Otherwise
+            // People remains stuck on a generic PREPARING state for the entire first inference.
+            setProgress(
+                Data.Builder()
+                    .putInt(KEY_COMPLETED, 0)
+                    .putInt(KEY_TOTAL, items.size)
+                    .putInt(KEY_PROCESSED, 0)
+                    .putString(KEY_STAGE, "Preparing on-device models")
+                    .build(),
+            )
             setForeground(createForegroundInfo(0, items.size))
             val summary = recognitionRepository.analyze(items) { completed, total ->
+                // Update visible progress after each media item; persist the durable summary less
+                // often to avoid writing Room progress rows for every single image.
+                setProgress(
+                    Data.Builder()
+                        .putInt(KEY_COMPLETED, completed)
+                        .putInt(KEY_TOTAL, total)
+                        .putInt(KEY_PROCESSED, completed)
+                        .build(),
+                )
                 if (RecognitionProgressPolicy.shouldPublish(completed, total)) {
                     personClusterRepository.saveRecognitionProgress(
                         RecognitionProgressState(
@@ -158,6 +177,7 @@ class RecognitionWorker @AssistedInject constructor(
         const val KEY_CACHED = "cached"
         const val KEY_FAILED = "failed"
         const val KEY_SKIPPED = "skipped"
+        const val KEY_STAGE = "stage"
         private const val CHANNEL_ID = "aura_recognition_progress"
         private const val NOTIFICATION_ID = 2002
         private const val MAX_RETRIES = 2

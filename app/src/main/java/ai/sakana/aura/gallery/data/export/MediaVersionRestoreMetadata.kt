@@ -11,10 +11,11 @@ internal object MediaVersionRestoreMetadata {
         restoredContentUri: String,
         restoredFrom: MediaVersionEntity,
         createdAtEpochMillis: Long,
+        allowAncestorVersion: Boolean = false,
     ): MediaVersionEntity {
         require(sourceContentUri.isNotBlank()) { "The original media URI is required." }
         require(restoredContentUri.isNotBlank()) { "The restored copy URI is required." }
-        require(sourceContentUri == restoredFrom.sourceContentUri) {
+        require(allowAncestorVersion || sourceContentUri == restoredFrom.sourceContentUri) {
             "The selected version belongs to a different original item."
         }
         require(restoredContentUri != sourceContentUri) {
@@ -29,7 +30,7 @@ internal object MediaVersionRestoreMetadata {
             sourceContentUri = sourceContentUri,
             versionContentUri = restoredContentUri,
             operation = "RESTORE_VERSION",
-            prompt = restoredFrom.id.toString(),
+            prompt = if (restoredFrom.operation == "ORIGINAL") "original-source" else restoredFrom.id.toString(),
             modelId = MODEL_ID,
             createdAtEpochMillis = createdAtEpochMillis,
         )

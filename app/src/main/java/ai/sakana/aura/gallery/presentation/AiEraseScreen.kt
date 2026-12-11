@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import ai.sakana.aura.gallery.design.AuraTokens
@@ -82,7 +84,7 @@ internal fun AiEraseScreen(
     requestPrompt: String,
     onBack: () -> Unit,
     onDownloadModel: () -> Unit,
-    onSaved: () -> Unit,
+    onSaved: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val autoDetectText = remember(item.contentUri, requestPrompt) {
@@ -94,7 +96,7 @@ internal fun AiEraseScreen(
     }
     LaunchedEffect(item.contentUri) { viewModel.refreshColabConfiguration() }
     LaunchedEffect(eraseState.savedVersionUri) {
-        if (!eraseState.savedVersionUri.isNullOrBlank()) onSaved()
+        eraseState.savedVersionUri?.takeIf(String::isNotBlank)?.let(onSaved)
     }
     var bitmap by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
     var loadError by remember(item.contentUri) { mutableStateOf<String?>(null) }
@@ -304,8 +306,36 @@ internal fun AiEraseScreen(
                 Text(storageError, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, modifier = Modifier.padding(vertical = 4.dp))
             }
             eraseState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
-            eraseState.savedVersionUri?.let {
-                Text("Edited copy saved. The original is unchanged and this new version is in Pictures/Aura AI Edits.", color = AuraTokens.Safelight, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+            if (eraseState.isProcessing) {
+                Text(
+                    "Aura is processing the reviewed mask. Keep this screen open until a saved-version confirmation appears; no gallery item is created until both the image and version-history record succeed.",
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+            eraseState.savedVersionUri?.let { savedUri ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(AuraTokens.Surface1).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text("SAVED · LATEST VERSION", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                    AsyncImage(
+                        model = savedUri,
+                        contentDescription = "Edited photo result",
+                        modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(6.dp)),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Text(
+                        "Aura saved and indexed this edited version. The original is unchanged; previous versions stay in Version History.",
+                        color = AuraTokens.PaperMuted,
+                        fontFamily = Manrope,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
         }
