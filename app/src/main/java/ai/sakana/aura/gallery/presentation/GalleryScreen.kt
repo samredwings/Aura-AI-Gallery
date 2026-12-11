@@ -275,11 +275,23 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     "open_latest_media" -> {
                         val mediaType = args["media_type"].orEmpty().ifBlank { "photo" }
                         val query = args["query"].orEmpty()
-                        val latest = AgentMediaSearch.matchingMedia(query, mediaType, visibleItems)
-                            .maxByOrNull(MediaItem::dateTakenEpochMillis)
+                        val namedMatches = AgentMediaSearch.matchingMedia(query, mediaType, visibleItems)
+                        val matches = when {
+                            namedMatches.isNotEmpty() -> namedMatches
+                            mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query) ->
+                                AgentMediaSearch.matchingPhotosWithAtLeastFaces(visibleItems, detectedFaces)
+                            else -> emptyList()
+                        }
+                        val latest = matches.maxByOrNull(MediaItem::dateTakenEpochMillis)
                         if (latest == null) {
                             if (query.isBlank()) error("No matching media is available on this device.")
-                            else error("No accessible $mediaType matches '$query' in your photo names, albums or folders. Nothing was opened.")
+                            else if (mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query) && detectedFaces.isEmpty()) {
+                                error("No local face samples are indexed yet. Run 'recognize faces' first, then ask Aura to open a photo with two or more detected faces.")
+                            } else if (mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query)) {
+                                error("No accessible photo with at least two detected faces was found. No image was opened.")
+                            } else {
+                                error("No accessible $mediaType matches '$query' in your photo names, albums or folders. Nothing was opened.")
+                            }
                         }
                         viewing = latest
                         "Opened ${latest.displayName ?: if (latest.isVideo) "latest video" else "latest photo"}."
