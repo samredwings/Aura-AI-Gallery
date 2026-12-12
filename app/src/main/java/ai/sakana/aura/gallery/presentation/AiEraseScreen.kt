@@ -147,10 +147,10 @@ internal fun AiEraseScreen(
         }
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(onBack = { viewModel.cancelProcessing(); onBack() })
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper) }
+            IconButton(onClick = { viewModel.cancelProcessing(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper) }
             Column(Modifier.weight(1f)) {
                 Text("AI Erase", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 23.sp)
                 Text(
@@ -308,13 +308,16 @@ internal fun AiEraseScreen(
             eraseState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
             if (eraseState.isProcessing) {
                 Text(
-                    "Aura is processing the reviewed mask. Keep this screen open until a saved-version confirmation appears; no gallery item is created until both the image and version-history record succeed.",
+                    "Aura is processing the reviewed mask. Cancel stops the upload or Colab request; the original photo remains unchanged.",
                     color = AuraTokens.PaperMuted,
                     fontFamily = Manrope,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
+                TextButton(onClick = viewModel::cancelProcessing) {
+                    Text("CANCEL AI ERASE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                }
             }
             eraseState.savedVersionUri?.let { savedUri ->
                 Column(
