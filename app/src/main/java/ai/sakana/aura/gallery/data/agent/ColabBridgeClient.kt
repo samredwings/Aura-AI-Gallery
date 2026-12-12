@@ -2,7 +2,13 @@ package ai.sakana.aura.gallery.data.agent
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resumeWithException
+import okhttp3.Callback
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Call
@@ -17,6 +23,38 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Keeps the OkHttp call cancellable for the entire response read, not merely until headers arrive.
+ */
+@OptIn(InternalCoroutinesApi::class)
+internal suspend fun <T> executeCancellable(call: Call, readResponse: (Response) -> T): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { call.cancel() }
+        try {
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, error: IOException) {
+                    val token = continuation.tryResumeWithException(error)
+                    if (token != null) continuation.completeResume(token)
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val result = response.use(readResponse)
+                        val token = continuation.tryResume(result)
+                        if (token != null) continuation.completeResume(token)
+                    } catch (error: Throwable) {
+                        val token = continuation.tryResumeWithException(error)
+                        if (token != null) continuation.completeResume(token)
+                        if (error is Error) throw error
+                    }
+                }
+            })
+        } catch (error: Throwable) {
+            val token = continuation.tryResumeWithException(error)
+            if (token != null) continuation.completeResume(token)
+            if (error is Error) throw error
+        }
+    }
 
 data class ColabBridgeHealth(
     val model: String,
@@ -122,7 +160,7 @@ class ColabBridgeClient @Inject constructor(
             .build()
 
         try {
-            client.newCall(request).execute().use { response ->
+            executeCancellable(client.newCall(request)) { response ->
                 when (response.code) {
                     401, 403 -> throw IOException(
                         "Colab authentication failed (HTTP ${response.code}). " +
@@ -181,6 +219,90 @@ class ColabBridgeClient @Inject constructor(
                 "Colab GPU processing timed out. Try again when the bridge is responsive.",
                 error,
             )
+        }
+    }
+
+    /**
+     * Streams a bounded video to Colab. Cancelling this coroutine cancels the underlying OkHttp call.
+     */
+    suspend fun executeVideoEdit(
+        baseUrl: String,
+        token: String,
+        videoFile: File,
+        operation: String,
+        maskFile: File?,
+        startMillis: Long,
+        endMillis: Long,
+        replacementText: String,
+        outputFile: File,
+    ): File = withContext(Dispatchers.IO) {
+        val normalized = validateCredentials(baseUrl, token)
+        require(videoFile.isFile && videoFile.length() in 1..MAX_VIDEO_UPLOAD_BYTES) {
+            "Choose a video smaller than 120 MB."
+        }
+        require(operation in VIDEO_OPERATIONS) { "Unsupported video operation." }
+        require(startMillis >= 0L && endMillis > startMillis) { "Choose a valid video range." }
+        require(replacementText.length <= 160) { "Replacement text must be 160 characters or fewer." }
+        if (operation == "text_remove" || operation == "text_replace") {
+            require(maskFile?.isFile == true && maskFile.length() > 0L) {
+                "Paint over the text body in the preview before continuing."
+            }
+        }
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("operation", operation)
+            .addFormDataPart("start_ms", startMillis.toString())
+            .addFormDataPart("end_ms", endMillis.toString())
+            .addFormDataPart("replacement_text", replacementText)
+            .addFormDataPart("video", videoFile.name, videoFile.asRequestBody("video/mp4".toMediaType()))
+        maskFile?.let { form.addFormDataPart("mask", it.name, it.asRequestBody("image/png".toMediaType())) }
+        val request = Request.Builder()
+            .url(buildEndpoint(normalized, "/v1/video/edit"))
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "video/mp4, application/octet-stream")
+            .post(form.build())
+            .build()
+        outputFile.parentFile?.mkdirs()
+        outputFile.delete()
+        try {
+            val call = client.newCall(request).apply {
+                timeout().timeout(VIDEO_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            }
+            executeCancellable(call) { response ->
+                if (response.code == 401 || response.code == 403) {
+                    throw IOException("Colab authentication failed. Reconnect the bridge.")
+                }
+                if (!response.isSuccessful) {
+                    throw IOException("Colab video processing failed with HTTP ${response.code}." + readErrorBody(response).asSuffix())
+                }
+                val type = response.header("Content-Type").orEmpty().substringBefore(";").trim().lowercase()
+                if (type.isNotBlank() && type != "video/mp4" && type != "application/octet-stream") {
+                    throw IOException("Colab returned an unsupported video response type: $type.")
+                }
+                val input = response.body?.byteStream() ?: throw IOException("Colab returned an empty video.")
+                var total = 0L
+                try {
+                    outputFile.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_VIDEO_RESPONSE_BYTES) throw IOException("Edited video exceeds the 500 MB limit.")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                } finally {
+                    input.close()
+                }
+                if (total == 0L) throw IOException("Colab returned an empty video.")
+                outputFile
+            }
+        } catch (error: Throwable) {
+            outputFile.delete()
+            if (error is SocketTimeoutException) {
+                throw IOException("Video processing timed out. Try a shorter clip.", error)
+            }
+            throw error
         }
     }
 
@@ -278,6 +400,10 @@ class ColabBridgeClient @Inject constructor(
         const val DEFAULT_GUIDANCE_SCALE = 7.5
         const val DEFAULT_STRENGTH = 0.95
         const val MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+        const val MAX_VIDEO_UPLOAD_BYTES = 120L * 1024L * 1024L
+        const val VIDEO_TIMEOUT_MS = 20 * 60_000
+        private const val MAX_VIDEO_RESPONSE_BYTES = 500L * 1024L * 1024L
+        private val VIDEO_OPERATIONS = setOf("text_remove", "text_replace", "light_fix", "restore", "enhance", "upscale")
         private const val MAX_RESPONSE_BYTES = 40 * 1024 * 1024
         private const val MAX_HEALTH_RESPONSE_BYTES = 64 * 1024
         private const val MAX_ERROR_BODY_BYTES = 500
