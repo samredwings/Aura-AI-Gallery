@@ -938,6 +938,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onStopResponse = agentViewModel::stopGeneration,
                         onClearHistory = agentViewModel::clearChatHistory,
                         onDownloadTextModel = agentViewModel::downloadTextModel,
+                        onLoadTextModel = agentViewModel::loadModelNow,
+                        onUnloadTextModel = agentViewModel::unloadModel,
                         onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
                         onImportSkill = agentViewModel::importSkill,
                         onApproveActions = {

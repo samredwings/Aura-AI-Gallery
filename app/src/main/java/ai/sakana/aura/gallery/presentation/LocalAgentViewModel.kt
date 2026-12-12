@@ -254,7 +254,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun downloadTextModel() {
-        if (_state.value.isGeneratingResponse || _state.value.isImportingModel) return
+        if (_state.value.isThinking || _state.value.isImportingModel) return
         modelScope.launch {
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
@@ -789,7 +789,7 @@ class LocalAgentViewModel @Inject constructor(
 
 
     fun importCustomModel(uri: Uri) {
-        if (_state.value.isGeneratingResponse || _state.value.isLoadingModel || _state.value.isImportingModel) {
+        if (_state.value.isThinking || _state.value.isLoadingModel || _state.value.isImportingModel) {
             _state.update { it.copy(modelError = "Wait for the current model operation to finish before importing another model.") }
             return
         }
@@ -807,6 +807,7 @@ class LocalAgentViewModel @Inject constructor(
                         selectedModelIsCustom = true,
                         llmDownload = AgentDownloadState("Imported", 100),
                         modelRuntimeStatus = "Imported · checking device memory",
+                        isImportingModel = false,
                     )
                 }
                 loadModel()
@@ -822,7 +823,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun useBuiltInModel() {
-        if (_state.value.isGeneratingResponse || _state.value.isImportingModel) return
+        if (_state.value.isThinking || _state.value.isImportingModel) return
         modelScope.launch {
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
@@ -835,7 +836,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun removeCustomModel() {
-        if (_state.value.isGeneratingResponse || _state.value.isImportingModel) return
+        if (_state.value.isThinking || _state.value.isImportingModel) return
         modelScope.launch {
             try {
                 modelIdleUnloadJob?.cancel()
@@ -851,8 +852,13 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
+    fun loadModelNow() {
+        if (_state.value.isThinking || _state.value.isImportingModel) return
+        modelScope.launch { loadModel() }
+    }
+
     fun unloadModel() {
-        if (_state.value.isGeneratingResponse || _state.value.isLoadingModel || _state.value.isImportingModel) {
+        if (_state.value.isThinking || _state.value.isLoadingModel || _state.value.isImportingModel) {
             _state.update { it.copy(modelError = "Aura can't unload the model while it is working. Stop the response first.") }
             return
         }

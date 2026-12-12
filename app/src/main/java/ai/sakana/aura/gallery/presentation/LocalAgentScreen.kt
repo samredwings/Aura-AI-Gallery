@@ -90,6 +90,8 @@ internal fun LocalAgentScreen(
     onStopResponse: () -> Unit,
     onClearHistory: () -> Unit,
     onDownloadTextModel: () -> Unit,
+    onLoadTextModel: () -> Unit,
+    onUnloadTextModel: () -> Unit,
     onDownloadInpaintingModel: () -> Unit,
     onImportSkill: (String, String, String?) -> Unit,
     onApproveActions: () -> Unit,
@@ -220,15 +222,28 @@ internal fun LocalAgentScreen(
             ) {
                 CompactModelStatus(
                     modifier = Modifier.weight(1f),
-                    name = "CHAT · QWEN",
-                    size = AgentModelCatalog.LOCAL_LLM.approximateSizeLabel,
+                    name = ("CHAT · " + state.selectedModelName.uppercase(Locale.ROOT)).take(25),
+                    size = if (state.selectedModelSizeBytes > 0L) {
+                        String.format(Locale.ROOT, "%.0f MB", state.selectedModelSizeBytes / (1024.0 * 1024.0))
+                    } else {
+                        AgentModelCatalog.LOCAL_LLM.approximateSizeLabel
+                    },
                     status = state.llmDownload.status,
                     progress = state.llmDownload.progress,
                     error = state.llmDownload.error,
                     ready = state.isModelReady,
                     loading = state.isLoadingModel,
-                    actionLabel = if (state.llmDownload.status in setOf("Failed", "Cancelled")) "RETRY" else "GET",
-                    onAction = onDownloadTextModel,
+                    actionLabel = when {
+                        state.isModelReady -> "UNLOAD"
+                        state.selectedModelIsCustom || state.llmDownload.status in setOf("Downloaded", "Load failed", "Memory constrained") -> "LOAD"
+                        state.llmDownload.status in setOf("Failed", "Cancelled") -> "RETRY"
+                        else -> "GET"
+                    },
+                    onAction = when {
+                        state.isModelReady -> onUnloadTextModel
+                        state.selectedModelIsCustom || state.llmDownload.status in setOf("Downloaded", "Load failed", "Memory constrained") -> onLoadTextModel
+                        else -> onDownloadTextModel
+                    },
                 )
                 CompactModelStatus(
                     modifier = Modifier.weight(1f),
@@ -474,7 +489,7 @@ private fun CompactModelStatus(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!ready && !loading && status != "Unsupported") {
+            if (!loading && status != "Unsupported" && actionLabel.isNotBlank()) {
                 androidx.compose.material3.TextButton(
                     onClick = onAction,
                     contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),

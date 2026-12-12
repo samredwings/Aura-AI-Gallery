@@ -476,23 +476,23 @@ private fun AuraAgentSettingsSection(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = { modelPicker.launch(arrayOf("*/*")) },
-                    enabled = !state.isGeneratingResponse && !state.isLoadingModel && !state.isImportingModel,
+                    enabled = !state.isThinking && !state.isLoadingModel && !state.isImportingModel,
                     colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
                 ) {
                     if (state.isImportingModel) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     else Text("IMPORT .LITERTLM", fontFamily = JetBrainsMono, fontSize = 8.sp)
                 }
                 if (state.selectedModelIsCustom) {
-                    TextButton(onClick = onUseBuiltInModel, enabled = !state.isGeneratingResponse && !state.isImportingModel) {
+                    TextButton(onClick = onUseBuiltInModel, enabled = !state.isThinking && !state.isImportingModel) {
                         Text("USE QWEN", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     }
-                    TextButton(onClick = onRemoveCustomModel, enabled = !state.isGeneratingResponse && !state.isImportingModel) {
+                    TextButton(onClick = onRemoveCustomModel, enabled = !state.isThinking && !state.isImportingModel) {
                         Text("REMOVE", color = MaterialTheme.colorScheme.error, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     }
                 }
             }
             if (state.isModelReady) {
-                TextButton(onClick = onUnloadModel, enabled = !state.isGeneratingResponse) {
+                TextButton(onClick = onUnloadModel, enabled = !state.isThinking) {
                     Text("UNLOAD NOW · FREE RAM", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 }
             }
