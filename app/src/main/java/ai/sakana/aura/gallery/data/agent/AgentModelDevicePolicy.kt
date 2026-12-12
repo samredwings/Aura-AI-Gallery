@@ -9,6 +9,8 @@ data class AgentDeviceProfile(
     val totalRamMb: Long,
     val appHeapMb: Int,
     val supportedAbis: Set<String>,
+    val availableRamMb: Long = 0L,
+    val isLowMemory: Boolean = false,
 )
 
 data class AgentModelCompatibility(
@@ -47,6 +49,18 @@ object AgentModelDevicePolicy {
                 "${spec.displayName} requires an Android app heap of at least ${spec.minimumAppHeapMb} MB; this device allows ${profile.appHeapMb} MB.",
             )
         }
+
+        if (spec.minimumAvailableRamMb > 0 && profile.isLowMemory) {
+            return AgentModelCompatibility(false, "Android reports low-memory pressure. Close other apps or unload large models before loading ${spec.displayName}.")
+        }
+        if (spec.minimumAvailableRamMb > 0 && profile.availableRamMb > 0L &&
+            profile.availableRamMb < spec.minimumAvailableRamMb.toLong()
+        ) {
+            return AgentModelCompatibility(
+                false,
+                "${spec.displayName} needs about ${spec.minimumAvailableRamMb} MB of currently available RAM; this device has ${profile.availableRamMb} MB free. Unload other models or close other apps and retry.",
+            )
+        }
         return AgentModelCompatibility(true)
     }
 
@@ -61,10 +75,13 @@ internal object AgentDeviceProfileReader {
         val memoryInfo = ActivityManager.MemoryInfo()
         activityManager?.getMemoryInfo(memoryInfo)
         val totalRamMb = if (memoryInfo.totalMem > 0L) memoryInfo.totalMem / (1024L * 1024L) else 0L
+        val availableRamMb = if (memoryInfo.availMem > 0L) memoryInfo.availMem / (1024L * 1024L) else 0L
         return AgentDeviceProfile(
             totalRamMb = totalRamMb,
             appHeapMb = activityManager?.memoryClass ?: 0,
             supportedAbis = Build.SUPPORTED_ABIS.toSet(),
+            availableRamMb = availableRamMb,
+            isLowMemory = memoryInfo.lowMemory,
         )
     }
 }

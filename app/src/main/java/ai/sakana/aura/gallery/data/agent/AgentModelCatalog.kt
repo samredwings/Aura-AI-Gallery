@@ -11,6 +11,7 @@ data class AgentModelSpec(
     val minimumRamMb: Int = 0,
     val minimumAppHeapMb: Int = 0,
     val supportedAbis: Set<String> = setOf("arm64-v8a", "x86_64"),
+    val minimumAvailableRamMb: Int = 0,
 )
 
 object AgentModelCatalog {
@@ -24,6 +25,7 @@ object AgentModelCatalog {
         purpose = "Offline chat and Aura tool planning",
         minimumRamMb = 4_096,
         minimumAppHeapMb = 256,
+        minimumAvailableRamMb = 1_024,
     )
 
     val INPAINTING = AgentModelSpec(
@@ -36,6 +38,7 @@ object AgentModelCatalog {
         purpose = "Local object, text and watermark removal",
         minimumRamMb = 3_072,
         minimumAppHeapMb = 192,
+        minimumAvailableRamMb = 512,
     )
 
     val all = listOf(LOCAL_LLM, INPAINTING)

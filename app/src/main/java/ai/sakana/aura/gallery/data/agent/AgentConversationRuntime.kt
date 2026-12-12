@@ -46,6 +46,8 @@ class LiteRtAgentConversationRuntime @Inject constructor() : AgentConversationRu
                 modelPath = modelPath,
                 backend = Backend.CPU(),
                 cacheDir = cacheDir,
+                // Bound the KV cache for phones with limited memory; long chats still persist in Room.
+                maxNumTokens = 2_048,
             ),
         )
         try {
