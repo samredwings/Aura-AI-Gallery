@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,48 +9,121 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
-import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.Manrope
 
 internal enum class Destination { PHOTOS, ALBUMS, EXPLORE, AGENT, PEOPLE, AI_SETS, GENERATION, IMAGE_STUDIO, OPTIMIZE, SETTINGS }
 
 @Composable
-internal fun SheetNavigationRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+internal fun SheetNavigationRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) AuraTokens.AngelicVeilMid else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, AuraTokens.HairlineStrong, RoundedCornerShape(14.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = AuraTokens.PaperMuted)
-        Column(Modifier.padding(start = 14.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (selected) AuraTokens.AngelicVeilHigh else AuraTokens.AngelicVeilLow)
+                .border(1.dp, if (selected) AuraTokens.HairlineStrong else AuraTokens.Hairline, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) AuraTokens.Paper else AuraTokens.Safelight,
+                modifier = Modifier.size(20.dp),
+            )
         }
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+            Text(
+                title,
+                color = AuraTokens.Paper,
+                fontFamily = Manrope,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                subtitle,
+                color = AuraTokens.PaperMuted,
+                fontFamily = Manrope,
+                fontSize = 11.sp,
+            )
+        }
+        Text(
+            "›",
+            color = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+            fontSize = 20.sp,
+        )
     }
 }
 
 @Composable
 internal fun AuraBottomBar(selected: Destination, onSelect: (Destination) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(AuraTokens.Void)) {
+    val exploreGroupSelected = selected == Destination.EXPLORE ||
+        selected == Destination.AGENT ||
+        selected == Destination.PEOPLE ||
+        selected == Destination.AI_SETS ||
+        selected == Destination.GENERATION ||
+        selected == Destination.IMAGE_STUDIO ||
+        selected == Destination.OPTIMIZE ||
+        selected == Destination.SETTINGS
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(AuraTokens.GlassMid, AuraTokens.Void),
+                ),
+            ),
+    ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(AuraTokens.Hairline))
         Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(66.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavItem(stringResource(R.string.nav_photos), selected == Destination.PHOTOS, Icons.Outlined.GridView) { onSelect(Destination.PHOTOS) }
-            NavItem(stringResource(R.string.nav_albums), selected == Destination.ALBUMS, Icons.Outlined.Folder) { onSelect(Destination.ALBUMS) }
-            NavItem(stringResource(R.string.nav_explore), selected == Destination.EXPLORE || selected == Destination.AGENT || selected == Destination.PEOPLE || selected == Destination.AI_SETS || selected == Destination.GENERATION || selected == Destination.OPTIMIZE || selected == Destination.SETTINGS, Icons.Outlined.Explore) { onSelect(Destination.EXPLORE) }
+            NavItem(stringResource(R.string.nav_photos), selected == Destination.PHOTOS, Icons.Outlined.GridView) {
+                onSelect(Destination.PHOTOS)
+            }
+            NavItem(stringResource(R.string.nav_albums), selected == Destination.ALBUMS, Icons.Outlined.Folder) {
+                onSelect(Destination.ALBUMS)
+            }
+            NavItem(stringResource(R.string.nav_explore), exploreGroupSelected, Icons.Outlined.Explore) {
+                onSelect(Destination.EXPLORE)
+            }
         }
     }
 }
@@ -57,12 +131,33 @@ internal fun AuraBottomBar(selected: Destination, onSelect: (Destination) -> Uni
 @Composable
 private fun NavItem(label: String, selected: Boolean, icon: ImageVector, onClick: () -> Unit) {
     Column(
-        Modifier.width(72.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 3.dp),
+        Modifier
+            .width(88.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) AuraTokens.AngelicVeilMid else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, AuraTokens.HairlineStrong, RoundedCornerShape(14.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = if (selected) AuraTokens.Safelight else AuraTokens.PaperFaint, modifier = Modifier.size(21.dp))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+            modifier = Modifier.size(20.dp),
+        )
         Spacer(Modifier.height(3.dp))
-        Text(label, color = if (selected) AuraTokens.Safelight else AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            label,
+            color = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+            fontFamily = Manrope,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        )
     }
 }
