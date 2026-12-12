@@ -83,6 +83,7 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentResponseStyle
 import ai.sakana.aura.gallery.domain.recognition.AiSet
@@ -145,6 +146,12 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 onDeleteMemory = colabViewModel::deleteMemory,
                 onClearMemories = colabViewModel::clearMemories,
                 onSetSkillEnabled = colabViewModel::setSkillEnabled,
+                onCreativeModeChange = colabViewModel::setCreativeModeEnabled,
+                onIdleUnloadSecondsChange = colabViewModel::setIdleUnloadSeconds,
+                onImportCustomModel = colabViewModel::importCustomModel,
+                onUseBuiltInModel = colabViewModel::useBuiltInModel,
+                onRemoveCustomModel = colabViewModel::removeCustomModel,
+                onUnloadModel = colabViewModel::unloadModel,
             )
 
             SettingsGroup("BACKUP")
@@ -387,8 +394,17 @@ private fun AuraAgentSettingsSection(
     onDeleteMemory: (String) -> Unit,
     onClearMemories: () -> Unit,
     onSetSkillEnabled: (String, Boolean) -> Unit,
+    onCreativeModeChange: (Boolean) -> Unit,
+    onIdleUnloadSecondsChange: (Int) -> Unit,
+    onImportCustomModel: (Uri) -> Unit,
+    onUseBuiltInModel: () -> Unit,
+    onRemoveCustomModel: () -> Unit,
+    onUnloadModel: () -> Unit,
 ) {
     var memoryDraft by remember { mutableStateOf("") }
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportCustomModel(uri)
+    }
     var confirmClearMemory by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), color = AuraTokens.Surface1,
         shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline)) {
@@ -442,6 +458,64 @@ private fun AuraAgentSettingsSection(
                     }
                 }
             }
+            
+            Divider(color = AuraTokens.Hairline)
+            Text("LOCAL LANGUAGE MODEL", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text(
+                state.selectedModelName + " · " + if (state.selectedModelSizeBytes > 0L) Formatter.formatShortFileSize(LocalContext.current, state.selectedModelSizeBytes) else if (state.selectedModelIsCustom) "missing file" else AgentModelCatalog.LOCAL_LLM.approximateSizeLabel,
+                color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp,
+            )
+            Text(
+                state.modelRuntimeStatus ?: if (state.isModelReady) "Loaded · CPU · local only" else "Model weights stay on this device after import.",
+                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
+            )
+            Text(
+                "Import accepts LiteRT-LM .litertlm files only. GGUF/GGML, ONNX and raw TFLite models need a different inference backend. Aura copies the selected file into app-private storage; the original remains in its source folder, so allow enough free space for one extra copy.",
+                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { modelPicker.launch(arrayOf("*/*")) },
+                    enabled = !state.isGeneratingResponse && !state.isLoadingModel && !state.isImportingModel,
+                    colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
+                ) {
+                    if (state.isImportingModel) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    else Text("IMPORT .LITERTLM", fontFamily = JetBrainsMono, fontSize = 8.sp)
+                }
+                if (state.selectedModelIsCustom) {
+                    TextButton(onClick = onUseBuiltInModel, enabled = !state.isGeneratingResponse && !state.isImportingModel) {
+                        Text("USE QWEN", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                    TextButton(onClick = onRemoveCustomModel, enabled = !state.isGeneratingResponse && !state.isImportingModel) {
+                        Text("REMOVE", color = MaterialTheme.colorScheme.error, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                }
+            }
+            if (state.isModelReady) {
+                TextButton(onClick = onUnloadModel, enabled = !state.isGeneratingResponse) {
+                    Text("UNLOAD NOW · FREE RAM", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                }
+            }
+            state.modelError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp) }
+            Text("AUTO-UNLOAD AFTER IDLE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(0 to "Keep", 30 to "30 sec", 90 to "90 sec", 300 to "5 min").forEach { (seconds, label) ->
+                    FilterChip(
+                        selected = state.idleUnloadSeconds == seconds,
+                        onClick = { onIdleUnloadSecondsChange(seconds) },
+                        label = { Text(label, fontFamily = Manrope, fontSize = 8.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Creative responses", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                    Text("Fewer blanket refusals and less moralising for harmless fiction, adult consensual themes and edgy writing. App safety rules and gallery confirmations remain active.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+                }
+                Switch(checked = state.creativeModeEnabled, onCheckedChange = onCreativeModeChange)
+            }
+
             Divider(color = AuraTokens.Hairline)
             Text("PRELOADED SKILLS", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Text("Built-in guidance is installed locally the first time you open Aura Agent. Skills are reference material, not executable code or permission to bypass confirmations.",

@@ -1,6 +1,9 @@
 package ai.sakana.aura.gallery.presentation
 
 import android.content.Context
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
+import android.net.Uri
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -104,6 +107,13 @@ data class LocalAgentUiState(
     val memoryEnabled: Boolean = false,
     val responseStyle: AgentResponseStyle = AgentResponseStyle.BALANCED,
     val agentSettingsError: String? = null,
+    val creativeModeEnabled: Boolean = true,
+    val idleUnloadSeconds: Int = 90,
+    val selectedModelName: String = AgentModelCatalog.LOCAL_LLM.displayName,
+    val selectedModelSizeBytes: Long = 0L,
+    val selectedModelIsCustom: Boolean = false,
+    val isImportingModel: Boolean = false,
+    val modelRuntimeStatus: String? = null,
     val colabUrl: String = "",
     val colabConfigured: Boolean = false,
     val colabConnected: Boolean = false,
@@ -127,6 +137,8 @@ class LocalAgentViewModel @Inject constructor(
     private val conversationGateway = AgentConversationGateway(conversationRuntime)
     private val conversationOrchestrator = AgentConversationOrchestrator(streamPrompt = ::streamModelMessage, sendPrompt = ::sendModelMessage)
     private var activeTurnJob: Job? = null
+    private var modelIdleUnloadJob: Job? = null
+    @Volatile private var unloadAfterCurrentTurn = false
     private var colabHealthMonitorJob: Job? = null
     @Volatile private var colabHealthCheckJob: Job? = null
     @Volatile private var colabConnectJob: Job? = null
@@ -145,6 +157,25 @@ class LocalAgentViewModel @Inject constructor(
     val state: StateFlow<LocalAgentUiState> = _state.asStateFlow()
     private val chatHistoryReady = CompletableDeferred<Unit>()
     private val bundledSkillsReady = CompletableDeferred<Unit>()
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                unloadAfterCurrentTurn = true
+                if (!_state.value.isGeneratingResponse) requestModelUnload("App moved to the background.")
+            }
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL && _state.value.isGeneratingResponse) {
+                activeTurnJob?.cancel()
+            }
+        }
+
+        override fun onLowMemory() {
+            unloadAfterCurrentTurn = true
+            activeTurnJob?.cancel()
+            requestModelUnload("Android reported critical memory pressure.")
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
 
     private val llmDownloadObserver = Observer<List<WorkInfo>> { infos ->
         val work = infos.firstOrNull()
@@ -167,8 +198,11 @@ class LocalAgentViewModel @Inject constructor(
             current.copy(
                 memoryEnabled = agentPreferencesStore.isMemoryEnabled(),
                 responseStyle = agentPreferencesStore.responseStyle(),
+                creativeModeEnabled = agentPreferencesStore.isCreativeModeEnabled(),
+                idleUnloadSeconds = agentPreferencesStore.idleUnloadSeconds(),
             )
         }
+        context.registerComponentCallbacks(memoryCallbacks)
         modelScope.launch {
             try {
                 ensureBundledSkillsInstalled()
@@ -214,20 +248,28 @@ class LocalAgentViewModel @Inject constructor(
             }
         }
         modelScope.launch {
-            if (modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null) loadModel()
+            refreshSelectedModelInfo()
+            if (modelManager.selectedModelFile() != null) loadModel()
         }
     }
 
     fun downloadTextModel() {
-        val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
-        if (compatibility?.isSupported != true) {
-            val message = compatibility?.reason ?: "The Qwen model is not available for this device."
-            _state.update { it.copy(modelError = message, llmDownload = AgentDownloadState("Unsupported", 0, message)) }
-            return
+        if (_state.value.isGeneratingResponse || _state.value.isImportingModel) return
+        modelScope.launch {
+            modelIdleUnloadJob?.cancel()
+            conversationGateway.close()
+            modelManager.selectBuiltInModel()
+            refreshSelectedModelInfo()
+            val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
+            if (compatibility?.isSupported != true) {
+                val message = compatibility?.reason ?: "The Qwen model is not available for this device."
+                _state.update { it.copy(modelError = message, llmDownload = AgentDownloadState("Memory constrained", 0, message)) }
+                return@launch
+            }
+            runCatching { modelManager.startDownload(AgentModelCatalog.LOCAL_LLM.id) }
+                .onFailure { error -> _state.update { it.copy(modelError = error.message ?: "Unable to start model download") } }
+                .onSuccess { _state.update { it.copy(llmDownload = AgentDownloadState("Queued", 0)) } }
         }
-        runCatching { modelManager.startDownload(AgentModelCatalog.LOCAL_LLM.id) }
-            .onFailure { error -> _state.update { it.copy(modelError = error.message ?: "Unable to start model download") } }
-            .onSuccess { _state.update { it.copy(llmDownload = AgentDownloadState("Queued", 0)) } }
     }
 
     fun downloadInpaintingModel() {
@@ -469,7 +511,7 @@ class LocalAgentViewModel @Inject constructor(
 
     fun sendMessage(prompt: String, mediaContext: MediaItem? = null) {
         val trimmed = prompt.trim().take(1_000)
-        if (trimmed.isBlank() || _state.value.isThinking) return
+        if (trimmed.isBlank() || _state.value.isThinking || _state.value.isImportingModel) return
         val contextualPrompt = mediaContext?.takeUnless(MediaItem::isVideo)?.let { media ->
             AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, media.displayName, media.width, media.height)
         } ?: trimmed
@@ -517,6 +559,7 @@ class LocalAgentViewModel @Inject constructor(
                     }
                 } finally {
                     activeTurnJob = null
+                scheduleIdleUnload()
                 }
             }
             return
@@ -545,6 +588,7 @@ class LocalAgentViewModel @Inject constructor(
                     skills = enabledSkills.map { it.name to it.instructions },
                     memories = savedMemories,
                     responseStyle = agentPreferencesStore.responseStyle(),
+                    creativeModeEnabled = agentPreferencesStore.isCreativeModeEnabled(),
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
@@ -565,6 +609,7 @@ class LocalAgentViewModel @Inject constructor(
                 }
             } finally {
                 activeTurnJob = null
+                scheduleIdleUnload()
             }
         }
     }
@@ -576,6 +621,8 @@ class LocalAgentViewModel @Inject constructor(
             try {
                 chatHistoryReady.await()
                 bundledSkillsReady.await()
+                if (!conversationGateway.isReady) loadModel()
+                if (!conversationGateway.isReady) error("The selected local model is unavailable. Check the model and available RAM, then retry.")
                 val enabledSkills = skillDao.getEnabledSkills()
                 val savedMemories = if (agentPreferencesStore.isMemoryEnabled()) {
                     memoryDao.getLatestMemories(AgentMemoryPolicy.MAX_MEMORIES_PER_TURN).map(AgentMemoryEntity::content)
@@ -587,6 +634,7 @@ class LocalAgentViewModel @Inject constructor(
                     skills = enabledSkills.map { it.name to it.instructions },
                     memories = savedMemories,
                     responseStyle = agentPreferencesStore.responseStyle(),
+                    creativeModeEnabled = agentPreferencesStore.isCreativeModeEnabled(),
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
@@ -607,6 +655,7 @@ class LocalAgentViewModel @Inject constructor(
                 }
             } finally {
                 activeTurnJob = null
+                scheduleIdleUnload()
             }
         }
     }
@@ -737,6 +786,140 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
+
+
+    fun importCustomModel(uri: Uri) {
+        if (_state.value.isGeneratingResponse || _state.value.isLoadingModel || _state.value.isImportingModel) {
+            _state.update { it.copy(modelError = "Wait for the current model operation to finish before importing another model.") }
+            return
+        }
+        modelScope.launch {
+            modelIdleUnloadJob?.cancel()
+            _state.update { it.copy(isImportingModel = true, modelError = null, modelRuntimeStatus = "Preparing custom model import…") }
+            try {
+                conversationGateway.close()
+                _state.update { it.copy(isModelReady = false) }
+                val selection = modelManager.importCustomModel(uri)
+                _state.update {
+                    it.copy(
+                        selectedModelName = selection.displayName,
+                        selectedModelSizeBytes = selection.sizeBytes,
+                        selectedModelIsCustom = true,
+                        llmDownload = AgentDownloadState("Imported", 100),
+                        modelRuntimeStatus = "Imported · checking device memory",
+                    )
+                }
+                loadModel()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Unable to import custom LiteRT-LM model")
+                _state.update { it.copy(modelError = error.message ?: "Aura couldn't import that local model.", modelRuntimeStatus = "Import failed") }
+            } finally {
+                _state.update { it.copy(isImportingModel = false) }
+            }
+        }
+    }
+
+    fun useBuiltInModel() {
+        if (_state.value.isGeneratingResponse || _state.value.isImportingModel) return
+        modelScope.launch {
+            modelIdleUnloadJob?.cancel()
+            conversationGateway.close()
+            modelManager.selectBuiltInModel()
+            refreshSelectedModelInfo()
+            val file = modelManager.selectedModelFile()
+            if (file != null) loadModel()
+            else _state.update { it.copy(isModelReady = false, llmDownload = AgentDownloadState("Not downloaded", 0), modelRuntimeStatus = "Built-in model selected · download to use") }
+        }
+    }
+
+    fun removeCustomModel() {
+        if (_state.value.isGeneratingResponse || _state.value.isImportingModel) return
+        modelScope.launch {
+            try {
+                modelIdleUnloadJob?.cancel()
+                conversationGateway.close()
+                modelManager.removeCustomModel()
+                refreshSelectedModelInfo()
+                val file = modelManager.selectedModelFile()
+                if (file != null) loadModel()
+                else _state.update { it.copy(isModelReady = false, llmDownload = AgentDownloadState("Not downloaded", 0), modelRuntimeStatus = "Custom model removed · built-in model not downloaded") }
+            } catch (error: Exception) {
+                _state.update { it.copy(modelError = error.message ?: "Aura couldn't remove the imported model.") }
+            }
+        }
+    }
+
+    fun unloadModel() {
+        if (_state.value.isGeneratingResponse || _state.value.isLoadingModel || _state.value.isImportingModel) {
+            _state.update { it.copy(modelError = "Aura can't unload the model while it is working. Stop the response first.") }
+            return
+        }
+        modelScope.launch {
+            modelIdleUnloadJob?.cancel()
+            if (conversationGateway.isReady) conversationGateway.close()
+            _state.update { current ->
+                current.copy(
+                    isModelReady = false,
+                    isLoadingModel = false,
+                    llmDownload = if (current.llmDownload.status == "Ready") AgentDownloadState("Downloaded", 100) else current.llmDownload,
+                    modelRuntimeStatus = "Unloaded · memory released",
+                )
+            }
+        }
+    }
+
+    fun setIdleUnloadSeconds(seconds: Int) {
+        agentPreferencesStore.setIdleUnloadSeconds(seconds)
+        _state.update { it.copy(idleUnloadSeconds = seconds) }
+        if (conversationGateway.isReady) scheduleIdleUnload()
+    }
+
+    fun setCreativeModeEnabled(enabled: Boolean) {
+        agentPreferencesStore.setCreativeModeEnabled(enabled)
+        _state.update { it.copy(creativeModeEnabled = enabled) }
+    }
+
+    private fun scheduleIdleUnload() {
+        modelIdleUnloadJob?.cancel()
+        if (!conversationGateway.isReady) return
+        val seconds = agentPreferencesStore.idleUnloadSeconds()
+        if (seconds == 0 && !unloadAfterCurrentTurn) return
+        val delayMillis = if (unloadAfterCurrentTurn) 500L else seconds * 1_000L
+        modelIdleUnloadJob = modelScope.launch {
+            kotlinx.coroutines.delay(delayMillis)
+            if (!_state.value.isGeneratingResponse && conversationGateway.isReady) {
+                conversationGateway.close()
+                _state.update { current ->
+                    current.copy(
+                        isModelReady = false,
+                        llmDownload = if (current.llmDownload.status == "Ready") AgentDownloadState("Downloaded", 100) else current.llmDownload,
+                        modelRuntimeStatus = "Unloaded · idle memory cleanup",
+                    )
+                }
+            }
+            unloadAfterCurrentTurn = false
+        }
+    }
+
+    private fun requestModelUnload(reason: String) {
+        modelScope.launch {
+            if (_state.value.isGeneratingResponse) {
+                unloadAfterCurrentTurn = true
+                return@launch
+            }
+            modelIdleUnloadJob?.cancel()
+            if (conversationGateway.isReady) conversationGateway.close()
+            _state.update { current ->
+                current.copy(
+                    isModelReady = false,
+                    llmDownload = if (current.llmDownload.status == "Ready") AgentDownloadState("Downloaded", 100) else current.llmDownload,
+                    modelRuntimeStatus = "Unloaded · $reason",
+                )
+            }
+        }
+    }
 
     fun setMemoryEnabled(enabled: Boolean) {
         agentPreferencesStore.setMemoryEnabled(enabled)
@@ -967,15 +1150,16 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     private suspend fun updateInitialModelState() {
-        val llmCompatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
+        val llmCompatibility = modelManager.selectedModelCompatibility()
+        val selectedFile = modelManager.selectedModelFile()
+        val selection = modelManager.selectedModelInfo()
         val inpaintCompatibility = modelManager.compatibility(AgentModelCatalog.INPAINTING.id)
-        val available = llmCompatibility?.isSupported == true && modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id) != null
-        val inpaintAvailable = inpaintCompatibility?.isSupported == true && modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
+        val inpaintAvailable = modelManager.modelFile(AgentModelCatalog.INPAINTING.id) != null
         _state.update { current ->
             current.copy(
                 llmDownload = when {
-                    llmCompatibility?.isSupported == false -> AgentDownloadState("Unsupported", 0, llmCompatibility.reason)
-                    available -> AgentDownloadState("Downloaded", 100)
+                    !llmCompatibility.isSupported -> AgentDownloadState("Memory constrained", 0, llmCompatibility.reason)
+                    selectedFile != null -> AgentDownloadState("Downloaded", 100)
                     else -> current.llmDownload
                 },
                 inpaintDownload = when {
@@ -984,36 +1168,81 @@ class LocalAgentViewModel @Inject constructor(
                     else -> current.inpaintDownload
                 },
                 isInpaintingModelReady = inpaintAvailable,
+                selectedModelName = selection.displayName,
+                selectedModelSizeBytes = selection.sizeBytes,
+                selectedModelIsCustom = selection.isCustom,
+            )
+        }
+    }
+
+    private suspend fun refreshSelectedModelInfo() {
+        val selection = modelManager.selectedModelInfo()
+        _state.update { current ->
+            current.copy(
+                selectedModelName = selection.displayName,
+                selectedModelSizeBytes = selection.sizeBytes,
+                selectedModelIsCustom = selection.isCustom,
             )
         }
     }
 
     private suspend fun loadModel() {
-        if (conversationGateway.isReady || _state.value.isLoadingModel) return
-        val modelFile = modelManager.modelFile(AgentModelCatalog.LOCAL_LLM.id)
+        if (conversationGateway.isReady || _state.value.isLoadingModel || _state.value.isImportingModel) return
+        val compatibility = modelManager.selectedModelCompatibility()
+        if (!compatibility.isSupported) {
+            _state.update { current ->
+                current.copy(
+                    isModelReady = false,
+                    isLoadingModel = false,
+                    modelError = compatibility.reason ?: "The selected local model cannot be loaded on this device right now.",
+                    llmDownload = AgentDownloadState("Memory constrained", 0, compatibility.reason),
+                    modelRuntimeStatus = "Unloaded · waiting for memory",
+                )
+            }
+            return
+        }
+        val modelFile = modelManager.selectedModelFile()
             ?: run {
-                val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
-                val message = compatibility?.reason ?: "Download Qwen3 0.6B to enable offline chat."
                 _state.update { current ->
                     current.copy(
                         isModelReady = false,
-                        modelError = message,
-                        llmDownload = if (compatibility?.isSupported == false) AgentDownloadState("Unsupported", 0, message) else current.llmDownload,
+                        modelError = if (current.selectedModelIsCustom) {
+                            "The imported custom model is missing or incomplete. Import it again."
+                        } else {
+                            "Download Qwen3 0.6B or import a compatible .litertlm model to enable offline chat."
+                        },
                     )
                 }
                 return
             }
-        _state.update { it.copy(isLoadingModel = true, modelError = null) }
+        _state.update { it.copy(isLoadingModel = true, modelError = null, modelRuntimeStatus = "Loading local model…") }
         try {
             conversationGateway.initialize(
                 modelPath = modelFile.absolutePath,
                 cacheDir = context.cacheDir.absolutePath,
                 systemPrompt = buildSystemPrompt(),
             )
-            _state.update { current -> current.copy(isModelReady = true, isLoadingModel = false, modelError = null, llmDownload = AgentDownloadState("Ready", 100)) }
+            _state.update { current ->
+                current.copy(
+                    isModelReady = true,
+                    isLoadingModel = false,
+                    modelError = null,
+                    llmDownload = AgentDownloadState("Ready", 100),
+                    modelRuntimeStatus = "Loaded · CPU · local only",
+                )
+            }
         } catch (error: Exception) {
-            Timber.e(error, "Unable to initialize the local language model")
-            _state.update { current -> current.copy(isModelReady = false, isLoadingModel = false, modelError = error.message ?: "The local model couldn't be initialized.") }
+            Timber.e(error, "Unable to initialize the selected local language model")
+            conversationGateway.close()
+            _state.update { current ->
+                current.copy(
+                    isModelReady = false,
+                    isLoadingModel = false,
+                    modelError = error.message ?: "The selected local model couldn't be initialized. Verify that it is a compatible LiteRT-LM .litertlm file.",
+                    llmDownload = AgentDownloadState("Load failed", 0, error.message),
+                    modelRuntimeStatus = "Unloaded · initialization failed",
+                )
+            }
         }
     }
 
@@ -1046,15 +1275,21 @@ class LocalAgentViewModel @Inject constructor(
 
     override fun onCleared() {
         stopColabHealthMonitor()
+        context.unregisterComponentCallbacks(memoryCallbacks)
+        modelIdleUnloadJob?.cancel()
+        activeTurnJob?.cancel()
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.LOCAL_LLM.id}")
             .removeObserver(llmDownloadObserver)
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
             .removeObserver(inpaintDownloadObserver)
         modelScope.launch {
-            conversationGateway.close()
-            modelScope.cancel()
-            modelDispatcher.close()
-            executor.shutdown()
+            try {
+                conversationGateway.close()
+            } finally {
+                modelScope.cancel()
+                modelDispatcher.close()
+                executor.shutdown()
+            }
         }
         super.onCleared()
     }
