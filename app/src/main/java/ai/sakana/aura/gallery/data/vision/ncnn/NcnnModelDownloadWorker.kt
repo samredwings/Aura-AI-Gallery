@@ -31,6 +31,7 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import timber.log.Timber
 
 /**
  * Downloads only explicitly registered NCNN models. The worker is dormant while the model
@@ -42,6 +43,8 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
     @Assisted params: WorkerParameters,
     private val modelManager: NcnnModelManager,
 ) : CoroutineWorker(appContext, params) {
+
+    private var foregroundAllowed = true
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val modelId = inputData.getString(KEY_MODEL_ID).orEmpty()
@@ -74,7 +77,7 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
                 throw IOException("Unable to clear an incomplete NCNN model download.")
             }
             check(stagingDirectory.mkdirs()) { "Unable to create private NCNN model staging storage." }
-            setForeground(createForegroundInfo(spec, progress = null))
+            foregroundAllowed = tryPromoteToForeground(createForegroundInfo(spec, progress = null))
 
             val downloaded = linkedMapOf<NcnnModelArtifactRole, File>()
             for (artifact in spec.artifacts) {
@@ -175,7 +178,9 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
                                     KEY_MODEL_ID to spec.id,
                                 ),
                             )
-                            setForeground(createForegroundInfo(spec, progress))
+                            if (foregroundAllowed) {
+                                foregroundAllowed = tryPromoteToForeground(createForegroundInfo(spec, progress))
+                            }
                         }
                     }
                 }
@@ -255,6 +260,16 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
             }
             return connection
         }
+    }
+
+    private suspend fun tryPromoteToForeground(info: ForegroundInfo): Boolean = try {
+        setForeground(info)
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (notAllowed: IllegalStateException) {
+        Timber.w(notAllowed, "Foreground promotion not allowed; continuing NCNN model download in the background")
+        false
     }
 
     private fun createForegroundInfo(spec: NcnnModelSpec, progress: Int?): ForegroundInfo {

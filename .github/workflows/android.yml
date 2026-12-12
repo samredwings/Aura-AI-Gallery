@@ -76,7 +76,7 @@ jobs:
       - name: Verify exported Room schema v15
         run: |
           test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/15.json
-          grep -q '"version"[[:space:]]*:[[:space:]]*15' app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json
+          grep -q '"version"[[:space:]]*:[[:space:]]*15' app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/15.json
       - name: Verify exported Room schema v7
         run: |
           test -f app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json

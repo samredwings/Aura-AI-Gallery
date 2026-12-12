@@ -24,6 +24,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
+import timber.log.Timber
 
 @HiltWorker
 class AgentModelDownloadWorker @AssistedInject constructor(
@@ -58,7 +59,7 @@ class AgentModelDownloadWorker @AssistedInject constructor(
                 throw IOException("Unable to clear an incomplete model download.")
             }
 
-            setForeground(createForegroundInfo(spec, progress = null))
+            var foregroundAllowed = tryPromoteToForeground(createForegroundInfo(spec, progress = null))
             val url = URL(spec.downloadUrl)
             require(url.protocol == "https" && url.host.isNotBlank()) {
                 "The model catalog contains an invalid download URL."
@@ -131,7 +132,11 @@ class AgentModelDownloadWorker @AssistedInject constructor(
                                         KEY_TOTAL to expectedBytes.coerceAtLeast(0L),
                                     )
                                 )
-                                setForeground(createForegroundInfo(spec, progress.takeIf { it >= 0 }))
+                                if (foregroundAllowed) {
+                                    foregroundAllowed = tryPromoteToForeground(
+                                        createForegroundInfo(spec, progress.takeIf { it >= 0 }),
+                                    )
+                                }
                             }
                         }
                     }
@@ -172,6 +177,16 @@ class AgentModelDownloadWorker @AssistedInject constructor(
         } finally {
             if (temporary.exists()) temporary.delete()
         }
+    }
+
+    private suspend fun tryPromoteToForeground(info: ForegroundInfo): Boolean = try {
+        setForeground(info)
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (notAllowed: IllegalStateException) {
+        Timber.w(notAllowed, "Foreground promotion not allowed; continuing AI model download in the background")
+        false
     }
 
     private suspend fun publishCompleteProgress(downloaded: Long) {

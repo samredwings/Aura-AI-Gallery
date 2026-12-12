@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import ai.sakana.aura.gallery.diagnostics.CrashRecoveryStore
+import ai.sakana.aura.gallery.diagnostics.PerformanceMetrics
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -23,6 +24,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PerformanceMetrics.markUserLaunch()
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         val recoverFromPreviousCrash = CrashRecoveryStore(this).consumeFatalCrash()

@@ -8,6 +8,22 @@ import android.view.FrameMetrics
 import android.view.Window
 import timber.log.Timber
 
+/**
+ * A WorkManager process can start well before the user opens the app. Do not include that idle
+ * interval in the user-visible cold-start measurement.
+ */
+internal object ColdStartPolicy {
+    const val MAX_PROCESS_TO_ACTIVITY_MS = 10_000L
+
+    fun resolveStart(processStartMs: Long, activityCreatedMs: Long): Long {
+        val gap = activityCreatedMs - processStartMs
+        return if (processStartMs > 0L && gap in 0L..MAX_PROCESS_TO_ACTIVITY_MS) processStartMs else activityCreatedMs
+    }
+
+    fun basis(processStartMs: Long, activityCreatedMs: Long): String =
+        if (processStartMs > 0L && resolveStart(processStartMs, activityCreatedMs) == processStartMs) "process" else "activity"
+}
+
 /** Local-only measurements for the M1 performance targets. No performance pass is assumed. */
 internal object PerformanceMetrics {
 
@@ -26,6 +42,22 @@ internal object PerformanceMetrics {
     fun markProcessStart() {
         processStartedAtMs = SystemClock.elapsedRealtime()
         firstContentLogged = false
+        launchBasis = "process"
+        activityMarked = false
+    }
+
+    @Volatile private var launchBasis = "process"
+    private var activityMarked = false
+
+    /** Mark only the first Activity creation for this process. */
+    @Synchronized
+    fun markUserLaunch() {
+        if (activityMarked) return
+        activityMarked = true
+        val activityCreatedAtMs = SystemClock.elapsedRealtime()
+        val processStartMs = processStartedAtMs
+        launchBasis = ColdStartPolicy.basis(processStartMs, activityCreatedAtMs)
+        processStartedAtMs = ColdStartPolicy.resolveStart(processStartMs, activityCreatedAtMs)
     }
 
     @Synchronized
@@ -35,7 +67,10 @@ internal object PerformanceMetrics {
         val started = processStartedAtMs
         if (started <= 0L) return
         val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
-        Timber.i("PERF metric=cold_start_to_first_gallery_content duration_ms=%d item_count=%d", elapsed, itemCount)
+        Timber.i(
+            "PERF metric=cold_start_to_first_gallery_content duration_ms=%d item_count=%d start_basis=%s",
+            elapsed, itemCount, launchBasis,
+        )
         logHeapUsage("after_first_gallery_content")
     }
 

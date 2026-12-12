@@ -81,7 +81,9 @@ class RecognitionWorker @AssistedInject constructor(
                     .putString(KEY_STAGE, "Preparing on-device models")
                     .build(),
             )
-            setForeground(createForegroundInfo(0, items.size))
+            // Background-started work may not be promoted to a foreground service on Android 12+.
+            // If Android refuses promotion, continue as ordinary background work.
+            var foregroundAllowed = tryPromoteToForeground(createForegroundInfo(0, items.size))
             val summary = recognitionRepository.analyze(items) { completed, total ->
                 // Update visible progress after each media item; persist the durable summary less
                 // often to avoid writing Room progress rows for every single image.
@@ -111,7 +113,9 @@ class RecognitionWorker @AssistedInject constructor(
                             .putString(KEY_STAGE, "Analyzing media")
                             .build(),
                     )
-                    setForeground(createForegroundInfo(completed, total))
+                    if (foregroundAllowed) {
+                        foregroundAllowed = tryPromoteToForeground(createForegroundInfo(completed, total))
+                    }
                 }
             }
 
@@ -143,6 +147,19 @@ class RecognitionWorker @AssistedInject constructor(
             Timber.e(error, "Background recognition failed")
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         }
+    }
+
+    /** WorkManager requires this for expedited work on API 26–30. */
+    override suspend fun getForegroundInfo(): ForegroundInfo = createForegroundInfo(0, 0)
+
+    private suspend fun tryPromoteToForeground(info: ForegroundInfo): Boolean = try {
+        setForeground(info)
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (notAllowed: IllegalStateException) {
+        Timber.w(notAllowed, "Foreground promotion not allowed; continuing recognition in the background")
+        false
     }
 
     private fun createForegroundInfo(current: Int, total: Int): ForegroundInfo {
