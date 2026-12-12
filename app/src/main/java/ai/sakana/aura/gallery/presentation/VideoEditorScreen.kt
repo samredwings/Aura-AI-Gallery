@@ -83,7 +83,7 @@ internal fun VideoEditorScreen(
             if (endMillis == 0L) endMillis = loaded.durationMillis
             previewFrame = loaded.frame
             frameError = null
-            if (previous !== loaded.frame && previous?.isRecycled == false) previous.recycle()
+            // Do not recycle a bitmap that may still be referenced by Compose's renderer; GC reclaims it.
         }.onFailure { error ->
             frameError = error.message ?: "Aura couldn't preview this video."
         }
@@ -93,7 +93,7 @@ internal fun VideoEditorScreen(
     }
     DisposableEffect(item.contentUri) {
         onDispose {
-            previewFrame?.takeUnless { it.isRecycled }?.recycle()
+            // The renderer may retain the last frame briefly; do not recycle a displayed bitmap here.
             viewModel.cancelProcessing()
         }
     }
