@@ -15,11 +15,6 @@ class AgentPreferencesStore(context: Context) {
         preferences.edit().putString(KEY_RESPONSE_STYLE, style.name).apply()
     }
 
-    fun isCreativeModeEnabled(): Boolean = preferences.getBoolean(KEY_CREATIVE_MODE, true)
-    fun setCreativeModeEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean(KEY_CREATIVE_MODE, enabled).apply()
-    }
-
     /** Zero keeps the engine loaded while the Agent is foregrounded; background memory trims still unload it. */
     fun idleUnloadSeconds(): Int = preferences.getInt(KEY_IDLE_UNLOAD_SECONDS, DEFAULT_IDLE_UNLOAD_SECONDS).coerceIn(0, 300)
 
@@ -32,7 +27,6 @@ class AgentPreferencesStore(context: Context) {
         const val PREFERENCES_NAME = "aura_agent_preferences"
         const val KEY_MEMORY_ENABLED = "memory_enabled"
         const val KEY_RESPONSE_STYLE = "response_style"
-        const val KEY_CREATIVE_MODE = "creative_mode_enabled"
         const val KEY_IDLE_UNLOAD_SECONDS = "model_idle_unload_seconds"
         const val DEFAULT_IDLE_UNLOAD_SECONDS = 90
         val ALLOWED_IDLE_UNLOAD_SECONDS = setOf(0, 30, 90, 300)
