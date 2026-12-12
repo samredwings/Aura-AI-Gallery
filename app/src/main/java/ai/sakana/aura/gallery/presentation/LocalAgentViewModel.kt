@@ -107,7 +107,6 @@ data class LocalAgentUiState(
     val memoryEnabled: Boolean = false,
     val responseStyle: AgentResponseStyle = AgentResponseStyle.BALANCED,
     val agentSettingsError: String? = null,
-    val creativeModeEnabled: Boolean = true,
     val idleUnloadSeconds: Int = 90,
     val selectedModelName: String = AgentModelCatalog.LOCAL_LLM.displayName,
     val selectedModelSizeBytes: Long = 0L,
@@ -198,7 +197,6 @@ class LocalAgentViewModel @Inject constructor(
             current.copy(
                 memoryEnabled = agentPreferencesStore.isMemoryEnabled(),
                 responseStyle = agentPreferencesStore.responseStyle(),
-                creativeModeEnabled = agentPreferencesStore.isCreativeModeEnabled(),
                 idleUnloadSeconds = agentPreferencesStore.idleUnloadSeconds(),
             )
         }
@@ -590,7 +588,6 @@ class LocalAgentViewModel @Inject constructor(
                     skills = enabledSkills.map { it.name to it.instructions },
                     memories = savedMemories,
                     responseStyle = agentPreferencesStore.responseStyle(),
-                    creativeModeEnabled = agentPreferencesStore.isCreativeModeEnabled(),
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
@@ -636,7 +633,6 @@ class LocalAgentViewModel @Inject constructor(
                     skills = enabledSkills.map { it.name to it.instructions },
                     memories = savedMemories,
                     responseStyle = agentPreferencesStore.responseStyle(),
-                    creativeModeEnabled = agentPreferencesStore.isCreativeModeEnabled(),
                     onMessageDelta = { delta -> publishStreamingDelta(streamDecoder, delta) },
                 )
                 val actions = parsed.actions.map { action ->
@@ -890,11 +886,6 @@ class LocalAgentViewModel @Inject constructor(
         agentPreferencesStore.setIdleUnloadSeconds(seconds)
         _state.update { it.copy(idleUnloadSeconds = seconds) }
         if (conversationGateway.isReady) scheduleIdleUnload()
-    }
-
-    fun setCreativeModeEnabled(enabled: Boolean) {
-        agentPreferencesStore.setCreativeModeEnabled(enabled)
-        _state.update { it.copy(creativeModeEnabled = enabled) }
     }
 
     private fun scheduleIdleUnload() {
