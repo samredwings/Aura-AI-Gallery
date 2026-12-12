@@ -63,6 +63,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val agentViewModel: LocalAgentViewModel = hiltViewModel()
     val aiEraseViewModel: AiEraseViewModel = hiltViewModel()
+    val videoEditorViewModel: VideoEditorViewModel = hiltViewModel()
     val generationViewModel: GenerationIntelligenceViewModel = hiltViewModel()
     val imageStudioViewModel: ImageStudioViewModel = hiltViewModel()
     val agentState by agentViewModel.state.collectAsState()
@@ -147,6 +148,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var agentContextMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showMediaInfoInitially by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MediaItem?>(null) }
+    var videoEditing by remember { mutableStateOf<MediaItem?>(null) }
     var aiErasing by remember { mutableStateOf<MediaItem?>(null) }
     var aiErasePrompt by remember { mutableStateOf("Remove the highlighted object, text or watermark from this photo.") }
     var continuationShotSuggestions by remember { mutableStateOf<List<ShotSequence>>(emptyList()) }
@@ -230,6 +232,53 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     operation + " did not produce a readable image. No success was reported; the original remains unchanged. Check the save error and try again."
                 )
                 Timber.w("Saved Aura version %s could not be read after the MediaStore refresh", uri)
+            }
+        }
+    }
+
+    fun openSavedVideo(uri: String, operation: String) {
+        coroutineScope.launch {
+            val sourceItem = videoEditing ?: viewing
+            var saved = viewModel.mediaItems.value.firstOrNull { it.contentUri == uri }
+            if (saved == null) {
+                viewModel.refreshAndAwait()
+                saved = viewModel.mediaItems.value.firstOrNull { it.contentUri == uri }
+            }
+            val openedItem = saved ?: sourceItem?.let { source ->
+                val resultUri = Uri.parse(uri)
+                val readable = runCatching {
+                    context.contentResolver.openInputStream(resultUri)?.use { input ->
+                        check(input.read() >= 0) { "The edited video is empty." }
+                    } ?: error("The edited video is not readable yet.")
+                }.isSuccess
+                if (!readable) null else {
+                    val now = System.currentTimeMillis()
+                    source.copy(
+                        contentUri = uri,
+                        displayName = "Aura video edit · " + (source.displayName ?: "Video"),
+                        mimeType = context.contentResolver.getType(resultUri) ?: "video/mp4",
+                        sizeBytes = runCatching {
+                            context.contentResolver.openAssetFileDescriptor(resultUri, "r")?.use { it.length }
+                        }.getOrNull()?.takeIf { it >= 0L } ?: source.sizeBytes,
+                        dateTakenEpochMillis = now,
+                        dateModifiedEpochMillis = now,
+                        isFavorite = false,
+                        mediaType = "VIDEO",
+                        bucketName = "Aura AI Edits",
+                        relativePath = "Movies/Aura AI Edits",
+                        isTrashed = false,
+                        trashedAtEpochMillis = 0L,
+                    )
+                }
+            }
+            if (openedItem != null) {
+                videoEditorViewModel.clearResult()
+                videoEditing = null
+                viewing = openedItem
+                agentContextMedia = openedItem
+                agentViewModel.addSystemMessage("$operation saved successfully as a new video. The original video is preserved.")
+            } else {
+                agentViewModel.addSystemMessage("$operation did not produce a readable video. The original remains unchanged.")
             }
         }
     }
@@ -626,9 +675,24 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )
     }
 
+    if (videoEditing != null) {
+        ScreenErrorBoundary(
+            screenName = "Video editor",
+            onRetry = { videoEditorViewModel.cancelProcessing(); videoEditing = null },
+        ) {
+            VideoEditorScreen(
+                item = videoEditing!!,
+                viewModel = videoEditorViewModel,
+                onBack = { videoEditorViewModel.cancelProcessing(); videoEditing = null },
+                onSaved = { uri -> openSavedVideo(uri, "Video edit") },
+            )
+        }
+        return
+    }
+
     if (aiErasing != null) {
-        BackHandler { aiErasing = null }
-        ScreenErrorBoundary(screenName = "AI Erase", onRetry = { aiErasing = null }) {
+        BackHandler { aiEraseViewModel.cancelProcessing(); aiErasing = null }
+        ScreenErrorBoundary(screenName = "AI Erase", onRetry = { aiEraseViewModel.cancelProcessing(); aiErasing = null }) {
             AiEraseScreen(
                 item = aiErasing!!,
                 modelReady = agentState.isInpaintingModelReady,
@@ -636,7 +700,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 modelCompatibilityMessage = agentState.inpaintDownload.error,
                 viewModel = aiEraseViewModel,
                 requestPrompt = aiErasePrompt,
-                onBack = { aiErasing = null },
+                onBack = { aiEraseViewModel.cancelProcessing(); aiErasing = null },
                 onDownloadModel = agentViewModel::downloadInpaintingModel,
                 onSaved = { uri -> openSavedVersion(uri, "AI Erase") },
             )
@@ -705,6 +769,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onShare = { shareMedia(context, listOf(activeItem)) },
                 onFavorite = { viewModel.toggleFavorite(activeItem.contentUri) },
                 onEdit = { editing = activeItem },
+                onEditVideo = { videoEditing = activeItem; viewing = null },
                 onDelete = { pendingTrashUris = listOf(activeItem.contentUri) },
                 onAskAura = {
                     agentContextMedia = activeItem.takeUnless(MediaItem::isVideo)
