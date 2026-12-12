@@ -154,6 +154,7 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
             )
 
             SettingsGroup("BACKUP")
+            LocalBackupSettingsSection()
             FeatureSettingRow(
                 title = "Google Drive",
                 hint = "No sign-in, upload or sync job is configured. Media remains on this device.",

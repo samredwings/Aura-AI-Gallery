@@ -1,7 +1,7 @@
 package ai.sakana.aura.gallery.data.local
 
 import androidx.room.Room
-import androidx.test.ext.junit.runners.androidJUnit4
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import ai.sakana.aura.gallery.data.repository.MediaStoreRefreshMerger
 import kotlinx.coroutines.flow.first

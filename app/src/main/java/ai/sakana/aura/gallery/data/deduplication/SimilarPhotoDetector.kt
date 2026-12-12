@@ -26,7 +26,9 @@ class SimilarPhotoDetector(
         onHashComputed: suspend (contentUri: String, hash: Long) -> Unit = { _, _ -> },
         onProgress: (HashProgress) -> Unit = {},
     ): SimilarScanResult = withContext(ioDispatcher) {
-        val eligible = items.filter { it.isAvailable && !it.isTrashed }
+        val eligible = items.filter {
+            it.sourceType == ExactDuplicateDetector.SOURCE_MEDIA_STORE && it.isAvailable && !it.isTrashed
+        }
         val hashed = ArrayList<HashedMedia>(eligible.size)
         val failed = ArrayList<String>()
         var computed = 0

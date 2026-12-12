@@ -100,6 +100,20 @@ class PerceptualHashGeneratorTest {
         assertEquals(64, HammingDistance.distance(0L, -1L))
     }
 
+    @Test fun detectorNeverIncludesPickerOwnedMediaInPermanentDeleteCandidates() {
+        fun item(id: Long, sourceType: String) = MediaItemEntity(
+            id = id, volumeName = "external", mediaStoreId = id, contentUri = "content://x/$id", displayName = "p$id.jpg",
+            mimeType = "image/jpeg", sizeBytes = 10, dateTakenEpochMillis = 1L, width = 900, height = 800, sourceType = sourceType,
+        )
+        val grid = DHash.downsample(render(scene, 90, 80), 90, 80)
+        val hashed = mutableListOf<String>()
+        val detector = SimilarPhotoDetector(PerceptualHashGenerator { item -> hashed += item.contentUri; grid }, Dispatchers.Unconfined)
+        runBlocking {
+            detector.detect(items = listOf(item(1, "MEDIA_STORE"), item(2, "PICKER")))
+        }
+        assertEquals(listOf("content://x/1"), hashed)
+    }
+
     @Test fun detectorReusesCachedHashesAndReportsUndecodable() {
         fun item(id: Long) = MediaItemEntity(
             id = id, volumeName = "external", mediaStoreId = id, contentUri = "content://x/$id", displayName = "p$id.jpg",

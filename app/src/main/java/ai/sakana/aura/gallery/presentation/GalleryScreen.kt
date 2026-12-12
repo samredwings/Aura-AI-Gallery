@@ -1,5 +1,17 @@
 package ai.sakana.aura.gallery.presentation
 
+import android.Manifest
+import android.app.Activity
+import android.content.IntentSender
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.core.content.ContextCompat
+import ai.sakana.aura.gallery.data.deduplication.MediaStoreDuplicateDeleteManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.Image
@@ -68,6 +80,60 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val imageStudioViewModel: ImageStudioViewModel = hiltViewModel()
     val agentState by agentViewModel.state.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    val duplicateDeleteManager = remember(context) { MediaStoreDuplicateDeleteManager(context.applicationContext) }
+    val pendingDeleteApproval = remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    var pendingLegacyDeleteUris by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val deleteApprovalLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        pendingDeleteApproval.value?.complete(result.resultCode == Activity.RESULT_OK)
+        pendingDeleteApproval.value = null
+    }
+    val requestDeleteApproval: suspend (IntentSender) -> Boolean = { sender ->
+        val completion = CompletableDeferred<Boolean>()
+        withContext(Dispatchers.Main.immediate) {
+            pendingDeleteApproval.value = completion
+            try {
+                deleteApprovalLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            } catch (_: Exception) {
+                pendingDeleteApproval.value = null
+                completion.complete(false)
+            }
+        }
+        completion.await()
+    }
+    val performDuplicateDelete: suspend (List<String>) -> Unit = { uris ->
+        try {
+            val result = duplicateDeleteManager.delete(uris, requestDeleteApproval)
+            when {
+                result.deletedCount > 0 -> {
+                    viewModel.refresh()
+                    Toast.makeText(context, "Deleted ${result.deletedCount} duplicate files. Storage usage will update after the gallery refresh.", Toast.LENGTH_LONG).show()
+                }
+                result.cancelled -> Toast.makeText(context, "Deletion cancelled. No further files were deleted.", Toast.LENGTH_SHORT).show()
+                result.requiresLegacyWritePermission -> Toast.makeText(context, "Storage write permission is required on this Android version.", Toast.LENGTH_LONG).show()
+                else -> Toast.makeText(context, "No duplicate files were deleted.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            viewModel.refresh()
+            Toast.makeText(context, error.message ?: "Could not delete the selected duplicates.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val legacyDeletePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val uris = pendingLegacyDeleteUris
+        pendingLegacyDeleteUris = emptyList()
+        if (granted && uris.isNotEmpty()) {
+            coroutineScope.launch { performDuplicateDelete(uris) }
+        } else if (!granted) {
+            Toast.makeText(context, "Storage write permission is required to delete files on this Android version.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     var access by remember { mutableStateOf(readMediaAccess(context)) }
     var grantedMediaTypes by remember { mutableStateOf(readGrantedMediaTypes(context)) }
     var partialAccessSnapshotReady by remember { mutableStateOf(access != MediaAccessLevel.PARTIAL) }
@@ -1013,7 +1079,20 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onBack = { destination = Destination.EXPLORE },
                         onScanExact = { viewModel.scanExactDuplicates(latestVisibleUris) },
                         onScanSimilar = { viewModel.scanSimilarPhotos(latestVisibleUris) },
-                        onMoveToTrash = { uris -> viewModel.moveDuplicateCopiesToTrash(uris, latestVisibleUris) },
+                        onDeleteCopies = { uris ->
+                            val requested = uris.distinct()
+                            if (requested.any { it !in latestVisibleUris }) {
+                                Toast.makeText(context, "Media access changed. Rescan duplicates before deleting.", Toast.LENGTH_LONG).show()
+                                viewModel.refresh()
+                            } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                pendingLegacyDeleteUris = requested
+                                legacyDeletePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else {
+                                coroutineScope.launch { performDuplicateDelete(requested) }
+                            }
+                        },
                     )
                 }
                 Destination.SETTINGS -> ScreenErrorBoundary(screenName = "Settings", errorMessage = error, onRetry = viewModel::refresh) {

@@ -83,7 +83,7 @@ enum class DuplicateTab(val label: String) { EXACT("Exact Duplicates"), SIMILAR(
 
 /**
  * Duplicate review with two tabs: "Exact Duplicates" (SHA-256) and "Similar Photos" (dHash).
- * The user picks which copy to keep; the other copies move to the app's reversible Trash only after
+ * The user picks which copy to keep; the other copies are offered to Android's permanent-delete confirmation only after
  * an explicit confirmation. Nothing is auto-deleted.
  */
 @Composable
@@ -92,7 +92,7 @@ fun DuplicateReviewScreen(
     onBack: () -> Unit,
     onScanExact: () -> Unit,
     onScanSimilar: () -> Unit,
-    onMoveToTrash: (contentUris: List<String>) -> Unit,
+    onDeleteCopies: (contentUris: List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -156,7 +156,7 @@ fun DuplicateReviewScreen(
                                 recommendedKeepUri = group.recommendedKeepUri,
                                 showDistance = false,
                                 groupKey = group.sha256,
-                                onMoveToTrash = onMoveToTrash,
+                                onDeleteCopies = onDeleteCopies,
                             )
                         }
                     }
@@ -178,7 +178,7 @@ fun DuplicateReviewScreen(
                                 recommendedKeepUri = group.recommendedKeepUri,
                                 showDistance = true,
                                 groupKey = group.recommendedKeepUri,
-                                onMoveToTrash = onMoveToTrash,
+                                onDeleteCopies = onDeleteCopies,
                             )
                         }
                     }
@@ -200,11 +200,11 @@ private fun CopyGroupCard(
     recommendedKeepUri: String,
     showDistance: Boolean,
     groupKey: String,
-    onMoveToTrash: (List<String>) -> Unit,
+    onDeleteCopies: (List<String>) -> Unit,
 ) {
     var keepUri by remember(groupKey) { mutableStateOf(recommendedKeepUri) }
     var confirming by remember(groupKey) { mutableStateOf(false) }
-    val toTrash = members.filter { it.item.contentUri != keepUri }.map { it.item.contentUri }
+    val toDelete = members.filter { it.item.contentUri != keepUri }.map { it.item.contentUri }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).background(AuraTokens.Surface1).padding(12.dp)) {
         Text(title, color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 1.sp)
@@ -221,18 +221,18 @@ private fun CopyGroupCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { confirming = true }, enabled = toTrash.isNotEmpty()) {
-            Text("MOVE " + toTrash.size + " OTHER COPIES TO TRASH", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 0.7.sp)
+        TextButton(onClick = { confirming = true }, enabled = toDelete.isNotEmpty()) {
+            Text("DELETE " + toDelete.size + " OTHER COPIES", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 0.7.sp)
         }
     }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             containerColor = AuraTokens.Surface2,
-            title = { Text("Move " + toTrash.size + " copies to Trash?", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold) },
-            text = { Text("The selected copy stays in your library. The others go to Trash, where they can be restored.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp) },
+            title = { Text("Permanently delete " + toDelete.size + " copies?", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold) },
+            text = { Text("The selected copy stays in your library. The other files will be permanently deleted after Android shows its system confirmation. This cannot be undone from Aura Trash.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp) },
             confirmButton = {
-                TextButton(onClick = { confirming = false; onMoveToTrash(toTrash) }) { Text("MOVE TO TRASH", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 11.sp) }
+                TextButton(onClick = { confirming = false; onDeleteCopies(toDelete) }) { Text("CONTINUE TO SYSTEM CONFIRMATION", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 11.sp) }
             },
             dismissButton = {
                 TextButton(onClick = { confirming = false }) { Text("CANCEL", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 11.sp) }
@@ -286,6 +286,6 @@ private fun DuplicateReviewScreenPreview() {
             similarGroups = listOf(SimilarGroup(listOf(SimilarMember(items[0], 0), SimilarMember(items[1], 3), SimilarMember(items[2], 9)), items.first().contentUri)),
             hasScannedSimilar = true,
         ),
-        onBack = {}, onScanExact = {}, onScanSimilar = {}, onMoveToTrash = {},
+        onBack = {}, onScanExact = {}, onScanSimilar = {}, onDeleteCopies = {},
     )
 }

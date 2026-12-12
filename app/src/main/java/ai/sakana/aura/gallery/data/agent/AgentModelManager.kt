@@ -227,6 +227,9 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
     fun observeDownload(modelId: String) = workManager.getWorkInfosForUniqueWorkLiveData(workName(modelId))
     fun cancelDownload(modelId: String) = workManager.cancelUniqueWork(workName(modelId))
 
+    // Keep the stable unique-work name used by WorkManager across start/observe/cancel.
+    private fun workName(modelId: String): String = "aura-local-model-$modelId"
+
     private suspend fun verifiedBuiltInModelFile(spec: AgentModelSpec): File? {
         val file = File(appContext.filesDir, "ai-models/${spec.fileName}")
         val stamp = VerifiedModelFile(file.absolutePath, file.length(), file.lastModified())

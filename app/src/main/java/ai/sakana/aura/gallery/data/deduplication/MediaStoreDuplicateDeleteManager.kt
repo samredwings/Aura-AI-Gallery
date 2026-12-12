@@ -1,0 +1,97 @@
+package ai.sakana.aura.gallery.data.deduplication
+
+import android.Manifest
+import android.app.RecoverableSecurityException
+import android.content.Context
+import android.content.IntentSender
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal data class DuplicateDeleteResult(
+    val deletedCount: Int = 0,
+    val cancelled: Boolean = false,
+    val requiresLegacyWritePermission: Boolean = false,
+)
+
+internal object DuplicateDeletePlatformPolicy {
+    fun usesBulkSystemApproval(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.R
+    fun requiresLegacyWritePermission(sdkInt: Int): Boolean = sdkInt < Build.VERSION_CODES.Q
+}
+
+/** Deletes only MediaStore-backed duplicate candidates and always goes through platform consent. */
+internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
+    suspend fun delete(
+        contentUris: List<String>,
+        requestSystemApproval: suspend (IntentSender) -> Boolean,
+    ): DuplicateDeleteResult = withContext(Dispatchers.IO) {
+        val uris = contentUris.distinct().map(Uri::parse)
+        if (uris.isEmpty()) return@withContext DuplicateDeleteResult()
+        require(uris.all { it.scheme == "content" && it.authority == MediaStore.AUTHORITY }) {
+            "Optimize can permanently delete only media files managed by Android MediaStore."
+        }
+
+        if (DuplicateDeletePlatformPolicy.requiresLegacyWritePermission(Build.VERSION.SDK_INT) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return@withContext DuplicateDeleteResult(requiresLegacyWritePermission = true)
+        }
+
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> deleteWithBulkSystemApproval(uris, requestSystemApproval)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                var deleted = 0
+                for (uri in uris) {
+                    when (deleteOneWithRecoverableApproval(uri, requestSystemApproval)) {
+                        DeleteOneResult.DELETED -> deleted++
+                        DeleteOneResult.CANCELLED -> return@withContext DuplicateDeleteResult(deletedCount = deleted, cancelled = true)
+                        DeleteOneResult.NOT_FOUND -> Unit
+                    }
+                }
+                DuplicateDeleteResult(deletedCount = deleted)
+            }
+            else -> {
+                val deleted = uris.sumOf { context.contentResolver.delete(it, null, null).coerceAtLeast(0) }
+                DuplicateDeleteResult(deletedCount = deleted)
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun deleteWithBulkSystemApproval(
+        uris: List<Uri>,
+        requestSystemApproval: suspend (IntentSender) -> Boolean,
+    ): DuplicateDeleteResult {
+        val request = MediaStore.createDeleteRequest(context.contentResolver, uris)
+        return if (requestSystemApproval(request.intentSender)) {
+            DuplicateDeleteResult(deletedCount = uris.count { !stillExists(it) })
+        } else {
+            DuplicateDeleteResult(cancelled = true)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun deleteOneWithRecoverableApproval(
+        uri: Uri,
+        requestSystemApproval: suspend (IntentSender) -> Boolean,
+    ): DeleteOneResult {
+        return try {
+            if (context.contentResolver.delete(uri, null, null) > 0) DeleteOneResult.DELETED else DeleteOneResult.NOT_FOUND
+        } catch (recoverable: RecoverableSecurityException) {
+            val approved = requestSystemApproval(recoverable.userAction.actionIntent.intentSender)
+            if (!approved) return DeleteOneResult.CANCELLED
+            if (context.contentResolver.delete(uri, null, null) > 0) DeleteOneResult.DELETED else DeleteOneResult.NOT_FOUND
+        }
+    }
+
+    private fun stillExists(uri: Uri): Boolean = runCatching {
+        context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.moveToFirst() } ?: false
+    }.getOrDefault(true)
+
+    private enum class DeleteOneResult { DELETED, NOT_FOUND, CANCELLED }
+}
