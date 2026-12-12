@@ -70,7 +70,6 @@ internal class NcnnRuntimeLifecycleController(
             NcnnRuntimeState.NotLoaded,
             NcnnRuntimeState.Loading,
             -> Unit
-            else -> Unit
         }
 
         mutableState.value = NcnnRuntimeState.Loading

@@ -44,7 +44,7 @@ internal class OwnedResourceScope<T : Any>(
             try {
                 dispose(resource)
             } catch (error: Throwable) {
-                if (failure == null) failure = error else failure?.addSuppressed(error)
+                if (failure == null) failure = error else failure.addSuppressed(error)
             }
         }
         failure?.let { throw it }

@@ -1,21 +1,9 @@
-package ai.sakana.aura.gallery.data.backup
-
-import android.content.Context
-import android.net.Uri
-import android.database.Cursor
-import androidx.sqlite.db.SupportSQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteStatement
-import ai.sakana.aura.gallery.data.local.AuraGalleryDatabase
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.BufferedInputStream
+eredInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.OutputStream
-import java.io.File
 import java.io.IOException
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
@@ -28,7 +16,7 @@ import kotlinx.coroutines.withContext
 /** Manual, password-encrypted backup of all app-owned Room table rows (not the original media files). */
 @Singleton
 internal class EncryptedRoomBackupManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val room: AuraGalleryDatabase,
 ) {
     private val operationMutex = Mutex()
@@ -45,24 +33,24 @@ internal class EncryptedRoomBackupManager @Inject constructor(
 
     suspend fun restoreFrom(source: Uri, password: CharArray) = withContext(Dispatchers.IO) {
         operationMutex.withLock {
-            val compressed = File.createTempFile("aura-restore-", ".encdump", context.cacheDir)
-            try {
-                val input = context.contentResolver.openInputStream(source)
-                    ?: throw IOException("The selected backup file could not be opened.")
-                input.use { encrypted ->
-                    FileOutputStream(compressed).use { decrypted ->
-                        EncryptedBackupCipher.decrypt(encrypted, decrypted, password)
+            val input = context.contentResolver.openInputStream(source)
+                ?: throw IOException("The selected backup file could not be opened.")
+            input.use { encrypted ->
+                EncryptedBackupCipher.openDecryptedInputStream(encrypted, password).use { decrypted ->
+                    GZIPInputStream(BufferedInputStream(decrypted)).use { gzip ->
+                        DataInputStream(gzip).use { data ->
+                            restoreDatabaseDump(data) {
+                                // Finish AES-GCM authentication before marking the Room transaction
+                                // successful. No decrypted backup bytes are written to disk.
+                                val discard = ByteArray(64 * 1024)
+                                while (decrypted.read(discard) >= 0) Unit
+                                discard.fill(0)
+                            }
+                        }
                     }
                 }
-                FileInputStream(compressed).use { file ->
-                    GZIPInputStream(BufferedInputStream(file)).use { gzip ->
-                        DataInputStream(gzip).use { data -> restoreDatabaseDump(data) }
-                    }
-                }
-                room.invalidationTracker.refreshVersionsAsync()
-            } finally {
-                compressed.delete()
             }
+            room.invalidationTracker.refreshVersionsAsync()
         }
     }
 
@@ -101,7 +89,7 @@ internal class EncryptedRoomBackupManager @Inject constructor(
         }
     }
 
-    private fun restoreDatabaseDump(input: DataInputStream) {
+    private fun restoreDatabaseDump(input: DataInputStream, verifyAuthenticatedStream: () -> Unit) {
         val database = room.openHelper.writableDatabase
         val magic = ByteArray(DUMP_MAGIC.size)
         input.readFully(magic)
@@ -151,6 +139,7 @@ internal class EncryptedRoomBackupManager @Inject constructor(
                 }
             }
             require(input.read() == -1) { "The backup contains unexpected trailing data." }
+            verifyAuthenticatedStream()
             database.setTransactionSuccessful()
         } finally {
             database.endTransaction()

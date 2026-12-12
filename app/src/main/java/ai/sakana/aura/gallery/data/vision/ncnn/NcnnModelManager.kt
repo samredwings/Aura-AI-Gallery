@@ -14,7 +14,7 @@ import javax.inject.Singleton
  */
 @Singleton
 internal class NcnnModelManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val runtimeManager: NcnnRuntimeManager,
 ) {
     private val installer = NcnnModelInstaller(File(context.filesDir, MODEL_DIRECTORY))

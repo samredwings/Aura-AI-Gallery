@@ -86,7 +86,9 @@ class MediaItemDaoTest {
 
     @Test
     fun editHistoryIsBoundedPerPhotoAndRetainsTheNewestActiveEntry() = runBlocking {
-        val contentUri = mediaItem().contentUri
+        val media = mediaItem()
+        dao.upsertAll(listOf(media))
+        val contentUri = media.contentUri
         val editDao = database.editHistoryDao()
         repeat(EditHistoryDao.MAX_ENTRIES_PER_PHOTO + 5) { index ->
             editDao.insertActive(

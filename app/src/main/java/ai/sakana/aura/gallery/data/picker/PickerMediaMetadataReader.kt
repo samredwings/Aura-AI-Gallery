@@ -1,24 +1,4 @@
-package ai.sakana.aura.gallery.data.picker
 
-import android.content.Context
-import android.graphics.BitmapFactory
-import android.media.ExifInterface
-import android.media.MediaMetadataRetriever
-import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
-import android.provider.OpenableColumns
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import javax.inject.Inject
-import javax.inject.Singleton
-
-internal data class PickedMediaMetadata(
-    val displayName: String?,
     val mimeType: String?,
     val sizeBytes: Long,
     val dateTakenEpochMillis: Long,
@@ -172,7 +152,13 @@ class PickerMediaMetadataReader @Inject constructor(
     private fun readExifMetadata(uri: Uri): ExifMetadata? = runCatching {
         resolver.openInputStream(uri)?.use { input ->
             val exif = ExifInterface(input)
-            val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+            // OffsetTimeOriginal was added to the platform ExifInterface in API 30.
+            // Older devices still parse the original date tags using their local zone.
+            val offset = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+            } else {
+                null
+            }
             val dateTaken = listOf(
                 ExifInterface.TAG_DATETIME_ORIGINAL,
                 ExifInterface.TAG_DATETIME_DIGITIZED,

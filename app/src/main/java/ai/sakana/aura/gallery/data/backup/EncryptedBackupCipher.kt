@@ -3,6 +3,7 @@ package ai.sakana.aura.gallery.data.backup
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.InputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.security.SecureRandom
@@ -52,7 +53,8 @@ internal object EncryptedBackupCipher {
         }
     }
 
-    fun decrypt(input: InputStream, output: OutputStream, password: CharArray) {
+    /** Opens an authenticated streaming reader; consumers must read to EOF to verify the GCM tag. */
+    fun openDecryptedInputStream(input: InputStream, password: CharArray): InputStream {
         require(password.size >= MIN_PASSWORD_LENGTH) { "Enter the password used when this backup was created." }
         val buffered = if (input is BufferedInputStream) input else BufferedInputStream(input)
         val header = ByteArray(HEADER_BYTES)
@@ -67,26 +69,13 @@ internal object EncryptedBackupCipher {
         val salt = ByteArray(SALT_BYTES).also(headerBuffer::get)
         val nonce = ByteArray(NONCE_BYTES).also(headerBuffer::get)
         val cipher = createCipher(Cipher.DECRYPT_MODE, password, salt, nonce, iterations, header)
-        val encrypted = ByteArray(64 * 1024)
-        var totalPlaintext = 0L
-        while (true) {
-            val count = buffered.read(encrypted)
-            if (count < 0) break
-            val plaintext = cipher.update(encrypted, 0, count)
-            if (plaintext != null) {
-                totalPlaintext += plaintext.size
-                require(totalPlaintext <= MAX_PLAINTEXT_BYTES) { "The encrypted backup is larger than Aura supports." }
-                output.write(plaintext)
-                plaintext.fill(0)
-            }
+        return AuthenticatedDecryptingInputStream(buffered, cipher, MAX_PLAINTEXT_BYTES)
+    }
+
+    fun decrypt(input: InputStream, output: OutputStream, password: CharArray) {
+        openDecryptedInputStream(input, password).use { decrypted ->
+            decrypted.copyTo(LimitedOutputStream(output, MAX_PLAINTEXT_BYTES))
         }
-        // Do not use CipherInputStream for GCM verification: explicitly call doFinal so a bad
-        // authentication tag always fails before the caller opens or mutates the Room database.
-        val finalPlaintext = cipher.doFinal()
-        totalPlaintext += finalPlaintext.size
-        require(totalPlaintext <= MAX_PLAINTEXT_BYTES) { "The encrypted backup is larger than Aura supports." }
-        output.write(finalPlaintext)
-        finalPlaintext.fill(0)
         output.flush()
     }
 
@@ -112,6 +101,77 @@ internal object EncryptedBackupCipher {
         } finally {
             keyBytes.fill(0)
         }
+    }
+}
+
+private class AuthenticatedDecryptingInputStream(
+    private val source: InputStream,
+    private val cipher: Cipher,
+    private val maxPlaintextBytes: Long,
+) : InputStream() {
+    private val ciphertextBuffer = ByteArray(64 * 1024)
+    private var plaintextBuffer = ByteArray(0)
+    private var plaintextOffset = 0
+    private var totalPlaintextBytes = 0L
+    private var finalized = false
+    private var closed = false
+
+    override fun read(): Int {
+        val single = ByteArray(1)
+        val count = read(single, 0, 1)
+        return if (count < 0) -1 else single[0].toInt() and 0xff
+    }
+
+    override fun read(target: ByteArray, offset: Int, length: Int): Int {
+        if (closed) throw IOException("The encrypted backup stream is closed.")
+        if (offset < 0 || length < 0 || length > target.size - offset) throw IndexOutOfBoundsException()
+        if (length == 0) return 0
+        if (!preparePlaintext()) return -1
+
+        val count = minOf(length, plaintextBuffer.size - plaintextOffset)
+        plaintextBuffer.copyInto(target, offset, plaintextOffset, plaintextOffset + count)
+        plaintextOffset += count
+        return count
+    }
+
+    private fun preparePlaintext(): Boolean {
+        while (plaintextOffset >= plaintextBuffer.size && !finalized) {
+            plaintextBuffer.fill(0)
+            plaintextBuffer = ByteArray(0)
+            plaintextOffset = 0
+
+            val count = source.read(ciphertextBuffer)
+            if (count < 0) {
+                val finalBytes = try {
+                    cipher.doFinal()
+                } catch (failure: Exception) {
+                    throw IOException("The backup password is incorrect or the encrypted file was modified.", failure)
+                }
+                accountPlaintext(finalBytes.size)
+                plaintextBuffer = finalBytes
+                finalized = true
+            } else if (count > 0) {
+                val next = cipher.update(ciphertextBuffer, 0, count)
+                if (next != null && next.isNotEmpty()) {
+                    accountPlaintext(next.size)
+                    plaintextBuffer = next
+                }
+            }
+        }
+        return plaintextOffset < plaintextBuffer.size
+    }
+
+    private fun accountPlaintext(count: Int) {
+        totalPlaintextBytes += count
+        require(totalPlaintextBytes <= maxPlaintextBytes) { "The encrypted backup is larger than Aura supports." }
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        plaintextBuffer.fill(0)
+        ciphertextBuffer.fill(0)
+        source.close()
     }
 }
 
