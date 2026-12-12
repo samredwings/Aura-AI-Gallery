@@ -272,6 +272,7 @@ internal fun MediaViewerScreen(
                             }
                         }
                     },
+                )
                 }
             }
         }
