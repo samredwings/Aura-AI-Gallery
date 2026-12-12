@@ -2,7 +2,9 @@
     <string name="app_name">Aura AI Gallery</string>
     <string name="media_viewer_photo">Photo</string>
     <string name="media_viewer_loading_photo">Loading photo…</string>
-    <string name="media_viewer_loading_video">Loading video…</string>\n    <string name="media_viewer_unable_to_play_video">Unable to play this video.</string>\n    <string name="media_viewer_unable_to_load">Unable to load this photo.</string>
+    <string name="media_viewer_loading_video">Loading video…</string>
+    <string name="media_viewer_unable_to_play_video">Unable to play this video.</string>
+    <string name="media_viewer_unable_to_load">Unable to load this photo.</string>
     <string name="action_retry">Retry</string>
     <string name="nav_photos">Photos</string>
     <string name="nav_albums">Albums</string>
@@ -19,6 +21,14 @@
     <string name="nav_explore_subtitle">People, tools and visual intelligence</string>
     <string name="nav_agent">Aura Agent</string>
     <string name="nav_agent_subtitle">Your gallery, in conversation</string>
+    <string name="nav_people">People</string>
+    <string name="nav_people_subtitle">On-device face groups</string>
+    <string name="nav_ai_sets">AI Sets</string>
+    <string name="nav_ai_sets_subtitle">Scene &amp; continuation collections</string>
+    <string name="nav_image_studio">Image Studio</string>
+    <string name="nav_image_studio_subtitle">Generate new images from prompts</string>
+    <string name="nav_recently_deleted">Recently Deleted</string>
+    <string name="nav_recently_deleted_subtitle">Recover or permanently remove items</string>
     <string name="nav_generation">Generation Intelligence</string>
     <string name="nav_generation_subtitle">Characters and image lineage</string>
     <string name="nav_optimize">Optimize</string>
