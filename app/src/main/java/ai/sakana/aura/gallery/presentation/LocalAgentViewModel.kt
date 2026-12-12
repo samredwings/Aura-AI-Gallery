@@ -258,6 +258,8 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
+            _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3 0.6B…") }
+            unloadAfterCurrentTurn = false
             modelManager.selectBuiltInModel()
             refreshSelectedModelInfo()
             val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
@@ -827,6 +829,8 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
+            _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3 0.6B…") }
+            unloadAfterCurrentTurn = false
             modelManager.selectBuiltInModel()
             refreshSelectedModelInfo()
             val file = modelManager.selectedModelFile()
@@ -841,6 +845,8 @@ class LocalAgentViewModel @Inject constructor(
             try {
                 modelIdleUnloadJob?.cancel()
                 conversationGateway.close()
+                _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Removing custom model…") }
+                unloadAfterCurrentTurn = false
                 modelManager.removeCustomModel()
                 refreshSelectedModelInfo()
                 val file = modelManager.selectedModelFile()
@@ -858,7 +864,6 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun suspendModelForNavigation() {
-        unloadAfterCurrentTurn = true
         requestModelUnload("Agent screen closed.")
     }
 
@@ -922,6 +927,7 @@ class LocalAgentViewModel @Inject constructor(
             }
             modelIdleUnloadJob?.cancel()
             if (conversationGateway.isReady) conversationGateway.close()
+            unloadAfterCurrentTurn = false
             _state.update { current ->
                 current.copy(
                     isModelReady = false,
