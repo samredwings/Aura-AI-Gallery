@@ -25,9 +25,9 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
         val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_messages ADD COLUMN attachmentUrisJson TEXT NOT NULL DEFAULT '[]'")
-                db.execSQL("CREATE TABLE IF NOT EXISTS \`agent_edit_jobs\` (\`id\` TEXT NOT NULL, \`requestMessageId\` INTEGER, \`requestText\` TEXT NOT NULL, \`attachmentUrisJson\` TEXT NOT NULL, \`stage\` TEXT NOT NULL, \`planJson\` TEXT, \`previewContentUri\` TEXT, \`committedVersionContentUri\` TEXT, \`providerId\` TEXT, \`requiresCloudApproval\` INTEGER NOT NULL, \`cloudApprovedAtEpochMillis\` INTEGER, \`createdAtEpochMillis\` INTEGER NOT NULL, \`updatedAtEpochMillis\` INTEGER NOT NULL, \`errorMessage\` TEXT, PRIMARY KEY(\`id\`))")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_agent_edit_jobs_stage_updatedAtEpochMillis\` ON \`agent_edit_jobs\`(\`stage\`, \`updatedAtEpochMillis\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_agent_edit_jobs_requestMessageId\` ON \`agent_edit_jobs\`(\`requestMessageId\`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `agent_edit_jobs` (`id` TEXT NOT NULL, `requestMessageId` INTEGER, `requestText` TEXT NOT NULL, `attachmentUrisJson` TEXT NOT NULL, `stage` TEXT NOT NULL, `planJson` TEXT, `previewContentUri` TEXT, `committedVersionContentUri` TEXT, `providerId` TEXT, `requiresCloudApproval` INTEGER NOT NULL, `cloudApprovedAtEpochMillis` INTEGER, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, `errorMessage` TEXT, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_edit_jobs_stage_updatedAtEpochMillis` ON `agent_edit_jobs`(`stage`, `updatedAtEpochMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_edit_jobs_requestMessageId` ON `agent_edit_jobs`(`requestMessageId`)")
             }
         }
 
