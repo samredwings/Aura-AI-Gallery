@@ -3,6 +3,8 @@ package ai.sakana.aura.gallery.presentation
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.provider.Settings
 import android.net.Uri
@@ -899,7 +901,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onDeletePerson = viewModel::deletePerson,
                     )
                 }
-                Destination.GENERATION -> ScreenErrorBoundary(screenName = "Generation Intelligence", onRetry = { }) {
+                Destination.GENERATION -> ScreenErrorBoundary(screenName = "Generation Intelligence", onRetry = viewModel::refresh) {
                     GenerationIntelligenceScreen(
                         viewModel = generationViewModel,
                         items = visibleItems,
@@ -985,21 +987,71 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             containerColor = AuraTokens.Surface1,
             contentColor = AuraTokens.Paper,
         ) {
-            Text("Aura", Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontFamily = InstrumentSerif, fontSize = 25.sp)
-            SheetNavigationRow(stringResource(R.string.nav_photos), stringResource(R.string.nav_photos_subtitle), Icons.Outlined.GridView) {
-                destination = Destination.PHOTOS; selected = emptySet(); moreOpen = false
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text(
+                    "AURA  /  NAVIGATION",
+                    Modifier.padding(horizontal = 22.dp),
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.2.sp,
+                )
+                Text(
+                    "Aura",
+                    Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    color = AuraTokens.Paper,
+                    fontFamily = InstrumentSerif,
+                    fontSize = 28.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                SheetNavigationRow(stringResource(R.string.nav_photos), stringResource(R.string.nav_photos_subtitle), Icons.Outlined.GridView, selected = destination == Destination.PHOTOS) {
+                    destination = Destination.PHOTOS
+                    selected = emptySet()
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_albums), stringResource(R.string.nav_albums_subtitle), Icons.Outlined.Folder, selected = destination == Destination.ALBUMS) {
+                    destination = Destination.ALBUMS
+                    selected = emptySet()
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_explore), stringResource(R.string.nav_explore_subtitle), Icons.Outlined.Explore, selected = destination == Destination.EXPLORE) {
+                    destination = Destination.EXPLORE
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_agent), stringResource(R.string.nav_agent_subtitle), Icons.Outlined.AutoAwesome, selected = destination == Destination.AGENT) {
+                    moreOpen = false
+                    openAgent(agentContextMedia ?: agentShortcutMedia)
+                }
+                SheetNavigationRow(stringResource(R.string.nav_people), stringResource(R.string.nav_people_subtitle), Icons.Outlined.PeopleOutline, selected = destination == Destination.PEOPLE) {
+                    destination = Destination.PEOPLE
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_ai_sets), stringResource(R.string.nav_ai_sets_subtitle), Icons.Outlined.FolderSpecial, selected = destination == Destination.AI_SETS) {
+                    destination = Destination.AI_SETS
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_generation), stringResource(R.string.nav_generation_subtitle), Icons.Outlined.CollectionsBookmark, selected = destination == Destination.GENERATION) {
+                    destination = Destination.GENERATION
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_image_studio), stringResource(R.string.nav_image_studio_subtitle), Icons.Outlined.AutoFixHigh, selected = destination == Destination.IMAGE_STUDIO) {
+                    destination = Destination.IMAGE_STUDIO
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_optimize), stringResource(R.string.nav_optimize_subtitle), Icons.Outlined.Tune, selected = destination == Destination.OPTIMIZE) {
+                    destination = Destination.OPTIMIZE
+                    moreOpen = false
+                }
+                SheetNavigationRow(stringResource(R.string.nav_recently_deleted), stringResource(R.string.nav_recently_deleted_subtitle), Icons.Outlined.DeleteOutline, selected = showRecentlyDeleted) {
+                    moreOpen = false
+                    showRecentlyDeleted = true
+                }
+                SheetNavigationRow(stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Outlined.Settings, selected = destination == Destination.SETTINGS) {
+                    destination = Destination.SETTINGS
+                    moreOpen = false
+                }
+                Spacer(Modifier.height(22.dp))
             }
-            SheetNavigationRow(stringResource(R.string.nav_albums), stringResource(R.string.nav_albums_subtitle), Icons.Outlined.Folder) {
-                destination = Destination.ALBUMS; selected = emptySet(); moreOpen = false
-            }
-            SheetNavigationRow(stringResource(R.string.nav_explore), stringResource(R.string.nav_explore_subtitle), Icons.Outlined.Explore) {
-                destination = Destination.EXPLORE; moreOpen = false
-            }
-            SheetNavigationRow(stringResource(R.string.nav_agent), stringResource(R.string.nav_agent_subtitle), Icons.Outlined.AutoAwesome) { openAgent(agentContextMedia ?: agentShortcutMedia) }
-            SheetNavigationRow(stringResource(R.string.nav_generation), stringResource(R.string.nav_generation_subtitle), Icons.Outlined.CollectionsBookmark) { destination = Destination.GENERATION; moreOpen = false }
-            SheetNavigationRow(stringResource(R.string.nav_optimize), stringResource(R.string.nav_optimize_subtitle), Icons.Outlined.Tune) { destination = Destination.OPTIMIZE; moreOpen = false }
-            SheetNavigationRow(stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Outlined.Settings) { destination = Destination.SETTINGS; moreOpen = false }
-            Spacer(Modifier.height(18.dp))
         }
     }
 }
