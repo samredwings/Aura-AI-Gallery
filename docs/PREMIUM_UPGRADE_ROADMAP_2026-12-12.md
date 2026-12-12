@@ -1,9 +1,9 @@
 # Aura AI Gallery — Premium Upgrade Execution Plan
 
 **Source brief:** aura-ai-gallery-premium-upgrade.html  
-**Implementation baseline:** main at 4b2ee8d476ab0788dc67fb43c7f376f77132166a  
+**Implementation baseline reviewed:** main at 2eddfcdc11f740cb083319edd2bf97cd4af8f2ec
 **Execution policy:** direct commits to main; no task branches  
-**Last revalidated:** 12 December 2026
+**Last revalidated:** 13 December 2026
 
 This plan reconciles the premium-upgrade audit with docs/BUILD_COMPLETION_GUIDE_2026-12-11.md. The premium brief changes the order: establish release truth, automated visual protection, and localization/accessibility safeguards before the major Agent UI refactor.
 
@@ -32,7 +32,7 @@ S0 evidence from the implementation workspace: :app:check, debug and release JVM
 ### S1 — Agent-first product shell
 
 - [x] Remove the persistent AuraBottomBar; Photos, Albums and Explore remain reachable from the overflow navigation sheet on their primary screens, and secondary destinations are listed in the same sheet.
-- [ ] Replace the expandable FAB with one direct Aura Agent orb. Carry selected-photo context into the Agent; retain secondary shortcuts through long-press/context affordances.
+- [x] Replace the expandable FAB with one direct floating Aura Agent orb. The click path carries the current selected-media context into the Agent; secondary actions remain in their relevant destination screens rather than a competing orb menu.
 - [ ] Add a multi-photo picker limited to nine reviewed attachments, thumbnail strip, and removal controls.
 - [ ] Create a Room-backed edit-job lifecycle (Request → Plan → Preview → Review → Commit) with cancellation and explicit approval before any external upload.
 - [ ] Route erase, tone adjustments and supported edit engines through the shared Agent lifecycle without deleting existing LaMa, Colab, export, version-history or credential protections.
@@ -50,6 +50,8 @@ S0 evidence from the implementation workspace: :app:check, debug and release JVM
 - [ ] Apply splash, edge-to-edge and system-bar appearance consistently.
 
 ### S3 — Scale and media performance
+
+The 13 December 1,001-item API 35 emulator run failed the 95%-within-16-ms target (0% of 2,146 sampled frames); cold start and initial MediaStore scan also exceeded their recorded limits. This is emulator-only evidence and does not replace three warm physical-device runs. See [the detailed measurement](performance/scrolling-1000-items-2026-12-13.md).
 
 - [ ] Move large MediaStore collections to a Room-backed Paging 3 presentation pipeline and reconcile refreshes without duplicating originals.
 - [ ] Bound thumbnail loading/caching and use Coil's appropriate media/video components.
@@ -112,3 +114,14 @@ The tag workflow additionally requires a current-main tag, protected signing sec
 - Lighting correction remains OpenCV CLAHE, not a learned AI relighting model. Restore/enhance use Real-ESRGAN when it loads, with conservative classical fallbacks where documented; 2× upscale remains gated on the optional model and frame-count limit. Do not market these fallbacks as neural AI enhancement.
 - AI Erase network cancellation was already present on main (`executeCancellable` registers `invokeOnCancellation { call.cancel() }`, commit `c5f9d6c`); no duplicate cancellation code was added.
 - Verification: Colab notebook JSON and Python AST checks passed; Android unit tests and lint passed. The first combined Gradle invocation was killed during dependency/model preparation, then the unit-test and lint tasks were rerun separately and passed. Colab GPU runtime execution and real moving-text sample-video quality checks remain outstanding.
+
+
+## 13 December 2026 — reliability and product-state reconciliation
+
+- Fixed the Compose launch-overlay crash and added a startup regression test.
+- Made video keyframe indexing resumable beyond the first 100 videos and visible when a per-video skip or failure occurs.
+- Retained non-persistable Photo Picker media in app-private storage, and converted private file URIs to FileProvider content URIs when sharing/opening externally.
+- Corrected gallery refresh metrics to read the actual Room row count rather than an asynchronously updated StateFlow value.
+- Revalidated that Optimize has an explicit duplicate-copy delete confirmation plus Android system approval for MediaStore URIs; direct Agent deletion stays blocked.
+- Revalidated password-encrypted local Room database backup/restore. Original media files are not part of that backup. Cloud backup/provider sync remains intentionally deferred.
+- The video editor surface supports remove/replace text, lighting correction, restore, enhance and 2× upscale. Text masks use optical-flow propagation and frame-wise inpainting; this is not temporal video diffusion, so tracking drift/flicker remain possible. Lighting currently uses OpenCV correction, not learned AI relighting.

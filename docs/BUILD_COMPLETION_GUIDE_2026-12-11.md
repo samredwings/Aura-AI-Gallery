@@ -1,20 +1,26 @@
 # Aura AI Gallery — Build Completion and Release Acceptance Guide
 
-**Revalidated:** 11 December 2026  
+**Revalidated:** 13 December 2026
 **Repository:** `samredwings/Aura-AI-Gallery`  
 **Branch:** `main` (only live remote branch observed)  
-**Reviewed source HEAD:** `a835d16876286d91709f24572d802f2d96a52533`  
-**Latest matching Android CI:** [Run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) — **success**
+**Reviewed application-source checkpoint:** `2eddfcdc11f740cb083319edd2bf97cd4af8f2ec`
+**Matching Android CI:** [Run #492](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49019464260) — **pending at last check**
 
 This is the current execution document for taking the committed Android application from a green CI build to a product-complete, release-accepted build. It supersedes earlier build-status statements that refer to the 3–8 December source snapshots. It does not claim that unimplemented product requirements or physical-device gates have passed.
 
 ## 1. Current build verdict
 
-### Automated build status: passed
+### Local validation status: passed; matching GitHub Actions status pending
 
-The latest source commit is `a835d16876286d91709f24572d802f2d96a52533`, titled **fix: improve editing, recognition and navigation UX** (11 December 2026). Its matching Android workflow run #406 completed successfully on the exact SHA.
+The audited application-source checkpoint is `2eddfcdc11f740cb083319edd2bf97cd4af8f2ec` (13 December 2026). Its matching GitHub Android workflow run #492 was pending when last checked. The 11 December run #406 is historical green evidence only; it must not be presented as the current source result.
 
-All three jobs passed:
+Local gates passed on the audited source checkpoint: 501 debug unit tests, 501 release unit tests, 57/57 connected Android instrumentation tests on API 35, `:app:check`, `:app:lintDebug`, debug/release APK assembly and release AAB assembly. GitHub Actions remains pending for run #492.
+
+### Historical CI evidence — run #406 (11 December)
+
+The following table records what that older successful run covered; it is not the verification result for source checkpoint `2eddfdc`.
+
+All three jobs passed on that historical source:
 
 | CI job | Result | Verified scope |
 |---|---|---|
@@ -39,7 +45,7 @@ The distinction is important:
 
 ## 2. What the latest commit changed
 
-Commit `a835d16876286d91709f24572d802f2d96a52533` modified 11 source/test files.
+At the 11 December source checkpoint, commit `a835d16876286d91709f24572d802f2d96a52533` modified 11 source/test files.
 
 | Area | Change in the latest commit |
 |---|---|
@@ -85,8 +91,8 @@ The target is a native, photo-first Android application: no desktop dashboard la
 
 | Priority | Required completion | Current revalidation |
 |---|---|---|
-| P0 — navigation | Remove the persistent Photos/Albums/Explore bottom bar. | `GalleryScreen` still renders `AuraBottomBar` for non-Agent destinations; `GalleryNavigationComponents` still defines it. |
-| P0 — Agent entry | Replace the expandable edit/info/chat FAB menu with one direct floating Aura Agent action. | `FloatingAgentActions` still expands to Edit selected photo, media info and Chat. Pass selected-photo context to the Agent when opening it. |
+| P0 — navigation | Remove the persistent Photos/Albums/Explore bottom bar. | Done: active primary screens use the overflow navigation sheet; `AuraBottomBar` is only an unused definition, with no active call site. |
+| P0 — Agent entry | Replace the expandable edit/info/chat FAB menu with one direct floating Aura Agent action. | Done: one direct draggable orb opens Agent and passes current selected-media context. |
 | P0 — unified edit flow | Make the Agent the primary owner of erase, object/text removal, adjustments, replacement/background operations and supported generative edits. | Agent actions still route into standalone `AiEraseScreen` and `AuraEditorScreen`; keep LaMa/Colab/export/version logic, but orchestrate it from a shared Agent workspace. |
 | P0 — conversation media | Support photo attachments in the conversation and rich result cards for generated/edited outputs. | Selected media appears as an “OPEN PHOTO” context row outside the thread; `AgentThread` currently renders text/timestamp bubbles. `AgentComposer` has text entry and skill import, not a gallery attachment picker. |
 | P0 — result review | After an edit, show before/after comparison, retry/re-prompt, save as a new version and share. | Non-destructive saving and version history exist, but a generic inline before/after result-review stage is not evidenced. |
@@ -95,6 +101,20 @@ The target is a native, photo-first Android application: no desktop dashboard la
 | P1 — provider/settings | Provide one provider manager for LocalDream (offline), Colab and Hugging Face, plus Auto / On-device only / Online only processing policy and explicit per-operation cloud approval. | Colab settings are present; Hugging Face is configured through Image Studio separately; LocalDream and a unified provider/processing policy are not present in Settings. |
 | P1 — settings completeness | Add appropriate appearance, cache-management and permission-status controls. | Storage and diagnostics are present; dedicated cache-clear/appearance settings were not evidenced in the inspected screen. |
 | P1 — responsive/accessibility | Verify compact phones, large phones, tablets, landscape, TalkBack, keyboard navigation, touch targets and contrast. | Responsive tablet/landscape and full accessibility acceptance have not been demonstrated by the current source/CI audit. |
+
+
+### 13 December data-safety and media revalidation
+
+- **Optimize/storage (H1): implemented for duplicate candidates.** The duplicate-review UI lets the user keep one selected copy and permanently delete the other MediaStore-backed copies. Aura requires an in-app confirmation, then Android system approval (including API-specific recoverable/bulk request handling). The manager rejects Photo Picker and app-private file URIs; do not describe this as a universal file cleaner.
+- **Backup (H2): local database protection implemented; cloud backup remains deferred.** Settings offers password-encrypted Room database export/restore for Aura metadata and state. Original photos/videos remain in MediaStore and are not embedded in the backup; restore requires a compatible schema. No cloud provider sync is claimed.
+- **Startup crash:** `AuraLaunchOverlay` now uses a supported vector drawable; `MainActivityStartupTest` covers first Compose-frame launch.
+- **Video keyframe indexing:** uses resumable 100-item round-robin batches and surfaces current stage/first error. A real local MP4 test exercises frame extraction and the packaged embedding model.
+- **Picker/viewer:** non-persistable selected URIs are copied to private storage; sharing/open-in-app uses FileProvider URIs. Coil decode and share-URI access are covered on API 35.
+- **Agent safety wording:** the Agent still cannot perform deletion itself, but points users to Optimize for the separately confirmed MediaStore duplicate flow.
+- **Video editor limitations:** Remove/Replace text, Lighting, Restore, Enhance and 2× Upscale controls exist. Text masks are propagated by optical flow and inpainted frame-by-frame; this is not temporal video diffusion, so tracking drift/flicker remain possible. Lighting uses OpenCV correction, not a learned relighting model. Real Colab GPU sample-video quality remains open.
+
+The 13 December emulator performance result **fails** the M1 target. See [the measurement report](performance/scrolling-1000-items-2026-12-13.md); physical-device acceptance is still required. Two non-fatal R8 async-provider warnings remain during release shrinking.
+
 
 Source pointers:
 - [Gallery navigation and routes](../app/src/main/java/ai/sakana/aura/gallery/presentation/GalleryScreen.kt#L740)
@@ -232,7 +252,7 @@ For physical-device scrolling, follow [DEVICE_PERFORMANCE_VALIDATION.md](DEVICE_
 ## 9. Source-of-truth references
 
 - Current main source: https://github.com/samredwings/Aura-AI-Gallery/tree/main
-- Reviewed commit: https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533
+- Historical reviewed commit (11 December): https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533
 - Matching green CI: https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716
 - Project roadmap: [ROADMAP.md](../ROADMAP.md)
 - Architecture and milestone plan: [PROJECT_PLAN.md](PROJECT_PLAN.md)

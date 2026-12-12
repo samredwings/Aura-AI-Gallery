@@ -1,19 +1,31 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 11 December 2026
+**Last reconciled:** 13 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
-This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. See the [11 December build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the current implementation-to-release gap list.
+This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. See the [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md) and [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the implementation-to-release gap list.
 
 ## Current repository and CI status
 
 - GitHub's live branch inventory was rechecked on 11 December 2026: `main` is the only live remote branch. Routine implementation remains on `main`.
-- Current source HEAD: [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533), titled **fix: improve editing, recognition and navigation UX**.
-- Latest completed green verification: [Android workflow run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) passed on that exact source SHA. Jobs `verify`, Android API 34 instrumentation and Android API 36 instrumentation all completed successfully.
+- Application-source checkpoint reviewed for this reconciliation: [`2eddfcdc11f740cb083319edd2bf97cd4af8f2ec`](https://github.com/samredwings/Aura-AI-Gallery/commit/2eddfcdc11f740cb083319edd2bf97cd4af8f2ec).
+- Matching [Android workflow run #492](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49019464260) was pending when checked on 13 December 2026. Do not infer a green result from local verification. The older #406 success is historical evidence only.
 - The `verify` job passed Gradle-wrapper validation, benchmark-script fixtures, Kotlin source-integrity checks, compile/tests/lint, universal debug APK assembly and artifact validation, minified release APK assembly, generated-version validation, Room schema v14/v7 checks, schema-drift validation, Room migration instrumentation, and ARM64 debug APK ZIP/signature/alignment/ABI checks. Universal and ARM64 debug artifacts were uploaded.
 - Build configuration remains JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20, compile/target SDK 36 and Room v14. Main-push debug artifacts are retained for 14 days.
 - A green CI run verifies the exact commit's configured automated checks. It does not establish interactive permission acceptance on physical devices, real-device frame/memory/thermal performance, labelled recognition/editing quality, live Colab provider behavior or signed store-ready publication. The minified release APK in the verify job is an unsigned packaging/R8 check; the tag-triggered signed-release workflow needs protected signing secrets and a real tagged-release run.
+
+
+## 13 December 2026 — Re-audit snapshot
+
+- Local validation on source checkpoint `2eddfdc`: 501 debug unit tests, 501 release unit tests and 57/57 connected Android instrumentation tests passed on API 35. `:app:check`, `:app:lintDebug`, debug/release APK assembly and release AAB assembly passed. GitHub run #492 was pending; remote CI must be checked against the exact latest commit.
+- Fixed a cold-start Compose crash by switching the launch overlay to a supported vector drawable; a dedicated `MainActivityStartupTest` covers the first Compose frame.
+- Video keyframe indexing now uses a persisted round-robin cursor and 100-URI batches; the active video/stage and first skip/error reason are surfaced. A real MP4 integration test exercises MediaMetadataRetriever and the packaged scene-embedding model.
+- Photo Picker URIs are retained only when a read permission is actually persisted; otherwise a private copy is kept and exposed to sharing through FileProvider. A device test proves the copy decodes through Coil.
+- Refresh telemetry now queries the Room count directly instead of reading a potentially stale StateFlow snapshot. See [the December 13 benchmark report](docs/performance/scrolling-1000-items-2026-12-13.md): the API 35 x86_64 emulator failed the 95%/16-ms frame gate; physical-device acceptance remains open.
+- Optimize permanently deletes only reviewed MediaStore-backed duplicate copies and requires both an in-app confirmation and Android's system approval. The Agent itself remains blocked from direct delete operations.
+- Settings provides password-encrypted local Room database export/restore; original media bytes are not included. Cloud backup/provider sync is intentionally parked, not represented as implemented.
+
 
 ## M0 — Android build foundation
 
@@ -61,7 +73,8 @@ The main-push verification workflow builds a minified unsigned release APK for R
 
 - [x] Download the pinned MediaPipe MobileNet V3 Small float32 model and verify its SHA-256 before packaging.
 - [x] Generate normalized scene feature vectors locally for photos.
-- [x] Sample at most three evenly spaced video frames, enforce initial-analysis limits of 500 MB / 10 minutes, and aggregate frame features.
+- [x] Sample at most three evenly spaced video frames for initial scene analysis, enforce initial-analysis limits of 500 MB / 10 minutes, and aggregate frame features.
+- [x] Add a separate resumable keyframe index using round-robin batches of up to 100 video URIs, a persisted last-completed URI, per-video stage reporting and first failure/skip diagnostics.
 - [x] Skip oversized or overlong videos without retrying them as analysis failures; throttle persisted progress updates to every five items plus the final update.
 - [x] Persist scene embeddings and source fingerprints in Room.
 - [x] Generate visual-similarity candidate clusters with a deterministic clustering implementation.
@@ -97,8 +110,8 @@ The main-push verification workflow builds a minified unsigned release APK for R
 - [x] Keep exact duplicates distinct from recompressed/resized/visually similar candidates.
 - [x] Add exact/similar scan use cases, review UI and focused tests.
 - [x] Route the active Optimize destination to DuplicateReviewScreen; the unused legacy OptimizeScreen composable was removed.
-- [x] Move copies through recoverable Aura Trash only after explicit user review.
-- [x] Await Trash batch operations and invalidate stale groups after partial failures.
+- [x] Permanently delete selected MediaStore-backed duplicate copies only after explicit in-app review and Android system approval; picker/app-private URIs are rejected.
+- [x] Revalidate requested URIs against the currently visible library before the delete request; cancel safely on denied system approval and refresh after completion/partial deletion.
 - [ ] Test large-library duplicate scan time and memory on representative devices.
 
 ### Tone editing and export
@@ -125,7 +138,7 @@ The main-push verification workflow builds a minified unsigned release APK for R
 
 ## M4 — Optional cloud import, export and backup
 
-**Status: Parked / not started. It must not delay local gallery or recognition.**
+**Status: Cloud provider sync is parked / not started. Manual password-encrypted local Room backup/restore is implemented in Settings; it contains Aura database state and metadata, not original photo/video bytes.**
 
 - [ ] Choose a provider-neutral backup contract and data-retention model.
 - [ ] Implement real OAuth and provider-backed transfer for the selected provider.

@@ -70,11 +70,7 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
             "A valid frame bitmap is required for scene embedding."
         }
-        val vector = synchronized(inferenceLock) {
-            embedder.embed(BitmapImageBuilder(bitmap).build())
-                .embeddingResult().embeddings().firstOrNull()?.floatEmbedding()
-        } ?: throw IllegalStateException("The scene model returned no embedding vector.")
-        return averageAndNormalize(listOf(vector))
+        return averageAndNormalize(listOf(embedSceneVector(bitmap)))
     }
 
     fun analyze(item: MediaItem): MediaAnalysisResult {
@@ -84,12 +80,7 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         val faces = ArrayList<DetectedFace>()
         try {
             frames.forEach { (frameTimeMillis, bitmap) ->
-                val result = synchronized(inferenceLock) {
-                    embedder.embed(BitmapImageBuilder(bitmap).build())
-                }
-                val vector = result.embeddingResult().embeddings().firstOrNull()?.floatEmbedding()
-                    ?: throw IllegalStateException("The scene model returned no embedding vector.")
-                vectors += vector
+                vectors += embedSceneVector(bitmap)
                 val detected = Tasks.await(faceDetector.process(InputImage.fromBitmap(bitmap, 0)))
                 detected.forEachIndexed { faceIndex, face ->
                     val bounds = face.boundingBox
@@ -123,6 +114,18 @@ class OnDeviceMediaAnalyzer @Inject constructor(
             frames.forEach { (_, bitmap) -> if (!bitmap.isRecycled) bitmap.recycle() }
         }
         return MediaAnalysisResult(sceneVector = averageAndNormalize(vectors), detectedFaces = faces)
+    }
+
+    private fun embedSceneVector(bitmap: Bitmap): FloatArray = bitmap.withMediaPipeCompatibleBitmap { compatible ->
+        val image = BitmapImageBuilder(compatible).build()
+        try {
+            synchronized(inferenceLock) {
+                embedder.embed(image).embeddingResult().embeddings().firstOrNull()?.floatEmbedding()
+                    ?: throw IllegalStateException("The scene model returned no embedding vector.")
+            }
+        } finally {
+            image.close()
+        }
     }
 
     private fun faceLandmarks(face: Face): FaceLandmarks? {

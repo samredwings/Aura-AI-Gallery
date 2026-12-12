@@ -9,13 +9,13 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 17, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 11 December 2026
+## Repository status — 13 December 2026
 
-GitHub's live branch inventory was checked against the current remote: `main` is the only live branch. Continue routine implementation and documentation directly on `main`; historical branch names in archived handoffs are not active branches.
+The project continues directly on GitHub `main`; no task branch is required. This re-audit uses application-source checkpoint [`2eddfcdc11f740cb083319edd2bf97cd4af8f2ec`](https://github.com/samredwings/Aura-AI-Gallery/commit/2eddfcdc11f740cb083319edd2bf97cd4af8f2ec). The matching [Android verification run #492](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49019464260) was **pending** when checked on 13 December; local checks are not a substitute for that remote result.
 
-The latest source commit at this reconciliation is [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533), titled **fix: improve editing, recognition and navigation UX**. Its matching [Android verification run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) completed successfully on that exact SHA. The run passed source integrity, compile/tests/lint, universal and ARM64 debug APK packaging, minified release APK assembly, Room v14/v7 schema checks, API 35 migration instrumentation and Android API 34/36 instrumentation. CI is green for this source revision; physical-device acceptance and signed release publication remain separate gates.
+Local verification on the audited source: 501 debug unit tests and 501 release unit tests passed; 57/57 connected Android instrumentation tests passed on an Android 15/API 35 emulator; Android lint, `:app:check`, debug/release APK assembly and release AAB assembly passed. The 1,001-item emulator scroll benchmark did **not** meet the 95%-within-16-ms acceptance target; see [the dated benchmark evidence](docs/performance/scrolling-1000-items-2026-12-13.md). Physical-device performance and API 33/34/36 interactive permission acceptance remain open.
 
-See the [11 December build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the current gap audit and ordered completion checklist.
+See the [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md), the [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md), and the [device performance validation record](docs/DEVICE_PERFORMANCE_VALIDATION.md) for the current gap list and evidence.
 
 ## Signed releases
 
@@ -28,16 +28,18 @@ Version tags matching `v*` trigger the signed-release workflow. Configure GitHub
 - On-device scene feature extraction for photos and sampled video frames; visual similarity clusters are presented as suggestions and can be reviewed into user-managed AI Sets.
 - On-device face detection plus aligned SFace face embeddings. Candidate repeated-person groups are suggestions; users can save, rename, merge, split or remove saved People groups.
 - Room-backed Generation Intelligence: bounded ComfyUI/Automatic1111 PNG metadata import with unverified-by-default trust, user-managed fictional-character groups, manual confirmed lineage/relationships, and Smart Collections views in Albums/Explore. A bounded, user-triggered video keyframe feature index is also available; automatic changed-face character matching and cross-video character continuity remain future work.
-- Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Review actions use recoverable Aura Trash.
+- Exact duplicate detection using SHA-256 and similar-photo candidate grouping using perceptual hashes, Hamming distance and locality-sensitive hashing. Optimize can permanently delete reviewed MediaStore-backed duplicate copies only after Aura confirmation and Android system approval; Photo Picker/app-private URIs are not eligible for this path.
 - Non-destructive tone editing with Room-backed edit history, named presets and a per-photo **Version history** panel in the media viewer. Restore a saved derivative as another new MediaStore copy; the original and previously saved versions remain unchanged. Transparent sources retain alpha through PNG output, and opaque sources use JPEG.
 - Aura Local Agent with a local Qwen3 0.6B chat model, message-bubble chat UI, bounded structured actions, locally stored chat history and Markdown/text skill guidance. Model eligibility is gated by device RAM, app heap and 64-bit ABI before download or inference; cached model files are SHA-256-verified before runtime use.
 - Optional Google Colab GPU bridge setup in Aura Agent, with an authenticated HTTPS health handshake, encrypted local token storage, a user-owned SDXL inpainting notebook and a bounded multipart Android client. AI Erase now offers an explicit **On-device** or **Colab GPU** engine choice. Cloud execution sends only the selected image and reviewed mask after the user starts the action; each upload is capped at 15 MiB, returned dimensions must match the reviewed-mask geometry, and remote failures do not silently fall back to local inference.
 - AI Erase with a separate local LaMa inpainting model, manual masks, on-device OCR-assisted text/watermark region selection and separate edited versions. Both local and Colab results are saved as new MediaStore derivatives with Room version metadata; the source image is never overwritten. Canvas extension still requires a separate generative image model. Local model eligibility has explicit RAM, app-heap and ABI rules.
-- Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable physical-device scroll benchmark script.
+- AI Video Editor with text-body removal/replacement, frame-wise mask tracking and inpainting, lighting correction, restore, enhance and 2× upscale through the configured Colab processing path. The current tracker is optical-flow-assisted; scene cuts/occlusion can cause drift, frame-wise inpainting can flicker, and lighting uses OpenCV correction rather than a learned relighting model. Real Colab GPU quality acceptance remains open.
+- Password-encrypted local Room database export/restore from Settings. This saves Aura metadata and state, not original photos/videos. Cloud backup/provider sync remains intentionally parked.
+- Diagnostic and performance measurement hooks, an API 35 migration-test workflow, and a repeatable device scroll benchmark script.
 
-Initial media recognition samples at most three evenly spaced frames per eligible video, skips videos above 500 MB or ten minutes, and throttles persisted progress updates. Videos outside the initial-analysis limits are reported as skipped rather than retried as failures.
+Initial scene recognition samples at most three evenly spaced frames per eligible video, skips videos above 500 MB or ten minutes, and throttles persisted progress updates. A separate resumable keyframe feature index processes batches of up to 100 video URIs and persists its last completed URI. Videos outside initial-analysis limits are reported as skipped rather than retried as failures.
 
-These capabilities do not mean that every acceptance gate is closed. Scene/person clustering accuracy, AI Erase quality on a labelled real-photo set, the full export/revert workflow, API 33/34/36 permission acceptance and representative physical-device performance remain open. Cloud backup is intentionally parked; cloud provider flags remain disabled and local gallery/recognition must not depend on accounts.
+These capabilities do not mean that every acceptance gate is closed. Scene/person clustering accuracy, AI Erase and video-edit quality on labelled real samples, Colab GPU integration, the full export/revert workflow, API 33/34/36 interactive permission acceptance and representative physical-device performance remain open. The December 13 emulator scroll run failed its 95% frame-time gate and is not treated as physical-device evidence. Cloud backup is intentionally parked; local encrypted database backup is available, cloud provider flags remain disabled, and local gallery/recognition must not depend on accounts.
 
 ## Build and verify
 
@@ -75,7 +77,7 @@ Model binaries are downloaded or generated during the build/runtime flow and ver
 
 ## 11 December 2026 verification update
 
-The latest source revision is `a835d16876286d91709f24572d802f2d96a52533`. Android verification run #406 passed on that exact commit. The change improves rotated crop-preview geometry, reports recognition-work stages, makes newly saved edit derivatives open reliably before MediaStore refresh catches up, tightens lifecycle/permission refresh handling and improves People/Agent progress presentation. See the [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the remaining product and device acceptance gates.
+Historical 11 December source checkpoint: `a835d16876286d91709f24572d802f2d96a52533`; Android verification run #406 passed on that exact commit. The current source checkpoint and pending CI state are recorded at the top of this README and in the 13 December re-audit. The change improves rotated crop-preview geometry, reports recognition-work stages, makes newly saved edit derivatives open reliably before MediaStore refresh catches up, tightens lifecycle/permission refresh handling and improves People/Agent progress presentation. See the [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the remaining product and device acceptance gates.
 
 ## 4 December 2026 implementation update
 
