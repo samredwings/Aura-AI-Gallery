@@ -6,8 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentEditJobEntity::class, AgentMemoryEntity::class],
-    version = 16,
+    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentMemoryEntity::class],
+    version = 17,
     exportSchema = true,
 )
 abstract class AuraGalleryDatabase : RoomDatabase() {
@@ -19,10 +19,17 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun agentMemoryDao(): AgentMemoryDao
     abstract fun agentMessageDao(): AgentMessageDao
     abstract fun agentPendingActionDao(): AgentPendingActionDao
-    abstract fun agentEditJobDao(): AgentEditJobDao
     abstract fun generationIntelligenceDao(): GenerationIntelligenceDao
 
     companion object {
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // The edit-job stack was never connected to a user workflow; drop the unused table.
+                // Existing photo edits and the active Agent conversation/memory tables are untouched.
+                db.execSQL("DROP TABLE IF EXISTS agent_edit_jobs")
+            }
+        }
+
         val MIGRATION_15_16 = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `agent_memories` (`id` TEXT NOT NULL, `content` TEXT NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))")

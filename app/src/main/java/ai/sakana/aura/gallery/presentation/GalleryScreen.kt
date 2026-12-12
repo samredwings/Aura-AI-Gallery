@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +32,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -50,6 +54,8 @@ import ai.sakana.aura.gallery.ui.edit.ExportProgressSheet
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.grouping.MediaAlbum
+import ai.sakana.aura.gallery.domain.grouping.GalleryCollectionGrouping
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
@@ -67,6 +73,59 @@ import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
 import java.util.Locale
 import timber.log.Timber
 
+
+private val MediaItemRouteSaver: Saver<MediaItem?, Any> = mapSaver(
+    save = { item -> item?.let {
+        mapOf(
+            "id" to it.id, "uri" to it.contentUri, "name" to it.displayName, "mime" to it.mimeType,
+            "size" to it.sizeBytes, "taken" to it.dateTakenEpochMillis, "width" to it.width,
+            "height" to it.height, "favorite" to it.isFavorite, "type" to it.mediaType,
+            "bucket" to it.bucketName, "path" to it.relativePath, "duration" to it.durationMillis,
+            "trashed" to it.isTrashed, "trashedAt" to it.trashedAtEpochMillis,
+            "modified" to it.dateModifiedEpochMillis, "source" to it.sourceType,
+        )
+    } ?: emptyMap() },
+    restore = { saved ->
+        val uri = saved["uri"] as? String
+        if (uri.isNullOrBlank()) null else MediaItem(
+            id = saved["id"] as? Long ?: 0L,
+            contentUri = uri,
+            displayName = saved["name"] as? String,
+            mimeType = saved["mime"] as? String,
+            sizeBytes = saved["size"] as? Long ?: 0L,
+            dateTakenEpochMillis = saved["taken"] as? Long ?: 0L,
+            width = saved["width"] as? Int ?: 0,
+            height = saved["height"] as? Int ?: 0,
+            isFavorite = saved["favorite"] as? Boolean ?: false,
+            mediaType = saved["type"] as? String ?: "IMAGE",
+            bucketName = saved["bucket"] as? String ?: "Other",
+            relativePath = saved["path"] as? String ?: "",
+            durationMillis = saved["duration"] as? Long ?: 0L,
+            isTrashed = saved["trashed"] as? Boolean ?: false,
+            trashedAtEpochMillis = saved["trashedAt"] as? Long ?: 0L,
+            dateModifiedEpochMillis = saved["modified"] as? Long ?: 0L,
+            sourceType = saved["source"] as? String ?: "MEDIA_STORE",
+        )
+    },
+)
+
+private val MediaAlbumRouteSaver: Saver<MediaAlbum?, Any> = mapSaver(
+    save = { album -> album?.let {
+        mapOf("title" to it.title, "virtual" to it.isVirtual, "key" to it.stableKey)
+    } ?: emptyMap() },
+    restore = { saved ->
+        val title = saved["title"] as? String
+        if (title.isNullOrBlank()) null else {
+            val isVirtual = saved["virtual"] as? Boolean ?: false
+            val key = saved["key"] as? String ?: "virtual:$title"
+            val members = if (isVirtual) emptyList() else listOf(
+                MediaItem(Long.MIN_VALUE, "content://aura/album-restore", null, null, 0L, 0L, 0, 0, false,
+                    relativePath = key.removePrefix("folder:")),
+            )
+            MediaAlbum(title, members, isVirtual)
+        }
+    },
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -201,21 +260,27 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val recognitionProgress by viewModel.recognitionProgress.collectAsState()
     val duplicateReviewState by viewModel.duplicateReviewState.collectAsState()
     val exportProgress by viewModel.exportProgress.collectAsState()
-    var destination by remember { mutableStateOf(Destination.PHOTOS) }
+    var destination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
+    val photosGridState = rememberLazyGridState()
     var agentReturnDestination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
-    var filter by remember { mutableStateOf(LibraryFilter.ALL) }
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     val agentShortcutMedia = remember(selected, visibleItems) {
         selected.singleOrNull()?.let { uri -> visibleItems.firstOrNull { it.contentUri == uri } }
     }
-    var activeAlbum by remember { mutableStateOf<ai.sakana.aura.gallery.domain.grouping.MediaAlbum?>(null) }
+    var activeAlbum by rememberSaveable(stateSaver = MediaAlbumRouteSaver) { mutableStateOf<MediaAlbum?>(null) }
+    LaunchedEffect(visibleItems, activeAlbum?.stableKey) {
+        val restoredKey = activeAlbum?.stableKey ?: return@LaunchedEffect
+        val resolved = GalleryCollectionGrouping.buildAlbums(visibleItems).firstOrNull { it.stableKey == restoredKey }
+        if (resolved != null && activeAlbum != resolved) activeAlbum = resolved
+    }
     var showRecentlyDeleted by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<MediaItem?>(null) }
+    var viewing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
     var agentContextMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showMediaInfoInitially by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<MediaItem?>(null) }
-    var videoEditing by remember { mutableStateOf<MediaItem?>(null) }
-    var aiErasing by remember { mutableStateOf<MediaItem?>(null) }
+    var editing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
+    var videoEditing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
+    var aiErasing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
     var aiErasePrompt by remember { mutableStateOf("Remove the highlighted object, text or watermark from this photo.") }
     var continuationShotSuggestions by remember { mutableStateOf<List<ShotSequence>>(emptyList()) }
     var showContinuationShotReview by rememberSaveable { mutableStateOf(false) }
@@ -233,6 +298,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+    var pendingAgentNavigationScreen by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun openAgent(media: MediaItem? = null) {
         agentReturnDestination = destination.takeUnless { it == Destination.AGENT } ?: Destination.PHOTOS
@@ -240,6 +306,40 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         selected = emptySet()
         moreOpen = false
         destination = Destination.AGENT
+    }
+
+    fun applyAgentNavigation(screen: String): String {
+        when (screen.trim().lowercase(Locale.ROOT).replace(' ', '_')) {
+            "photos", "library", "gallery", "favorites", "favourites", "videos" -> {
+                destination = Destination.PHOTOS
+                filter = when (screen.trim().lowercase(Locale.ROOT)) {
+                    "favorites", "favourites" -> LibraryFilter.FAVORITES
+                    "videos" -> LibraryFilter.VIDEOS
+                    else -> LibraryFilter.ALL
+                }
+                showRecentlyDeleted = false
+            }
+            "albums" -> destination = Destination.ALBUMS
+            "explore" -> destination = Destination.EXPLORE
+            "people" -> destination = Destination.PEOPLE
+            "ai_sets", "sets" -> destination = Destination.AI_SETS
+            "optimize", "duplicates" -> destination = Destination.OPTIMIZE
+            "settings" -> destination = Destination.SETTINGS
+            "recently_deleted", "trash", "recycle_bin" -> showRecentlyDeleted = true
+            "agent" -> openAgent(agentContextMedia ?: agentShortcutMedia)
+            else -> error("Aura doesn't have a screen named $screen.")
+        }
+        return "Opened $screen."
+    }
+
+    fun requestAgentNavigation(screen: String): String {
+        val hasBlockingOverlay = viewing != null || editing != null || videoEditing != null ||
+            aiErasing != null || activeAlbum != null || showRecentlyDeleted || pendingTrashUris != null
+        if (hasBlockingOverlay) {
+            pendingAgentNavigationScreen = screen
+            return "Navigation to $screen needs your confirmation because a media viewer, album or editor is open. Nothing was closed or changed yet."
+        }
+        return applyAgentNavigation(screen)
     }
 
     fun openSavedVersion(uri: String, operation: String) {
@@ -476,28 +576,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             val args = action.arguments
             val result = try {
                 val value = when (action.tool) {
-                    "navigate" -> {
-                        when (args["screen"].orEmpty().lowercase(Locale.ROOT).replace(' ', '_')) {
-                            "photos", "library", "gallery", "favorites", "favourites", "videos" -> {
-                                destination = Destination.PHOTOS
-                                filter = when (args["screen"]?.lowercase(Locale.ROOT)) {
-                                    "favorites", "favourites" -> LibraryFilter.FAVORITES
-                                    "videos" -> LibraryFilter.VIDEOS
-                                    else -> LibraryFilter.ALL
-                                }
-                            }
-                            "albums" -> destination = Destination.ALBUMS
-                            "explore" -> destination = Destination.EXPLORE
-                            "people" -> destination = Destination.PEOPLE
-                            "ai_sets", "sets" -> destination = Destination.AI_SETS
-                            "optimize", "duplicates" -> destination = Destination.OPTIMIZE
-                            "settings" -> destination = Destination.SETTINGS
-                            "recently_deleted", "trash", "recycle_bin" -> showRecentlyDeleted = true
-                            "agent" -> openAgent(agentContextMedia ?: agentShortcutMedia)
-                            else -> error("Aura doesn't have a screen named ${args["screen"].orEmpty()}.")
-                        }
-                        "Opened ${args["screen"] ?: "the requested Aura screen"}."
-                    }
+                    "navigate" -> requestAgentNavigation(args["screen"].orEmpty())
                     "search_media" -> {
                         val matches = AgentMediaSearch.matchingMedia(args["query"].orEmpty(), args["media_type"].orEmpty(), visibleItems)
                             .sortedByDescending(MediaItem::dateTakenEpochMillis).take(16)
@@ -741,6 +820,37 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )
     }
 
+    if (pendingAgentNavigationScreen != null) {
+        val requestedScreen = pendingAgentNavigationScreen.orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingAgentNavigationScreen = null },
+            title = { Text("Leave the current media screen?") },
+            text = {
+                Text("Aura is ready to open '$requestedScreen'. Leaving now closes the current viewer/editor. Any unsaved edits will be discarded; the original media stays unchanged.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = pendingAgentNavigationScreen ?: return@TextButton
+                    pendingAgentNavigationScreen = null
+                    aiEraseViewModel.cancelProcessing()
+                    videoEditorViewModel.cancelProcessing()
+                    viewing = null
+                    editing = null
+                    videoEditing = null
+                    aiErasing = null
+                    activeAlbum = null
+                    showRecentlyDeleted = false
+                    pendingTrashUris = null
+                    val result = applyAgentNavigation(target)
+                    agentViewModel.addSystemMessage("Navigation confirmed. $result")
+                }) { Text("LEAVE AND OPEN") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingAgentNavigationScreen = null }) { Text("STAY HERE") }
+            },
+        )
+    }
+
     if (videoEditing != null) {
         ScreenErrorBoundary(
             screenName = "Video editor",
@@ -901,6 +1011,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             when (destination) {
                 Destination.PHOTOS -> ScreenErrorBoundary(screenName = "Library", onRetry = viewModel::refresh) {
                     LibraryScreen(
+                    gridState = photosGridState,
                     items = visibleItems,
                     access = access,
                     accessPermanentlyDenied = permissionPermanentlyDenied,
@@ -926,7 +1037,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onMore = { moreOpen = true },
                     )
                 }
-                Destination.ALBUMS -> ScreenErrorBoundary(screenName = "Albums", errorMessage = error, onRetry = viewModel::refresh) {
+                Destination.ALBUMS -> ScreenErrorBoundary(screenName = "Albums", errorMessage = error, onRetry = viewModel::refresh, onDismissError = viewModel::clearError) {
                     AlbumsScreen(
                     items = visibleItems,
                     onOpenAlbum = { activeAlbum = it },
@@ -936,7 +1047,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onOpenGenerationIntelligence = { destination = Destination.GENERATION },
                     )
                 }
-                Destination.EXPLORE -> ScreenErrorBoundary(screenName = "Explore", errorMessage = error, onRetry = viewModel::refresh) {
+                Destination.EXPLORE -> ScreenErrorBoundary(screenName = "Explore", errorMessage = error, onRetry = viewModel::refresh, onDismissError = viewModel::clearError) {
                     AuraExploreScreen(
                         mediaCount = visibleItems.size,
                         peopleCount = visibleSavedPeople.size,
@@ -1073,7 +1184,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onDismissError = viewModel::clearError,
                     )
                 }
-                Destination.OPTIMIZE -> ScreenErrorBoundary(screenName = "Duplicate review", errorMessage = error, onRetry = viewModel::refresh) {
+                Destination.OPTIMIZE -> ScreenErrorBoundary(screenName = "Duplicate review", errorMessage = error, onRetry = viewModel::refresh, onDismissError = viewModel::clearError) {
                     DuplicateReviewScreen(
                         state = duplicateReviewState,
                         onBack = { destination = Destination.EXPLORE },
@@ -1095,7 +1206,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         },
                     )
                 }
-                Destination.SETTINGS -> ScreenErrorBoundary(screenName = "Settings", errorMessage = error, onRetry = viewModel::refresh) {
+                Destination.SETTINGS -> ScreenErrorBoundary(screenName = "Settings", errorMessage = error, onRetry = viewModel::refresh, onDismissError = viewModel::clearError) {
                     SettingsScreen(context, visibleItems, onBack = { destination = Destination.EXPLORE })
                 }
             }

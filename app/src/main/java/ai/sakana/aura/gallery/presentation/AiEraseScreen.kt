@@ -45,6 +45,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
@@ -74,6 +76,55 @@ import ai.sakana.aura.gallery.domain.editing.AiEraseEngineRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+import kotlin.math.ceil
+
+/** Stores normalized pointer coordinates (not canvas pixels) so brush masks survive rotation/resizing. */
+private fun decodeNormalizedEraseStroke(encoded: String): List<androidx.compose.ui.geometry.Offset> =
+    if (encoded.isEmpty()) emptyList() else encoded.split(';').mapNotNull { point ->
+        val coordinates = point.split(',', limit = 2)
+        val x = coordinates.getOrNull(0)?.toFloatOrNull()
+        val y = coordinates.getOrNull(1)?.toFloatOrNull()
+        if (x == null || y == null || !x.isFinite() || !y.isFinite()) null
+        else androidx.compose.ui.geometry.Offset(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+    }
+
+private val NormalizedEraseStrokeSaver: Saver<List<androidx.compose.ui.geometry.Offset>, String> = Saver(
+    save = { stroke -> stroke.joinToString(";") { "${it.x},${it.y}" } },
+    restore = ::decodeNormalizedEraseStroke,
+)
+
+private val NormalizedEraseStrokesSaver: Saver<List<List<androidx.compose.ui.geometry.Offset>>, String> = Saver(
+    save = { strokes ->
+        val total = strokes.sumOf { it.size }
+        val stride = max(1, ceil(total / 6_000f).toInt())
+        strokes.joinToString("|") { stroke ->
+            stroke.mapIndexedNotNull { index, point ->
+                if (index % stride == 0 || index == stroke.lastIndex) "${point.x},${point.y}" else null
+            }.joinToString(";")
+        }
+    },
+    restore = { encoded ->
+        if (encoded.isEmpty()) emptyList() else encoded.split('|')
+            .map(::decodeNormalizedEraseStroke)
+            .filter { it.isNotEmpty() }
+    },
+)
+
+private val NormalizedTextRegionsSaver: Saver<List<NormalizedTextRect>, String> = Saver(
+    save = { regions -> regions.joinToString(";") { "${it.left},${it.top},${it.right},${it.bottom}" } },
+    restore = { encoded ->
+        if (encoded.isEmpty()) emptyList() else encoded.split(';').mapNotNull { region ->
+            val values = region.split(',').mapNotNull(String::toFloatOrNull)
+            if (values.size != 4 || values.any { !it.isFinite() }) null else {
+                val left = values[0].coerceIn(0f, 1f)
+                val top = values[1].coerceIn(0f, 1f)
+                val right = values[2].coerceIn(left, 1f)
+                val bottom = values[3].coerceIn(top, 1f)
+                NormalizedTextRect(left, top, right, bottom)
+            }
+        }
+    },
+)
 
 @Composable
 internal fun AiEraseScreen(
@@ -92,7 +143,7 @@ internal fun AiEraseScreen(
         AiEraseRequestRules.shouldAutoDetectText(requestPrompt)
     }
     val eraseState by viewModel.state.collectAsState()
-    var selectedEngine by remember(item.contentUri) {
+    var selectedEngine by rememberSaveable(item.contentUri) {
         mutableStateOf(if (!modelReady && eraseState.colabConfigured) AiEraseEngine.COLAB_GPU else AiEraseEngine.ON_DEVICE)
     }
     LaunchedEffect(item.contentUri) { viewModel.refreshColabConfiguration() }
@@ -102,10 +153,16 @@ internal fun AiEraseScreen(
     var bitmap by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
     var loadError by remember(item.contentUri) { mutableStateOf<String?>(null) }
     var isDetectingText by remember { mutableStateOf(false) }
-    var strokes by remember { mutableStateOf<List<List<androidx.compose.ui.geometry.Offset>>>(emptyList()) }
-    var activeStroke by remember { mutableStateOf<List<androidx.compose.ui.geometry.Offset>>(emptyList()) }
-    var textRegions by remember { mutableStateOf<List<NormalizedTextRect>>(emptyList()) }
-    var automaticTextDetectionStarted by remember(item.contentUri) { mutableStateOf(false) }
+    var strokes by rememberSaveable(item.contentUri, stateSaver = NormalizedEraseStrokesSaver) {
+        mutableStateOf<List<List<androidx.compose.ui.geometry.Offset>>>(emptyList())
+    }
+    var activeStroke by rememberSaveable(item.contentUri, stateSaver = NormalizedEraseStrokeSaver) {
+        mutableStateOf<List<androidx.compose.ui.geometry.Offset>>(emptyList())
+    }
+    var textRegions by rememberSaveable(item.contentUri, stateSaver = NormalizedTextRegionsSaver) {
+        mutableStateOf<List<NormalizedTextRect>>(emptyList())
+    }
+    var automaticTextDetectionStarted by rememberSaveable(item.contentUri) { mutableStateOf(false) }
 
     DisposableEffect(bitmap) {
         val ownedPreview = bitmap

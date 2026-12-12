@@ -87,6 +87,33 @@ class AuraGalleryDatabaseMigrationTest {
 
 
     @Test
+    fun migration16To17_dropsUnwiredAgentEditJobsAndPreservesGalleryAndAgentMemory() {
+        helper.createDatabase(TEST_DATABASE, 16).apply {
+            insertMedia("content://aura/migration-v16-v17")
+            execSQL("INSERT INTO agent_memories (id, content, createdAtEpochMillis, updatedAtEpochMillis) VALUES ('memory-v16', 'keep this memory', 10, 20)")
+            execSQL("INSERT INTO agent_edit_jobs (id, requestMessageId, requestText, attachmentUrisJson, stage, planJson, previewContentUri, committedVersionContentUri, providerId, requiresCloudApproval, cloudApprovedAtEpochMillis, createdAtEpochMillis, updatedAtEpochMillis, errorMessage) VALUES ('unused-job', NULL, 'unused', '[]', 'REQUEST', NULL, NULL, NULL, NULL, 1, NULL, 10, 10, NULL)")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            17,
+            true,
+            AuraGalleryDatabase.MIGRATION_16_17,
+        )
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v16-v17")
+            assertTableMissing(migrated, "agent_edit_jobs")
+            migrated.query("SELECT content FROM agent_memories WHERE id = 'memory-v16'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("keep this memory", cursor.getString(0))
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
     fun migration11To12_addsGenerationIntelligenceWithoutChangingExistingMedia() {
         helper.createDatabase(TEST_DATABASE, 11).apply {
             insertMedia("content://aura/migration-v11-v12")
@@ -406,6 +433,15 @@ class AuraGalleryDatabaseMigrationTest {
             assertTrue("Expected column $columnName in $tableName after migration", found)
         }
     }
+    private fun assertTableMissing(database: SupportSQLiteDatabase, tableName: String) {
+        database.query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            arrayOf(tableName),
+        ).use { cursor ->
+            assertTrue("Expected table $tableName to be removed by migration", !cursor.moveToFirst())
+        }
+    }
+
     private fun assertTableExists(database: SupportSQLiteDatabase, tableName: String) {
         database.query(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",

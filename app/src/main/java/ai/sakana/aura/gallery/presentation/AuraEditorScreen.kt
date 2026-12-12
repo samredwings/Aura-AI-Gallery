@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,19 +120,19 @@ internal fun AuraEditorScreen(
     onDismissAgentActions: () -> Unit,
     onStartAiErase: (String) -> Unit,
 ) {
-    var brightness by remember(item.contentUri) { mutableFloatStateOf(0f) }
-    var contrast by remember(item.contentUri) { mutableFloatStateOf(0f) }
-    var saturation by remember(item.contentUri) { mutableFloatStateOf(0f) }
-    var warmth by remember(item.contentUri) { mutableFloatStateOf(0f) }
-    var restoredHistory by remember(item.contentUri) { mutableStateOf(false) }
+    var brightness by rememberSaveable(item.contentUri) { mutableFloatStateOf(0f) }
+    var contrast by rememberSaveable(item.contentUri) { mutableFloatStateOf(0f) }
+    var saturation by rememberSaveable(item.contentUri) { mutableFloatStateOf(0f) }
+    var warmth by rememberSaveable(item.contentUri) { mutableFloatStateOf(0f) }
+    var restoredHistory by rememberSaveable(item.contentUri) { mutableStateOf(false) }
     var compareOriginal by remember { mutableStateOf(false) }
     var showAiEditInfo by remember { mutableStateOf(false) }
-    var editorMode by remember { mutableStateOf(EditorMode.ADJUST) }
-    var rotationDegrees by remember(item.contentUri) { mutableIntStateOf(0) }
-    var cropAspectRatio by remember(item.contentUri) { mutableStateOf<Float?>(null) }
-    var selectedAiTool by remember { mutableStateOf("") }
-    var activeToneTool by remember { mutableStateOf(ToneTool.BRIGHTNESS) }
-    var showPresetsPanel by remember { mutableStateOf(false) }
+    var editorMode by rememberSaveable(item.contentUri) { mutableStateOf(EditorMode.ADJUST) }
+    var rotationDegrees by rememberSaveable(item.contentUri) { mutableIntStateOf(0) }
+    var cropAspectRatio by rememberSaveable(item.contentUri) { mutableStateOf<Float?>(null) }
+    var selectedAiTool by rememberSaveable(item.contentUri) { mutableStateOf("") }
+    var activeToneTool by rememberSaveable(item.contentUri) { mutableStateOf(ToneTool.BRIGHTNESS) }
+    var showPresetsPanel by rememberSaveable(item.contentUri) { mutableStateOf(false) }
     val context = LocalContext.current
     val params = remember(brightness, contrast, saturation, warmth) {
         EditParams(brightness, contrast, saturation, warmth)
@@ -482,7 +483,7 @@ private fun EditorAuraChatPanel(
     onApproveActions: () -> Unit,
     onDismissActions: () -> Unit,
 ) {
-    var draft by remember(item.contentUri) { mutableStateOf("") }
+    var draft by rememberSaveable(item.contentUri) { mutableStateOf("") }
     val listState = rememberLazyListState()
     LaunchedEffect(state.messages.lastOrNull()?.id, state.streamingMessage, state.isThinking, state.modelError) {
         val extraRows = if (!state.streamingMessage.isNullOrBlank() || state.isThinking) 1 else 0

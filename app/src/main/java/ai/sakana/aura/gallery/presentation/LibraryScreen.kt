@@ -35,6 +35,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
@@ -113,6 +114,7 @@ private const val DEFAULT_GRID_COLUMNS = 3
 
 @Composable
 internal fun LibraryScreen(
+    gridState: LazyGridState,
     items: List<MediaItem>,
     access: MediaAccessLevel,
     accessPermanentlyDenied: Boolean = false,
@@ -273,6 +275,7 @@ internal fun LibraryScreen(
             }
             filtered.isEmpty() -> EmptyGallery(onChooseMedia)
             else -> DateGroupedMediaGrid(
+                gridState = gridState,
                 items = filtered,
                 refreshing = refreshing,
                 onRefresh = onRefresh,
@@ -335,8 +338,8 @@ internal fun DateGroupedMediaGrid(
     onRefresh: () -> Unit = {},
     columnCount: Int = DEFAULT_GRID_COLUMNS,
     onColumnCountChange: (Int) -> Unit = {},
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
-    val gridState = rememberLazyGridState()
     val latestColumnCount by rememberUpdatedState(columnCount)
     val latestOnColumnCountChange by rememberUpdatedState(onColumnCountChange)
     var pinchAccumulatedScale by remember { mutableFloatStateOf(1f) }
