@@ -1,186 +1,154 @@
-rememberSaveable { mutableStateOf<Long?>(null) }
-    var relationType by rememberSaveable { mutableStateOf("DERIVED_FROM") }
-    val pngItems = remember(items) { items.filter { !it.isVideo && it.mimeType == "image/png" } }
-    val mediaById = remember(items) { items.associateBy(MediaItem::id) }
-    val provenanceByMedia = remember(provenance) { provenance.associateBy(GenerationProvenanceEntity::mediaItemId) }
-    var relationshipFilter by remember(initialRelationshipFilter) { mutableStateOf(initialRelationshipFilter) }
-    val filteredRelationships = relationships.filter { relation ->
-        when (relationshipFilter) {
-            null -> true
-            "GENERATION_SETS" -> relation.relationshipType in setOf("DERIVED_FROM", "SAME_GENERATION_JOB")
-            else -> relation.relationshipType == relationshipFilter
-        }
+package ai.sakana.aura.gallery.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PeopleOutline
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ai.sakana.aura.gallery.data.local.GenerationCharacterEntity
+import ai.sakana.aura.gallery.data.local.GenerationCharacterMemberEntity
+import ai.sakana.aura.gallery.data.local.GenerationCharacterReferenceEntity
+import ai.sakana.aura.gallery.data.local.GenerationProvenanceEntity
+import ai.sakana.aura.gallery.data.local.MediaRelationshipEntity
+import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.JetBrainsMono
+import ai.sakana.aura.gallery.design.Manrope
+import ai.sakana.aura.gallery.domain.model.MediaItem
+
+private enum class GenerationTab(val label: String) { COLLECTIONS("Collections"), CHARACTERS("Characters"), LINEAGE("Lineage") }
+
+@Composable
+fun GenerationIntelligenceScreen(
+    viewModel: GenerationIntelligenceViewModel,
+    items: List<MediaItem>,
+    onBack: () -> Unit,
+    onOpenPeople: () -> Unit,
+    onOpenAiSets: () -> Unit,
+    isLibraryComplete: Boolean = true,
+) {
+    val characters by viewModel.characters.collectAsState()
+    val members by viewModel.characterMembers.collectAsState()
+    val references by viewModel.characterReferences.collectAsState()
+    val relationships by viewModel.relationships.collectAsState()
+    val provenance by viewModel.provenance.collectAsState()
+    val videoKeyframeCount by viewModel.videoKeyframeCount.collectAsState()
+    val videoIndexState by viewModel.videoKeyframeIndexState.collectAsState()
+    val status by viewModel.status.collectAsState()
+    val visibleItemIds = remember(items) { items.mapTo(mutableSetOf()) { it.id } }
+    val visibleMembers = remember(members, visibleItemIds) { members.filter { it.mediaItemId in visibleItemIds } }
+    val visibleCharacterIds = remember(visibleMembers) {
+        visibleMembers.mapTo(mutableSetOf()) { it.characterId }
     }
+    val visibleCharacters = remember(characters, visibleCharacterIds) { characters.filter { it.id in visibleCharacterIds } }
+    val visibleReferences = remember(references, visibleCharacterIds, visibleItemIds) {
+        references.filter { it.characterId in visibleCharacterIds && it.mediaItemId in visibleItemIds }
+    }
+    val visibleRelationships = remember(relationships, visibleItemIds) {
+        relationships.filter { it.fromMediaItemId in visibleItemIds && it.toMediaItemId in visibleItemIds }
+    }
+    val visibleProvenance = remember(provenance, visibleItemIds) {
+        provenance.filter { it.mediaItemId in visibleItemIds && (it.parentMediaItemId == null || it.parentMediaItemId in visibleItemIds) }
+    }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var relationshipFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        InfoCard(
-            "Embedded metadata import",
-            "Reads bounded PNG tEXt/iTXt chunks for ComfyUI and Automatic1111. The prompt itself is not saved; only an optional SHA-256 fingerprint is stored. Metadata stays UNVERIFIED until you review it.",
-        )
-        MediaPicker("PNG image", pngItems, metadataItemId) { metadataItemId = it }
-        Button(
-            onClick = { pngItems.firstOrNull { it.id == metadataItemId }?.let(viewModel::importPngMetadata) },
-            enabled = metadataItemId != null,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Icon(Icons.Outlined.Refresh, null); Text("Read embedded metadata") }
-        if (pngItems.isEmpty()) Text("No PNG images are currently available in the visible library.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
-
-        Text("EXPLICIT LINEAGE & RELATIONSHIPS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
-        InfoCard(
-            "Create a link you know is true",
-            "Choose the source/earlier asset first and the derived/later asset second. Links created here are user-confirmed, not AI guesses.",
-        )
-        MediaPicker("Source / earlier item", items, fromId) { fromId = it }
-        MediaPicker("Derived / later item", items, toId) { toId = it }
-        RelationshipPicker(relationType) { relationType = it }
-        Button(
-            onClick = {
-                val source = items.firstOrNull { it.id == fromId }
-                val target = items.firstOrNull { it.id == toId }
-                if (source != null && target != null) viewModel.createRelationship(source, target, relationType)
-            },
-            enabled = fromId != null && toId != null && fromId != toId,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Icon(Icons.Outlined.Link, null); Text("Save confirmed relationship") }
-
-        Text("SAVED RELATIONSHIPS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
-        RelationshipPicker(relationshipFilter ?: "ALL", allowAll = true) { relationshipFilter = it.takeUnless { value -> value == "ALL" } }
-        if (filteredRelationships.isEmpty()) EmptyRule("No relationships recorded", "Import supported PNG metadata or add a lineage link above. Aura does not invent matches.")
-        filteredRelationships.take(100).forEach { relation ->
-            val from = mediaById[relation.fromMediaItemId]?.displayName ?: "Media #${relation.fromMediaItemId}"
-            val to = mediaById[relation.toMediaItemId]?.displayName ?: "Media #${relation.toMediaItemId}"
-            Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1), shape = RoundedCornerShape(10.dp)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(relation.relationshipType.replace('_', ' '), color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    Text("$from  →  $to", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${relation.evidenceSource} · ${relation.reviewState}", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    if (relation.reviewState == "SUGGESTED") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { viewModel.reviewRelationship(relation.id, true) }) { Text("Confirm") }
-                            TextButton(onClick = { viewModel.reviewRelationship(relation.id, false) }) { Text("Reject") }
-                        }
-                    }
-                }
+    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Generation Intelligence", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text("LOCAL · USER-CONTROLLED · NON-DESTRUCTIVE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp)
+            }
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(22.dp))
+        }
+        PrimaryScrollableTabRow(
+            selectedTabIndex = tab,
+            containerColor = AuraTokens.Void,
+            contentColor = AuraTokens.Safelight,
+        ) {
+            GenerationTab.entries.forEachIndexed { index, destination ->
+                Tab(
+                    selected = tab == index,
+                    onClick = { tab = index },
+                    text = { Text(destination.label, fontFamily = Manrope, fontSize = 12.sp) },
+                )
             }
         }
-
-        Text("IMPORTED PROVENANCE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
-        if (provenance.isEmpty()) Text("No generation provenance yet.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
-        provenance.take(100).forEach { record ->
-            val name = mediaById[record.mediaItemId]?.displayName ?: "Media #${record.mediaItemId}"
-            Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1), shape = RoundedCornerShape(10.dp)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text(name, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${record.providerId ?: record.originKind} · ${record.modelId ?: "model unknown"} · ${record.metadataTrust}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    record.seed?.let { Text("Seed: $it", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp) }
-                    record.parentMediaItemId?.let { parent ->
-                        Text("Derived from: ${mediaById[parent]?.displayName ?: "Media #$parent"}", color = AuraTokens.Safelight, fontFamily = Manrope, fontSize = 9.sp)
-                    }
-                    record.promptHash?.let { Text("Prompt fingerprint: ${it.take(16)}…", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp) }
-                    if (record.metadataTrust == "UNVERIFIED" && record.providerId in setOf("comfyui", "automatic1111")) {
-                        TextButton(onClick = { viewModel.confirmEmbeddedMetadata(record.mediaItemId) }) { Text("Trust these imported fields") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MediaPicker(label: String, items: List<MediaItem>, selectedId: Long?, onSelect: (Long) -> Unit) {
-    var pickerOpen by remember { mutableStateOf(false) }
-    var search by remember(label) { mutableStateOf("") }
-    val selected = items.firstOrNull { it.id == selectedId }
-    val filteredItems = remember(items, search) {
-        val query = search.trim()
-        if (query.isBlank()) items
-        else items.filter { media ->
-            media.displayName.orEmpty().contains(query, ignoreCase = true) ||
-                media.bucketName.contains(query, ignoreCase = true) ||
-                media.relativePath.contains(query, ignoreCase = true)
-        }
-    }
-    OutlinedButton(onClick = { search = ""; pickerOpen = true }, modifier = Modifier.fillMaxWidth()) {
-        Text("$label: ${selected?.displayName ?: "Choose media"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    if (pickerOpen) {
-        AlertDialog(
-            onDismissRequest = { pickerOpen = false },
-            title = { Text("Choose $label") },
-            text = {
-                Column(Modifier.fillMaxWidth().height(390.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it.take(100) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Search filename, album or folder") },
-                    )
-                    Text("${filteredItems.size} matching media items", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    if (filteredItems.isEmpty()) {
-                        EmptyRule("No matching media", "Try another filename, album or folder name.")
-                    } else {
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(count = filteredItems.size, key = { filteredItems[it].id }) { index ->
-                                val media = filteredItems[index]
-                                TextButton(
-                                    onClick = { onSelect(media.id); pickerOpen = false },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            if (media.isVideo) Icons.Outlined.Movie else Icons.Outlined.PhotoLibrary,
-                                            contentDescription = null,
-                                            tint = AuraTokens.Safelight,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            media.displayName ?: "${if (media.isVideo) "Media" else "Image"} #${media.id}",
-                                            modifier = Modifier.weight(1f).padding(start = 8.dp),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { pickerOpen = false }) { Text("CANCEL") } },
-        )
-    }
-}
-
-@Composable
-private fun RelationshipPicker(selected: String, allowAll: Boolean = false, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val types = (if (allowAll) listOf("ALL") else emptyList()) + listOf("DERIVED_FROM", "CONTINUATION_OF", "SAME_GENERATION_JOB", "SAME_CHARACTER", "VISUALLY_SIMILAR", "SAME_SCENE")
-    Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Relationship: ${selected.replace('_', ' ')}") }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            types.forEach { type -> DropdownMenuItem(text = { Text(type.replace('_', ' ')) }, onClick = { onSelect(type); expanded = false }) }
-        }
-    }
-}
-
-@Composable
-private fun InfoCard(title: String, body: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface2), shape = RoundedCornerShape(12.dp)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            Text(body, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
-        }
-    }
-}
-
-@Composable
-private fun EmptyRule(title: String, message: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1), shape = RoundedCornerShape(12.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            Text(message, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
-        }
-    }
-}
+        if (status != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(AuraTokens.Surface2).clickable { viewModel.clearStatus() }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(status.orEmpty(), color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 11.sp, modifier = Modifier.wei

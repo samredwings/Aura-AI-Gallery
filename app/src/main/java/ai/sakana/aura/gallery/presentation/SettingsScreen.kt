@@ -1,161 +1,165 @@
-ght - 1.dp.toPx()), 1.dp.toPx())
-            }.padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(hint, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
-            if (!enabled) Text("COMING SOON", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.7.sp)
-        }
-        Switch(checked = enabled, onCheckedChange = null, enabled = enabled)
-    }
-}
+package ai.sakana.aura.gallery.presentation
 
+import android.content.ClipData
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.content.Context
+import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil3.compose.AsyncImage
+import ai.sakana.aura.gallery.BuildConfig
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import ai.sakana.aura.gallery.ui.settings.ExportSettingsSection
+import ai.sakana.aura.gallery.data.export.ExportSettingsStore
+import ai.sakana.aura.gallery.diagnostics.DiagnosticReportExporter
+import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraToneColorMatrix
+import ai.sakana.aura.gallery.design.InstrumentSerif
+import ai.sakana.aura.gallery.design.JetBrainsMono
+import ai.sakana.aura.gallery.design.Manrope
+import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
+import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentResponseStyle
+import ai.sakana.aura.gallery.domain.recognition.AiSet
+import ai.sakana.aura.gallery.domain.recognition.AiSetRules
+import ai.sakana.aura.gallery.domain.recognition.DetectedFace
+import ai.sakana.aura.gallery.domain.recognition.PersonCluster
+import ai.sakana.aura.gallery.domain.recognition.SceneCluster
+import ai.sakana.aura.gallery.platform.MediaAccessLevel
+import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import timber.log.Timber
 
 @Composable
-private fun AuraAgentSettingsSection(
-    state: LocalAgentUiState,
-    onMemoryEnabledChange: (Boolean) -> Unit,
-    onResponseStyleChange: (AgentResponseStyle) -> Unit,
-    onAddMemory: (String) -> Unit,
-    onDeleteMemory: (String) -> Unit,
-    onClearMemories: () -> Unit,
-    onSetSkillEnabled: (String, Boolean) -> Unit,
-    onIdleUnloadSecondsChange: (Int) -> Unit,
-    onImportCustomModel: (Uri) -> Unit,
-    onUseBuiltInModel: () -> Unit,
-    onRemoveCustomModel: () -> Unit,
-    onUnloadModel: () -> Unit,
-) {
-    var memoryDraft by remember { mutableStateOf("") }
-    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onImportCustomModel(uri)
+internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: () -> Unit) {
+    val bytes = remember(items) { items.sumOf { it.sizeBytes.coerceAtLeast(0L) } }
+    val colabViewModel: LocalAgentViewModel = hiltViewModel()
+    val colabState by colabViewModel.state.collectAsState()
+    var colabUrl by remember(colabState.colabUrl) { mutableStateOf(colabState.colabUrl) }
+    var colabToken by remember { mutableStateOf("") }
+    val exportSettingsStore = remember(context) { ExportSettingsStore(context) }
+    var exportSettings by remember(context) { mutableStateOf(exportSettingsStore.load()) }
+    val database = remember { context.getDatabasePath("aura_gallery.db") }
+    val databaseBytes = remember(database.lastModified()) {
+        database.length() + java.io.File(database.path + "-wal").length()
     }
-    var confirmClearMemory by remember { mutableStateOf(false) }
-    Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), color = AuraTokens.Surface1,
-        shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Saved memory", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Manual notes only; Aura never auto-saves facts from chats. Memory is off by default.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
-                }
-                Switch(checked = state.memoryEnabled, onCheckedChange = onMemoryEnabledChange)
-            }
-            Text(if (state.memoryEnabled) "Memory is enabled. Your saved notes may be included in requests sent to the on-device model." else "Saved notes stay on this device and are not included in agent requests while memory is off. Do not store passwords or secrets here.",
-                color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
-            Text("RESPONSE STYLE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AgentResponseStyle.entries.forEach { style ->
-                    FilterChip(selected = state.responseStyle == style, onClick = { onResponseStyleChange(style) },
-                        label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }, fontFamily = Manrope, fontSize = 9.sp) },
-                        modifier = Modifier.weight(1f),
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AuraTokens.Safelight.copy(alpha = 0.18f),
-                            selectedLabelColor = AuraTokens.Safelight, labelColor = AuraTokens.PaperMuted))
-                }
-            }
-            HorizontalDivider(color = AuraTokens.Hairline)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("MEMORY NOTES", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                    Text("${state.memories.size}/${AgentMemoryPolicy.MAX_SAVED_MEMORIES} saved · ${AgentMemoryPolicy.MAX_MEMORY_LENGTH} characters per note", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                }
-                if (state.memories.isNotEmpty()) TextButton(onClick = { confirmClearMemory = true }) { Text("CLEAR ALL", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
-            }
-            OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it.take(AgentMemoryPolicy.MAX_MEMORY_LENGTH) },
-                modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
-                label = { Text("Add a note for Aura") },
-                placeholder = { Text("For example: Prefer metric units and concise answers.") },
-                supportingText = { Text("${memoryDraft.length}/${AgentMemoryPolicy.MAX_MEMORY_LENGTH}") },
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = AuraTokens.Paper),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AuraTokens.Safelight, unfocusedBorderColor = AuraTokens.Hairline,
-                    focusedLabelColor = AuraTokens.Safelight, unfocusedLabelColor = AuraTokens.PaperFaint))
-            Button(onClick = { onAddMemory(memoryDraft); memoryDraft = "" },
-                enabled = memoryDraft.isNotBlank() && state.memories.size < AgentMemoryPolicy.MAX_SAVED_MEMORIES,
-                colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void)) {
-                Text("SAVE MEMORY NOTE", fontFamily = JetBrainsMono, fontSize = 8.sp)
-            }
-            if (state.memories.isEmpty()) Text("No saved memory notes yet.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
-            else state.memories.forEach { memory ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(memory.content, Modifier.weight(1f), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
-                    IconButton(onClick = { onDeleteMemory(memory.id) }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory note", tint = AuraTokens.PaperFaint)
-                    }
-                }
-            }
-            
-            HorizontalDivider(color = AuraTokens.Hairline)
-            Text("LOCAL LANGUAGE MODEL", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            Text(
-                state.selectedModelName + " · " + if (state.selectedModelSizeBytes > 0L) Formatter.formatShortFileSize(LocalContext.current, state.selectedModelSizeBytes) else if (state.selectedModelIsCustom) "missing file" else AgentModelCatalog.LOCAL_LLM.approximateSizeLabel,
-                color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp,
-            )
-            Text(
-                state.modelRuntimeStatus ?: if (state.isModelReady) "Loaded · CPU · local only" else "Model weights stay on this device after import.",
-                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
-            )
-            Text(
-                "Import accepts LiteRT-LM .litertlm files only. GGUF/GGML, ONNX and raw TFLite models need a different inference backend. Aura copies the selected file into app-private storage; the original remains in its source folder, so allow enough free space for one extra copy.",
-                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = { modelPicker.launch(arrayOf("*/*")) },
-                    enabled = !state.isThinking && !state.isLoadingModel && !state.isImportingModel,
-                    colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
-                ) {
-                    if (state.isImportingModel) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    else Text("IMPORT .LITERTLM", fontFamily = JetBrainsMono, fontSize = 8.sp)
-                }
-                if (state.selectedModelIsCustom) {
-                    TextButton(onClick = onUseBuiltInModel, enabled = !state.isThinking && !state.isImportingModel) {
-                        Text("USE QWEN", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    }
-                    TextButton(onClick = onRemoveCustomModel, enabled = !state.isThinking && !state.isImportingModel) {
-                        Text("REMOVE", color = MaterialTheme.colorScheme.error, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    }
-                }
-            }
-            if (state.isModelReady) {
-                TextButton(onClick = onUnloadModel, enabled = !state.isThinking) {
-                    Text("UNLOAD NOW · FREE RAM", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                }
-            }
-            state.modelError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp) }
-            Text("AUTO-UNLOAD AFTER IDLE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(0 to "Keep", 30 to "30 sec", 90 to "90 sec", 300 to "5 min").forEach { (seconds, label) ->
-                    FilterChip(
-                        selected = state.idleUnloadSeconds == seconds,
-                        onClick = { onIdleUnloadSecondsChange(seconds) },
-                        label = { Text(label, fontFamily = Manrope, fontSize = 8.sp) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            HorizontalDivider(color = AuraTokens.Hairline)
-            Text("PRELOADED SKILLS", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            Text("Built-in guidance is installed locally the first time you open Aura Agent. Skills are reference material, not executable code or permission to bypass confirmations.",
-                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
-            if (state.agentSkills.isEmpty()) Text("Loading built-in and imported skills…", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
-            else state.agentSkills.forEach { skill ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(skill.name, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 10.sp)
-                        Text(skill.description, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    }
-                    Switch(checked = skill.enabled, onCheckedChange = { onSetSkillEnabled(skill.id, it) })
-                }
-            }
-            state.agentSettingsError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp) }
+    var showSFaceLicense by remember { mutableStateOf(false) }
+    val sFaceLicenseText = remember(context) {
+        runCatching {
+            context.assets.open("model-licenses/OPENCV-SFACE-APACHE-2.0.txt")
+                .bufferedReader().use { it.readText() }
+        }.getOrElse {
+            "Aura bundles the OpenCV Zoo SFace model under Apache License 2.0. The bundled license text could not be loaded."
         }
     }
-    if (confirmClearMemory) AlertDialog(
-        onDismissRequest = { confirmClearMemory = false },
-        title = { Text("Clear saved memory?") },
-        text = { Text("This permanently removes all Aura memory notes from this device. Chat history is not affected.") },
-        confirmButton = { TextButton(onClick = { onClearMemories(); confirmClearMemory = false }) { Text("CLEAR MEMORY") } },
-        dismissButton = { TextButton(onClick = { confirmClearMemory = false }) { Text("CANCEL") } },
-    )
-}
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
+        Row(
+            Modifier.fillMaxWidth().height(58.dp).padding(start = 4.dp, end = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back", tint = AuraTokens.Paper)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Settings", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("BUILD · ${BuildConfig.VERSION_NAME}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.7.sp)
+            }
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
+        ) {
+            SettingsGroup("AURA AGENT")
+            AuraAgentSettingsSection(
+                state = colabState,
+                onMemoryEnabledChange = colabViewModel::setMemoryEnabled,
+                onResponseStyleChange = colabViewModel::setResponseStyle,
+                onAddMemory = colabViewModel::addMemory,
+                onDeleteMemory = colabViewModel::deleteMemory,
+                onClearMemories = colabViewModel::clearMemories,
+                onSetSkillEnabled = colabViewModel::setSkillEnabled,
+                onIdleUnloadSecondsChange = colabViewModel::setIdleUnloadSeconds,
+                onImportCustomModel = colabViewModel::importCustomModel,
+                onUseBuiltInModel = colabViewModel::useBuiltInModel,
+                onRemoveCustomModel = colabViewModel::removeCustomModel,
+                onUnloadModel = colabViewModel::unloadModel,
+            )
+
+            SettingsGroup("BACKUP")
+            LocalBackupSettingsSection()
+            FeatureSettingRow(
+                title = "Google Drive",
+                hint = "No sign-in, upload or sync job is configured. Media remains on this device.",
+                enabled = FeatureFlags.cloudBackupEnabled,
+            )
+            FeatureSettingRow(
+                title = "MEGA",
+                hint = "Cloud backup is not conne
