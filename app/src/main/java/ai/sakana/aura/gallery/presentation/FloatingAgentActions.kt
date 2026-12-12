@@ -188,8 +188,8 @@ internal fun FloatingAgentActions(
                         val angle = (rotation + index * 72f) * 0.0174532925f
                         val orbit = size.minDimension * (0.43f + (index % 2) * 0.035f)
                         val point = androidx.compose.ui.geometry.Offset(
-                            center.x + kotlin.math.cos(angle) * orbit,
-                            center.y + kotlin.math.sin(angle) * orbit,
+                            center.x + kotlin.math.cos(angle.toDouble()).toFloat() * orbit,
+                            center.y + kotlin.math.sin(angle.toDouble()).toFloat() * orbit,
                         )
                         drawCircle(
                             color = AuraTokens.Paper.copy(alpha = 0.72f),
