@@ -306,7 +306,7 @@ internal fun MediaViewerScreen(
                     DropdownMenuItem(text = { Text("Open in another app") }, onClick = {
                         moreOpen = false
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.contentUri.toUri(), item.mimeType ?: if (item.isVideo) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(toShareableMediaUri(context, item.contentUri.toUri()), item.mimeType ?: if (item.isVideo) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                         }
                     })
                 }

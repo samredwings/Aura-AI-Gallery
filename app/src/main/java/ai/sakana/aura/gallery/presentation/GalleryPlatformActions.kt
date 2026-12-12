@@ -1,12 +1,15 @@
 package ai.sakana.aura.gallery.presentation
 
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import java.io.File
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.platform.MediaAccessLevel
@@ -28,7 +31,7 @@ internal fun readMediaAccess(context: Context): MediaAccessLevel {
 
 internal fun shareMedia(context: Context, items: List<MediaItem>) {
     if (items.isEmpty()) return
-    val uris = ArrayList<Uri>().apply { items.forEach { add(it.contentUri.toUri()) } }
+    val uris = ArrayList<Uri>().apply { items.forEach { add(toShareableMediaUri(context, it.contentUri.toUri())) } }
     val mimeTypes = items.map { it.mimeType?.takeIf(String::isNotBlank) ?: if (it.isVideo) "video/*" else "image/*" }.distinct()
     val mimeType = when {
         mimeTypes.size == 1 -> mimeTypes.first()
@@ -51,4 +54,15 @@ internal fun shareMedia(context: Context, items: List<MediaItem>) {
             Intent.createChooser(intent, "Share original media (may include location metadata)"),
         )
     }
+}
+
+/** Converts Aura-owned private file URIs to grantable content URIs before leaving the app. */
+internal fun toShareableMediaUri(context: Context, uri: Uri): Uri {
+    if (uri.scheme != ContentResolver.SCHEME_FILE) return uri
+    val path = uri.path ?: return uri
+    return FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        File(path),
+    )
 }

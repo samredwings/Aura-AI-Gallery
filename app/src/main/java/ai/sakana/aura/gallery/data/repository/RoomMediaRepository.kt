@@ -2,7 +2,6 @@ package ai.sakana.aura.gallery.data.repository
 
 import android.content.ContentResolver
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.database.sqlite.SQLiteException
@@ -17,6 +16,7 @@ import ai.sakana.aura.gallery.data.mediastore.MediaStoreDataSource
 import ai.sakana.aura.gallery.data.mediastore.MediaStoreReconciliationPolicy
 import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
 import ai.sakana.aura.gallery.data.picker.PickerMediaMetadataReader
+import ai.sakana.aura.gallery.data.picker.PickedMediaUriPersistence
 import ai.sakana.aura.gallery.diagnostics.GalleryErrorReporter
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.repository.MediaRepository
@@ -40,6 +40,7 @@ class RoomMediaRepository @Inject constructor(
     private val dao: MediaItemDao,
     private val mediaStore: MediaStoreDataSource,
     private val pickerMetadataReader: PickerMediaMetadataReader,
+    private val pickedMediaUriPersistence: PickedMediaUriPersistence,
     private val errorReporter: GalleryErrorReporter,
 ) : MediaRepository {
     override fun observeMedia(): Flow<List<MediaItem>> =
@@ -172,25 +173,16 @@ class RoomMediaRepository @Inject constructor(
     }
 
     private fun mapPickedUri(uri: Uri): MediaItemEntity {
-        try {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        } catch (_: SecurityException) {
-            // Some providers grant temporary read access only.
-        } catch (_: UnsupportedOperationException) {
-            // Not all picker providers support persistable grants.
-        }
         val metadata = pickerMetadataReader.read(uri)
+        val readable = pickedMediaUriPersistence.ensureReadable(uri, metadata)
         val mediaType = if (metadata.mimeType.orEmpty().startsWith("video/")) "VIDEO" else "IMAGE"
         return MediaItemEntity(
             volumeName = "picker",
             mediaStoreId = null,
-            contentUri = uri.toString(),
+            contentUri = readable.uri.toString(),
             displayName = metadata.displayName,
             mimeType = metadata.mimeType,
-            sizeBytes = metadata.sizeBytes,
+            sizeBytes = readable.sizeBytes,
             dateTakenEpochMillis = metadata.dateTakenEpochMillis,
             width = metadata.width,
             height = metadata.height,
