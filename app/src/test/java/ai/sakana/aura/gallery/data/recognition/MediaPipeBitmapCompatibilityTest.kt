@@ -7,8 +7,10 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class MediaPipeBitmapCompatibilityTest {
     @Test
     fun convertsRgb565FramesToArgb8888WithoutChangingPixels() {
