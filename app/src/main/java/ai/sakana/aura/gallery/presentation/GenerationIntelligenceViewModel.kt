@@ -9,7 +9,6 @@ import ai.sakana.aura.gallery.data.local.GenerationIntelligenceRepository
 import ai.sakana.aura.gallery.data.local.GenerationVisualFeatureEntity
 import ai.sakana.aura.gallery.data.local.VIDEO_KEYFRAME_FEATURE_MODEL_ID
 import ai.sakana.aura.gallery.data.recognition.OnDeviceMediaAnalyzer
-import ai.sakana.aura.gallery.data.recognition.MediaAnalysisSkippedException
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
 import ai.sakana.aura.gallery.data.recognition.VideoFrameExtractor
 import ai.sakana.aura.gallery.data.recognition.analyzeVideoFramesWithDedup
@@ -37,9 +36,6 @@ data class VideoKeyframeIndexState(
     val indexedKeyframes: Int = 0,
     val skippedVideos: Int = 0,
     val failedVideos: Int = 0,
-    val currentVideoNumber: Int = 0,
-    val currentVideoName: String? = null,
-    val stage: String? = null,
 )
 
 @HiltViewModel
@@ -140,4 +136,143 @@ class GenerationIntelligenceViewModel @Inject constructor(
 
     fun confirmEmbeddedMetadata(mediaItemId: Long) = viewModelScope.launch {
         _status.value = if (runCatching { repository.confirmEmbeddedMetadata(mediaItemId) }.getOrDefault(false)) {
-            
+            "Imported metadata marked USER_CONFIRMED"
+        } else "Metadata could not be confirmed"
+    }
+
+    fun reviewRelationship(id: Long, accepted: Boolean) = viewModelScope.launch {
+        val state = if (accepted) "CONFIRMED" else "REJECTED"
+        _status.value = if (runCatching { repository.reviewRelationship(id, state) }.getOrDefault(false)) {
+            if (accepted) "Suggestion confirmed" else "Suggestion rejected"
+        } else "Suggestion could not be updated"
+    }
+
+    /**
+     * Indexes up to six scene-change-deduplicated keyframes per permitted video.
+     * Features remain attached to the original video row and are not gallery media.
+     */
+    fun indexVideoKeyframes(items: List<MediaItem>) {
+        if (_videoKeyframeIndexState.value.isRunning) return
+        videoKeyframeIndexJob = viewModelScope.launch {
+        val allVideos = items.asSequence().filter(MediaItem::isVideo).distinctBy(MediaItem::id).toList()
+        val videos = allVideos.take(MAX_VIDEOS_PER_INDEX_RUN)
+        if (videos.isEmpty()) {
+            _status.value = "No videos are available for keyframe indexing"
+            return@launch
+        }
+
+        _videoKeyframeIndexState.value = VideoKeyframeIndexState(isRunning = true, totalVideos = videos.size)
+        var indexedVideos = 0
+        var indexedKeyframes = 0
+        var skippedVideos = 0
+        var failedVideos = 0
+        try {
+            withContext(Dispatchers.IO) {
+                videos.forEachIndexed { index, item ->
+                    try {
+                        val fingerprint = videoSourceFingerprint(item)
+                        val existing = repository.getVideoKeyframes(item.id)
+                        if (existing.isNotEmpty() && existing.all { it.sourceFingerprint == fingerprint }) {
+                            skippedVideos++
+                        } else {
+                            val vectors = mediaAnalyzer.analyzeVideoFramesWithDedup(
+                                item = item,
+                                videoFrameExtractor = videoFrameExtractor,
+                                embedSceneBitmap = mediaAnalyzer::embedSceneFrame,
+                            )
+                            if (vectors.isEmpty()) {
+                                skippedVideos++
+                            } else {
+                                val analyzedAt = System.currentTimeMillis()
+                                val records = vectors.map { vector ->
+                                    GenerationVisualFeatureEntity(
+                                        mediaItemId = item.id,
+                                        featureModelId = VIDEO_KEYFRAME_FEATURE_MODEL_ID,
+                                        subjectIndex = 0,
+                                        frameTimeMillis = vector.timestampMillis,
+                                        sourceFingerprint = fingerprint,
+                                        vectorBytes = SceneVectorCodec.encode(vector.vector),
+                                        dimensions = vector.vector.size,
+                                        analyzedAtEpochMillis = analyzedAt,
+                                    )
+                                }
+                                if (repository.saveVideoKeyframes(item.id, fingerprint, records)) {
+                                    indexedVideos++
+                                    indexedKeyframes += records.size
+                                } else {
+                                    failedVideos++
+                                }
+                            }
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        failedVideos++
+                    }
+                    _videoKeyframeIndexState.value = VideoKeyframeIndexState(
+                        isRunning = true,
+                        processedVideos = index + 1,
+                        totalVideos = videos.size,
+                        indexedVideos = indexedVideos,
+                        indexedKeyframes = indexedKeyframes,
+                        skippedVideos = skippedVideos,
+                        failedVideos = failedVideos,
+                    )
+                }
+            }
+            val limitNote = if (allVideos.size > videos.size) " · first ${videos.size} of ${allVideos.size}" else ""
+            _status.value = "Video index complete: $indexedVideos videos · $indexedKeyframes keyframes · $skippedVideos skipped · $failedVideos failed$limitNote"
+        } finally {
+            _videoKeyframeIndexState.value = _videoKeyframeIndexState.value.copy(isRunning = false)
+            videoKeyframeIndexJob = null
+        }
+        }
+    }
+
+    fun cancelVideoKeyframeIndex() {
+        videoKeyframeIndexJob?.cancel()
+        _status.value = "Video keyframe indexing cancelled. Completed records were kept."
+    }
+
+    private fun videoSourceFingerprint(item: MediaItem): String {
+        val sourceMetadata = listOf(
+            item.contentUri,
+            item.sizeBytes,
+            item.dateModifiedEpochMillis,
+            item.width,
+            item.height,
+            item.durationMillis,
+        ).joinToString("|")
+        val digest = MessageDigest.getInstance("SHA-256").digest(sourceMetadata.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
+    fun importPngMetadata(item: MediaItem) = viewModelScope.launch {
+        if (item.isVideo || item.mimeType != "image/png") {
+            _status.value = "Metadata import currently supports PNG images only"
+            return@launch
+        }
+        _status.value = "Reading embedded metadata…"
+        val parsed = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(Uri.parse(item.contentUri))?.use(PngGenerationMetadataReader()::read)
+            }.getOrNull()
+        }
+        if (parsed == null) {
+            _status.value = "No supported ComfyUI or Automatic1111 metadata found"
+            return@launch
+        }
+        val saved = runCatching { repository.saveEmbeddedMetadata(item.id, parsed) }.getOrDefault(false)
+        _status.value = if (saved) {
+            "Imported ${parsed.providerId} metadata · UNVERIFIED · raw prompt not stored"
+        } else "Metadata could not be saved"
+    }
+
+    fun clearStatus() {
+        _status.value = null
+    }
+
+    private companion object {
+        const val MAX_VIDEOS_PER_INDEX_RUN = 100
+    }
+}

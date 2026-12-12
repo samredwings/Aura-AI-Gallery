@@ -78,6 +78,19 @@ class RoomMediaRepository @Inject constructor(
             val newlyDiscovered = database.withTransaction {
                 val existingMediaStoreByUri = dao.getMediaStoreRowsSnapshot()
                     .associateBy(MediaItemEntity::contentUri)
+                val existingByUri = existingMediaStoreByUri.mapValues { (_, existing) ->
+                    MediaItemRefreshState(
+                        id = existing.id,
+                        contentUri = existing.contentUri,
+                        isFavorite = existing.isFavorite,
+                        isTrashed = existing.isTrashed,
+                        trashedAtEpochMillis = existing.trashedAtEpochMillis,
+                        sizeBytes = existing.sizeBytes,
+                        dateModifiedEpochMillis = existing.dateModifiedEpochMillis,
+                        sha256Hash = existing.sha256Hash,
+                        perceptualHash = existing.perceptualHash,
+                    )
+                }
                 val freshUrisByType = plan.itemsToUpsert
                     .groupBy(MediaItemEntity::mediaType)
                     .mapValues { (_, items) -> items.mapTo(mutableSetOf(), MediaItemEntity::contentUri) }
@@ -102,11 +115,10 @@ class RoomMediaRepository @Inject constructor(
                     dao.markMediaStoreUnavailable(mediaType)
                 }
 
-                // Reuse the single snapshot map and build only changed rows; a second state map
-                // and a second full merged list allocate thousands of short-lived objects per scan.
-                val changed = MediaStoreRefreshMerger.changedItems(plan.itemsToUpsert, existingMediaStoreByUri)
+                val updated = MediaStoreRefreshMerger.merge(plan.itemsToUpsert, existingByUri)
+                val changed = MediaStoreRefreshMerger.changedItems(updated, existingMediaStoreByUri)
                 if (changed.isNotEmpty()) dao.upsertAll(changed)
-                MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingMediaStoreByUri)
+                MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingByUri)
             }
             RecognitionWorker.enqueueIfNeeded(context, newlyDiscovered)
             if (newlyDiscovered > 0) DedupWorker.schedule(context)
@@ -134,4 +146,77 @@ class RoomMediaRepository @Inject constructor(
     }
 
     override suspend fun toggleFavorite(contentUri: String) =
-        withRoomErrorReporting("update favouri
+        withRoomErrorReporting("update favourite") {
+            withContext(Dispatchers.IO) { dao.toggleFavorite(contentUri) }
+        }
+
+    override fun observeTrashedMedia(): Flow<List<MediaItem>> =
+        dao.observeTrashed()
+            .map { entities -> entities.map { it.toDomainMediaItem() } }
+            .retryWhen { error, _ ->
+                if (error is SQLiteException) {
+                    errorReporter.report("observe recently deleted media", error)
+                    delay(5_000L)
+                    true
+                } else {
+                    false
+                }
+            }
+
+    override suspend fun moveToTrash(contentUri: String) =
+        withRoomErrorReporting("move media to recently deleted") {
+            withContext(Dispatchers.IO) { dao.moveToTrash(contentUri, System.currentTimeMillis()) }
+        }
+
+    override suspend fun restoreFromTrash(contentUri: String) =
+        withRoomErrorReporting("restore media from recently deleted") {
+            withContext(Dispatchers.IO) { dao.restoreFromTrash(contentUri) }
+        }
+
+    private suspend fun <T> withRoomErrorReporting(
+        operation: String,
+        block: suspend () -> T,
+    ): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: SQLiteException) {
+        errorReporter.report(operation, error)
+        throw error
+    }
+
+    private fun mapPickedUri(uri: Uri): MediaItemEntity {
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {
+            // Some providers grant temporary read access only.
+        } catch (_: UnsupportedOperationException) {
+            // Not all picker providers support persistable grants.
+        }
+        val metadata = pickerMetadataReader.read(uri)
+        val mediaType = if (metadata.mimeType.orEmpty().startsWith("video/")) "VIDEO" else "IMAGE"
+        return MediaItemEntity(
+            volumeName = "picker",
+            mediaStoreId = null,
+            contentUri = uri.toString(),
+            displayName = metadata.displayName,
+            mimeType = metadata.mimeType,
+            sizeBytes = metadata.sizeBytes,
+            dateTakenEpochMillis = metadata.dateTakenEpochMillis,
+            width = metadata.width,
+            height = metadata.height,
+            sourceType = "PICKER",
+            isAvailable = true,
+            mediaType = mediaType,
+            bucketName = metadata.bucketName,
+            relativePath = metadata.relativePath,
+            durationMillis = metadata.durationMillis,
+            dateModifiedEpochMillis = metadata.dateModifiedEpochMillis,
+        )
+    }
+
+}
+
