@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +93,7 @@ internal fun LocalAgentScreen(
     onDownloadTextModel: () -> Unit,
     onLoadTextModel: () -> Unit,
     onUnloadTextModel: () -> Unit,
+    onAgentExit: () -> Unit,
     onDownloadInpaintingModel: () -> Unit,
     onImportSkill: (String, String, String?) -> Unit,
     onApproveActions: () -> Unit,
@@ -123,6 +125,10 @@ internal fun LocalAgentScreen(
     var confirmClearChat by remember { mutableStateOf(false) }
     var pendingLargeSkillUri by remember { mutableStateOf<Uri?>(null) }
     var pendingLargeSkillSize by remember { mutableStateOf<Long?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { onAgentExit() }
+    }
 
     suspend fun importSkillUri(uri: Uri) {
         val imported = withContext(Dispatchers.IO) {

@@ -78,6 +78,15 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
             if (!file.isFile || file.length() < MIN_MODEL_BYTES || !file.name.endsWith(".litertlm", ignoreCase = true)) {
                 return@withContext null
             }
+            val stamp = VerifiedModelFile(file.absolutePath, file.length(), file.lastModified())
+            if (verifiedFiles[CUSTOM_MODEL_ID] == stamp) return@withContext file
+            val expectedSha256 = modelPreferences.getString(KEY_CUSTOM_SHA256, null)
+                ?: return@withContext null
+            if (!AgentModelDownloadIntegrity.matchesSha256(file, expectedSha256)) {
+                verifiedFiles.remove(CUSTOM_MODEL_ID)
+                return@withContext null
+            }
+            verifiedFiles[CUSTOM_MODEL_ID] = stamp
             return@withContext file
         }
         verifiedBuiltInModelFile(AgentModelCatalog.LOCAL_LLM)
@@ -124,6 +133,9 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
         val destination = File(modelDirectory, CUSTOM_MODEL_FILE)
         val temporary = File(modelDirectory, CUSTOM_MODEL_TEMP_FILE)
         val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
+        if (availableBytes <= RESERVED_STORAGE_BYTES) {
+            throw IOException("Less than 128 MB of free app storage remains. Free storage before importing a model.")
+        }
         if (metadata.sizeBytes > 0L && availableBytes < metadata.sizeBytes + RESERVED_STORAGE_BYTES) {
             throw IOException("Not enough free app storage to import this model. Aura needs the model size plus about 128 MB of working space.")
         }
@@ -170,6 +182,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
                 .putString(KEY_CUSTOM_SHA256, sha256)
                 .apply()
             verifiedFiles.clear()
+            verifiedFiles[CUSTOM_MODEL_ID] = VerifiedModelFile(destination.absolutePath, copiedBytes, destination.lastModified())
             Timber.i("Imported custom local LLM: name=%s bytes=%d sha256=%s", displayName, copiedBytes, sha256)
             AgentModelSelectionInfo(displayName, true, copiedBytes)
         } catch (error: Throwable) {
@@ -189,6 +202,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
     suspend fun removeCustomModel() = withContext(Dispatchers.IO) {
         val file = customModelFile()
         if (file.exists() && !file.delete()) throw IOException("Aura couldn't remove the imported model file.")
+        verifiedFiles.remove(CUSTOM_MODEL_ID)
         modelPreferences.edit()
             .putBoolean(KEY_CUSTOM_SELECTED, false)
             .remove(KEY_CUSTOM_NAME)

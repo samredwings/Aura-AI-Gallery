@@ -249,7 +249,7 @@ class LocalAgentViewModel @Inject constructor(
         }
         modelScope.launch {
             refreshSelectedModelInfo()
-            if (modelManager.selectedModelFile() != null) loadModel()
+            updateInitialModelState()
         }
     }
 
@@ -855,6 +855,11 @@ class LocalAgentViewModel @Inject constructor(
     fun loadModelNow() {
         if (_state.value.isThinking || _state.value.isImportingModel) return
         modelScope.launch { loadModel() }
+    }
+
+    fun suspendModelForNavigation() {
+        unloadAfterCurrentTurn = true
+        requestModelUnload("Agent screen closed.")
     }
 
     fun unloadModel() {

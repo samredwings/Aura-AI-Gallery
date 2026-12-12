@@ -940,6 +940,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onDownloadTextModel = agentViewModel::downloadTextModel,
                         onLoadTextModel = agentViewModel::loadModelNow,
                         onUnloadTextModel = agentViewModel::unloadModel,
+                        onAgentExit = agentViewModel::suspendModelForNavigation,
                         onDownloadInpaintingModel = agentViewModel::downloadInpaintingModel,
                         onImportSkill = agentViewModel::importSkill,
                         onApproveActions = {
