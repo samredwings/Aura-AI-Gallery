@@ -881,7 +881,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onDismissActions = agentViewModel::dismissPendingActions,
                     )
                 }
-                Destination.PEOPLE -> ScreenErrorBoundary(screenName = "People", errorMessage = recognitionProgress.error ?: error, onRetry = viewModel::refresh) {
+                Destination.PEOPLE -> ScreenErrorBoundary(screenName = "People", onRetry = { viewModel.analyzeLibrary(visibleItems) }) {
                     PeopleScreen(
                     items = visibleItems,
                     faces = visibleDetectedFaces,

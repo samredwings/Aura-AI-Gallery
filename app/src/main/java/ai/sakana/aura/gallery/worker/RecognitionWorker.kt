@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.worker
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -29,6 +30,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
+
+internal object RecognitionForegroundPolicy {
+    fun shouldRequestForeground(userInitiated: Boolean): Boolean = userInitiated
+}
 
 internal object RecognitionProgressPolicy {
     const val UPDATE_INTERVAL = 5
@@ -81,21 +86,25 @@ class RecognitionWorker @AssistedInject constructor(
                     .putString(KEY_STAGE, "Preparing on-device models")
                     .build(),
             )
-            // Background-started work may not be promoted to a foreground service on Android 12+.
-            // If Android refuses promotion, continue as ordinary background work.
-            var foregroundAllowed = tryPromoteToForeground(createForegroundInfo(0, items.size))
+            // Scheduled scans stay as background work; explicit scans may show a progress notification.
+            var foregroundPromotionAllowed = RecognitionForegroundPolicy.shouldRequestForeground(
+                userInitiated = inputData.getBoolean(KEY_REQUEST_FOREGROUND, false),
+            )
+            if (foregroundPromotionAllowed) {
+                foregroundPromotionAllowed = trySetForeground(0, items.size)
+            }
             val summary = recognitionRepository.analyze(items) { completed, total ->
-                // Update visible progress after each media item; persist the durable summary less
-                // often to avoid writing Room progress rows for every single image.
-                setProgress(
-                    Data.Builder()
-                        .putInt(KEY_COMPLETED, completed)
-                        .putInt(KEY_TOTAL, total)
-                        .putInt(KEY_PROCESSED, completed)
-                        .putString(KEY_STAGE, "Analyzing media")
-                        .build(),
-                )
+                // WorkManager persists progress updates. Publish at a bounded interval rather than
+                // writing a database row for every item in a multi-thousand-photo library.
                 if (RecognitionProgressPolicy.shouldPublish(completed, total)) {
+                    setProgress(
+                        Data.Builder()
+                            .putInt(KEY_COMPLETED, completed)
+                            .putInt(KEY_TOTAL, total)
+                            .putInt(KEY_PROCESSED, completed)
+                            .putString(KEY_STAGE, "Analyzing media")
+                            .build(),
+                    )
                     personClusterRepository.saveRecognitionProgress(
                         RecognitionProgressState(
                             currentItemIndex = completed,
@@ -105,16 +114,8 @@ class RecognitionWorker @AssistedInject constructor(
                             isPaused = false,
                         ),
                     )
-                    setProgress(
-                        Data.Builder()
-                            .putInt(KEY_COMPLETED, completed)
-                            .putInt(KEY_TOTAL, total)
-                            .putInt(KEY_PROCESSED, completed)
-                            .putString(KEY_STAGE, "Analyzing media")
-                            .build(),
-                    )
-                    if (foregroundAllowed) {
-                        foregroundAllowed = tryPromoteToForeground(createForegroundInfo(completed, total))
+                    if (foregroundPromotionAllowed) {
+                        foregroundPromotionAllowed = trySetForeground(completed, total)
                     }
                 }
             }
@@ -152,14 +153,24 @@ class RecognitionWorker @AssistedInject constructor(
     /** WorkManager requires this for expedited work on API 26–30. */
     override suspend fun getForegroundInfo(): ForegroundInfo = createForegroundInfo(0, 0)
 
-    private suspend fun tryPromoteToForeground(info: ForegroundInfo): Boolean = try {
-        setForeground(info)
-        true
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (notAllowed: IllegalStateException) {
-        Timber.w(notAllowed, "Foreground promotion not allowed; continuing recognition in the background")
-        false
+    /** Scheduled workers never request foreground mode; user-triggered work can fall back safely. */
+    private suspend fun trySetForeground(current: Int, total: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            setForeground(createForegroundInfo(current, total))
+            return true
+        }
+        return try {
+            setForeground(createForegroundInfo(current, total))
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (notAllowed: ForegroundServiceStartNotAllowedException) {
+            Timber.w(notAllowed, "Recognition foreground promotion was denied; continuing as background work")
+            false
+        } catch (notAllowed: IllegalStateException) {
+            Timber.w(notAllowed, "Recognition foreground promotion was not allowed; continuing as background work")
+            false
+        }
     }
 
     private fun createForegroundInfo(current: Int, total: Int): ForegroundInfo {
@@ -197,6 +208,7 @@ class RecognitionWorker @AssistedInject constructor(
         const val KEY_FAILED = "failed"
         const val KEY_SKIPPED = "skipped"
         const val KEY_STAGE = "stage"
+        const val KEY_REQUEST_FOREGROUND = "requestForeground"
         private const val CHANNEL_ID = "aura_recognition_progress"
         private const val NOTIFICATION_ID = 2002
         private const val MAX_RETRIES = 2
@@ -238,6 +250,7 @@ class RecognitionWorker @AssistedInject constructor(
         fun enqueueManual(context: Context) {
             val request = OneTimeWorkRequestBuilder<RecognitionWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .setInputData(Data.Builder().putBoolean(KEY_REQUEST_FOREGROUND, true).build())
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(

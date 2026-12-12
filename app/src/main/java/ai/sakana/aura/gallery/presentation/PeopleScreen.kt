@@ -169,6 +169,15 @@ internal fun PeopleScreen(
                     if (!progress.isRunning) {
                         Text("${progress.processed} analyzed · ${progress.alreadyAnalyzed} reused · ${progress.skipped} skipped · ${progress.failed} failed", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
                     }
+                    progress.error?.let { message ->
+                        Text(
+                            message,
+                            color = MaterialTheme.colorScheme.error,
+                            fontFamily = Manrope,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
                 }
             }
 

@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Aura AI Gallery</string>
+    <string name="media_viewer_photo">Photo</string>
+    <string name="media_viewer_loading_photo">Loading photo…</string>
+    <string name="media_viewer_unable_to_load">Unable to load this photo.</string>
+    <string name="action_retry">Retry</string>
     <string name="nav_photos">Photos</string>
     <string name="nav_albums">Albums</string>
     <string name="nav_explore">Explore</string>

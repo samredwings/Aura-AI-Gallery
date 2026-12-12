@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,6 +115,7 @@ internal fun LocalAgentScreen(
         }
     }
     val context = LocalContext.current
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val scope = rememberCoroutineScope()
     var skillImportError by remember { mutableStateOf<String?>(null) }
     var confirmClearChat by remember { mutableStateOf(false) }
@@ -202,10 +206,13 @@ internal fun LocalAgentScreen(
                     enabled = state.messages.size > 1 && !state.isThinking,
                 ) { Text("CLEAR", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
             }
+            if (!imeVisible) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (hasMediaAccess) "$itemCount media items" else "Media access is off", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
                 Text("${if (recognitionRunning) "ANALYSIS RUNNING" else "ANALYSIS IDLE"} · ${if (duplicateScanRunning) "SCAN RUNNING" else "SCAN IDLE"}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
             }
+            }
+            if (AgentKeyboardLayoutPolicy.shouldShowModelStatusCards(imeVisible)) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -236,6 +243,7 @@ internal fun LocalAgentScreen(
                     onAction = onDownloadInpaintingModel,
                 )
             }
+            }
             if (activeMedia != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 5.dp),
@@ -250,21 +258,23 @@ internal fun LocalAgentScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            "${activeMedia.width} × ${activeMedia.height} · Aura will target this image for edit requests.",
-                            color = AuraTokens.PaperFaint,
-                            fontFamily = Manrope,
-                            fontSize = 9.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (!imeVisible) {
+                            Text(
+                                activeMedia.width.toString() + " × " + activeMedia.height + " · Aura will target this image for edit requests.",
+                                color = AuraTokens.PaperFaint,
+                                fontFamily = Manrope,
+                                fontSize = 9.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     TextButton(onClick = onClearMediaContext) {
                         Text("CLEAR", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+            if (!imeVisible) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                 Surface(shape = RoundedCornerShape(50), color = AuraTokens.Safelight.copy(alpha = 0.10f)) {
                     Text("PRIVATE WORKSPACE", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 7.sp)
                 }

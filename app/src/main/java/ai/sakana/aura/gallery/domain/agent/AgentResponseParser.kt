@@ -20,7 +20,7 @@ object AgentResponseParser {
             .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val start = cleaned.indexOf('{')
         val end = cleaned.lastIndexOf('}')
-        if (start < 0 || end <= start) return AgentResponse(cleaned.take(MAX_MESSAGE_LENGTH), emptyList())
+        if (start < 0 || end <= start) return AgentResponse(AgentResponseTruthPolicy.normalize(cleaned.take(MAX_MESSAGE_LENGTH)), emptyList())
         return runCatching {
             val root = JsonParser.parseString(cleaned.substring(start, end + 1)).asJsonObject
             val message = root.get("message")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
@@ -48,8 +48,8 @@ object AgentResponseParser {
                 }
                 actions += AgentAction(tool, values)
             }
-            AgentResponse(message.ifBlank { "Aura completed the request." }, actions)
-        }.getOrElse { AgentResponse(cleaned.take(MAX_MESSAGE_LENGTH), emptyList()) }
+            AgentResponse(AgentResponseTruthPolicy.normalize(message), actions)
+        }.getOrElse { AgentResponse(AgentResponseTruthPolicy.normalize(cleaned.take(MAX_MESSAGE_LENGTH)), emptyList()) }
     }
 
     const val MAX_MESSAGE_LENGTH = 1_200

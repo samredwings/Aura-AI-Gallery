@@ -8,6 +8,7 @@ import ai.sakana.aura.gallery.data.local.MediaRecognitionDao
 import ai.sakana.aura.gallery.data.local.SceneEmbeddingEntity
 import ai.sakana.aura.gallery.data.recognition.OnDeviceMediaAnalyzer
 import ai.sakana.aura.gallery.data.recognition.MediaAnalysisSkippedException
+import ai.sakana.aura.gallery.data.recognition.MediaAnalysisFailurePolicy
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
 import ai.sakana.aura.gallery.data.recognition.SFaceFaceEmbedder
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -141,8 +142,13 @@ class RoomMediaRecognitionRepository @Inject constructor(
                     skipped++
                     Timber.i(ignored, "Video skipped by initial-analysis limits")
                 } catch (error: Exception) {
-                    failed++
-                    Timber.w(error, "On-device analysis failed for one media item")
+                    if (MediaAnalysisFailurePolicy.shouldSkip(error)) {
+                        skipped++
+                        Timber.w(error, "Skipping one unavailable or unreadable media item")
+                    } else {
+                        failed++
+                        Timber.w(error, "On-device analysis failed for one media item")
+                    }
                 }
             }
             onProgress(index + 1, total)

@@ -241,7 +241,7 @@ class GalleryViewModel @Inject constructor(
                         data.getString(RecognitionWorker.KEY_STAGE),
                         isRunning = false,
                     ),
-                    error = if (work.state == WorkInfo.State.FAILED) "Recognition needs attention. Check media access and retry." else null,
+                    error = if (work.state == WorkInfo.State.FAILED) "On-device recognition could not finish. Existing results were preserved; check model availability and retry the scan." else null,
                 )
             }
             WorkInfo.State.CANCELLED -> {

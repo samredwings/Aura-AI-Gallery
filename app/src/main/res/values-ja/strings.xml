@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Aura AI ギャラリー</string>
+    <string name="media_viewer_photo">写真</string>
+    <string name="media_viewer_loading_photo">写真を読み込んでいます…</string>
+    <string name="media_viewer_unable_to_load">この写真を読み込めません。</string>
+    <string name="action_retry">再試行</string>
     <string name="nav_photos">写真</string>
     <string name="nav_albums">アルバム</string>
     <string name="nav_explore">探す</string>

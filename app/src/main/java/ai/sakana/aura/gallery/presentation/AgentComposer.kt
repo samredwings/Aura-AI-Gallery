@@ -3,11 +3,15 @@ package ai.sakana.aura.gallery.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.sakana.aura.gallery.design.AuraTokens
@@ -44,18 +49,20 @@ internal fun AgentComposer(
     onClearSkillImportError: () -> Unit,
     onPickSkill: () -> Unit,
 ) {
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(
         Modifier.fillMaxWidth().imePadding().background(AuraTokens.Surface1)
             .padding(horizontal = 13.dp, vertical = 9.dp),
     ) {
-        if (state.messages.size <= 1) {
+        if (AgentKeyboardLayoutPolicy.shouldShowSuggestedActions(state.messages.size, imeVisible)) {
             Text("SUGGESTED ACTIONS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 5.dp, bottom = 7.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 5.dp, bottom = 7.dp),
+            ) {
                 AgentQuickCommand("AI erase") { onSubmit("Open my latest photo for AI erase and text removal") }
                 AgentQuickCommand("Continue shots") { onSubmit("Find continuation shots in my library") }
                 AgentQuickCommand("Favorites") { onSubmit("Open my favorites") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 7.dp)) {
                 AgentQuickCommand("Analyze library") { onSubmit("Analyze my library and suggest People and AI Sets") }
                 AgentQuickCommand("Duplicates") { onSubmit("Scan my library for exact duplicates") }
                 AgentQuickCommand("Settings") { onSubmit("Open settings") }

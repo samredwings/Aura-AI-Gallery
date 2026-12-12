@@ -23,6 +23,7 @@ import ai.sakana.aura.gallery.data.local.AgentMessageEntity
 import ai.sakana.aura.gallery.data.local.AgentPendingActionDao
 import ai.sakana.aura.gallery.data.local.AgentPendingActionEntity
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import ai.sakana.aura.gallery.domain.agent.AgentResponseTruthPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentLocalCommandRouter
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -562,10 +563,12 @@ class LocalAgentViewModel @Inject constructor(
         val partial = decoder.append(delta)
         if (partial == null && !decoder.isTruncated) return
         val preview = partial.orEmpty()
+        if (preview.isBlank()) return
+        val truthfulPreview = AgentResponseTruthPolicy.normalize(preview)
         val visibleText = if (decoder.isTruncated) {
-            preview.take(900) + "\n\n[Live preview reached its size limit. Aura is still processing the full response.]"
+            truthfulPreview.take(900) + "\n\n[Live preview reached its size limit. Aura is still processing the full response.]"
         } else {
-            preview.take(1_200)
+            truthfulPreview.take(1_200)
         }
         _state.update { current -> current.copy(streamingMessage = visibleText) }
     }

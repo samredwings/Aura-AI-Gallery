@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +72,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
+import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.BuildConfig
 import ai.sakana.aura.gallery.diagnostics.DiagnosticReportExporter
 import ai.sakana.aura.gallery.design.AuraTokens
@@ -119,6 +123,13 @@ internal fun MediaViewerScreen(
     var moreOpen by remember(item.contentUri) { mutableStateOf(false) }
     var showDetails by remember(item.contentUri, initialShowDetails) { mutableStateOf(initialShowDetails) }
     var showVersionHistory by remember(item.contentUri) { mutableStateOf(false) }
+    var photoRetryCount by remember(item.contentUri) { mutableIntStateOf(0) }
+    val photoRequest = remember(item.contentUri, photoRetryCount) {
+        ImageRequest.Builder(context)
+            .data(item.contentUri.toUri())
+            .memoryCacheKey(item.contentUri + "#retry-" + photoRetryCount)
+            .build()
+    }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(
             Modifier.fillMaxWidth().height(58.dp).background(Color(0xFF171717)).padding(horizontal = 6.dp),
@@ -171,7 +182,50 @@ internal fun MediaViewerScreen(
                     )
                 }
             } else {
-                AsyncImage(model = item.contentUri.toUri(), contentDescription = item.displayName ?: "Photo", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                SubcomposeAsyncImage(
+                    model = photoRequest,
+                    contentDescription = item.displayName ?: stringResource(R.string.media_viewer_photo),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    loading = {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(color = AuraTokens.Safelight)
+                            Text(
+                                stringResource(R.string.media_viewer_loading_photo),
+                                color = Color.LightGray,
+                                fontFamily = Manrope,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    },
+                    error = {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(24.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.BrokenImage,
+                                contentDescription = null,
+                                tint = Color.LightGray,
+                                modifier = Modifier.size(34.dp),
+                            )
+                            Text(
+                                stringResource(R.string.media_viewer_unable_to_load),
+                                color = Color.White,
+                                fontFamily = Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                            TextButton(onClick = { photoRetryCount++ }) {
+                                Text(stringResource(R.string.action_retry))
+                            }
+                        }
+                    },
+                )
             }
         }
         Row(
