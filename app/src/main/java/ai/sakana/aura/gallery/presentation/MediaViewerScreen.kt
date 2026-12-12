@@ -124,6 +124,9 @@ internal fun MediaViewerScreen(
     var showDetails by remember(item.contentUri, initialShowDetails) { mutableStateOf(initialShowDetails) }
     var showVersionHistory by remember(item.contentUri) { mutableStateOf(false) }
     var photoRetryCount by remember(item.contentUri) { mutableIntStateOf(0) }
+    var videoRetryCount by remember(item.contentUri) { mutableIntStateOf(0) }
+    var isVideoPreparing by remember(item.contentUri, videoRetryCount) { mutableStateOf(true) }
+    var videoPlaybackFailed by remember(item.contentUri, videoRetryCount) { mutableStateOf(false) }
     val photoRequest = remember(item.contentUri, photoRetryCount) {
         ImageRequest.Builder(context)
             .data(item.contentUri.toUri())
@@ -167,7 +170,7 @@ internal fun MediaViewerScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (item.isVideo) {
-                key(item.contentUri) {
+                key(item.contentUri, videoRetryCount) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { viewContext ->
@@ -176,12 +179,56 @@ internal fun MediaViewerScreen(
                                 controller.setAnchorView(this)
                                 setMediaController(controller)
                                 setVideoURI(item.contentUri.toUri())
-                                setOnPreparedListener { player -> player.isLooping = false; start() }
+                                setOnPreparedListener { player ->
+                                    isVideoPreparing = false
+                                    player.isLooping = false
+                                    start()
+                                }
+                                setOnErrorListener { _, what, extra ->
+                                    isVideoPreparing = false
+                                    videoPlaybackFailed = true
+                                    Timber.w("Aura video playback failed (what=%d, extra=%d)", what, extra)
+                                    true
+                                }
                             }
                         },
                     )
                 }
+                if (isVideoPreparing && !videoPlaybackFailed) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(color = AuraTokens.Safelight)
+                        Text(
+                            stringResource(R.string.media_viewer_loading_video),
+                            color = Color.LightGray,
+                            fontFamily = Manrope,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+                if (videoPlaybackFailed) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        Icon(Icons.Outlined.BrokenImage, contentDescription = null, tint = Color.LightGray, modifier = Modifier.size(34.dp))
+                        Text(
+                            stringResource(R.string.media_viewer_unable_to_play_video),
+                            color = Color.White,
+                            fontFamily = Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        TextButton(onClick = { videoRetryCount++ }) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
+                }
             } else {
+                ZoomableMedia(mediaKey = item.contentUri) {
                 SubcomposeAsyncImage(
                     model = photoRequest,
                     contentDescription = item.displayName ?: stringResource(R.string.media_viewer_photo),
@@ -225,7 +272,7 @@ internal fun MediaViewerScreen(
                             }
                         }
                     },
-                )
+                }
             }
         }
         Row(
