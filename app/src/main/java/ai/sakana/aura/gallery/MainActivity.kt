@@ -154,7 +154,7 @@ private fun AuraLaunchOverlay(onFinished: () -> Unit) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(
-                painter = painterResource(id = R.drawable.aura_splash_still),
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
                 contentDescription = "Aura AI Gallery logo",
                 modifier = Modifier.size(142.dp).scale(logoScale),
             )
