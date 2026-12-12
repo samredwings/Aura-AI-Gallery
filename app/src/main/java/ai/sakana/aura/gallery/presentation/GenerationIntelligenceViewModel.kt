@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 data class VideoKeyframeIndexState(
     val isRunning: Boolean = false,
@@ -36,6 +37,8 @@ data class VideoKeyframeIndexState(
     val indexedKeyframes: Int = 0,
     val skippedVideos: Int = 0,
     val failedVideos: Int = 0,
+    val currentVideoLabel: String? = null,
+    val stage: String? = null,
 )
 
 @HiltViewModel
@@ -67,6 +70,8 @@ class GenerationIntelligenceViewModel @Inject constructor(
     private val _videoKeyframeIndexState = MutableStateFlow(VideoKeyframeIndexState())
     val videoKeyframeIndexState: StateFlow<VideoKeyframeIndexState> = _videoKeyframeIndexState.asStateFlow()
     private var videoKeyframeIndexJob: Job? = null
+    private val videoIndexPreferences = context.getSharedPreferences(VIDEO_INDEX_PREFERENCES, Context.MODE_PRIVATE)
+    private var lastProcessedVideoUri: String? = videoIndexPreferences.getString(KEY_LAST_PROCESSED_VIDEO_URI, null)
 
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
@@ -154,78 +159,115 @@ class GenerationIntelligenceViewModel @Inject constructor(
     fun indexVideoKeyframes(items: List<MediaItem>) {
         if (_videoKeyframeIndexState.value.isRunning) return
         videoKeyframeIndexJob = viewModelScope.launch {
-        val allVideos = items.asSequence().filter(MediaItem::isVideo).distinctBy(MediaItem::id).toList()
-        val videos = allVideos.take(MAX_VIDEOS_PER_INDEX_RUN)
-        if (videos.isEmpty()) {
-            _status.value = "No videos are available for keyframe indexing"
-            return@launch
-        }
-
-        _videoKeyframeIndexState.value = VideoKeyframeIndexState(isRunning = true, totalVideos = videos.size)
-        var indexedVideos = 0
-        var indexedKeyframes = 0
-        var skippedVideos = 0
-        var failedVideos = 0
-        try {
-            withContext(Dispatchers.IO) {
-                videos.forEachIndexed { index, item ->
-                    try {
-                        val fingerprint = videoSourceFingerprint(item)
-                        val existing = repository.getVideoKeyframes(item.id)
-                        if (existing.isNotEmpty() && existing.all { it.sourceFingerprint == fingerprint }) {
-                            skippedVideos++
-                        } else {
-                            val vectors = mediaAnalyzer.analyzeVideoFramesWithDedup(
-                                item = item,
-                                videoFrameExtractor = videoFrameExtractor,
-                                embedSceneBitmap = mediaAnalyzer::embedSceneFrame,
-                            )
-                            if (vectors.isEmpty()) {
+            val allVideos = items.asSequence().filter(MediaItem::isVideo).distinctBy(MediaItem::contentUri).toList()
+            if (allVideos.isEmpty()) {
+                _status.value = "No accessible videos are available for keyframe indexing"
+                return@launch
+            }
+            val videosByUri = allVideos.associateBy(MediaItem::contentUri)
+            val batchUris = VideoIndexBatchPolicy.nextBatch(
+                videoUris = allVideos.map(MediaItem::contentUri),
+                lastProcessedUri = lastProcessedVideoUri,
+                batchSize = MAX_VIDEOS_PER_INDEX_RUN,
+            )
+            val videos = batchUris.mapNotNull(videosByUri::get)
+            _videoKeyframeIndexState.value = VideoKeyframeIndexState(isRunning = true, totalVideos = videos.size)
+            var indexedVideos = 0
+            var indexedKeyframes = 0
+            var skippedVideos = 0
+            var failedVideos = 0
+            var firstSkippedReason: String? = null
+            var firstFailure: String? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    videos.forEachIndexed { index, item ->
+                        val label = item.displayName?.takeIf(String::isNotBlank) ?: "Video ${index + 1}"
+                        _videoKeyframeIndexState.value = _videoKeyframeIndexState.value.copy(
+                            currentVideoLabel = label,
+                            stage = "Checking video source",
+                        )
+                        try {
+                            val fingerprint = videoSourceFingerprint(item)
+                            val existing = repository.getVideoKeyframes(item.id)
+                            if (existing.isNotEmpty() && existing.all { it.sourceFingerprint == fingerprint }) {
                                 skippedVideos++
-                            } else {
-                                val analyzedAt = System.currentTimeMillis()
-                                val records = vectors.map { vector ->
-                                    GenerationVisualFeatureEntity(
-                                        mediaItemId = item.id,
-                                        featureModelId = VIDEO_KEYFRAME_FEATURE_MODEL_ID,
-                                        subjectIndex = 0,
-                                        frameTimeMillis = vector.timestampMillis,
-                                        sourceFingerprint = fingerprint,
-                                        vectorBytes = SceneVectorCodec.encode(vector.vector),
-                                        dimensions = vector.vector.size,
-                                        analyzedAtEpochMillis = analyzedAt,
-                                    )
+                            } else if (!videoFrameExtractor.isEligibleForInitialAnalysis(item)) {
+                                skippedVideos++
+                                if (firstSkippedReason == null) {
+                                    firstSkippedReason = "$label: exceeds the 500 MB or 10-minute initial-index limit"
                                 }
-                                if (repository.saveVideoKeyframes(item.id, fingerprint, records)) {
-                                    indexedVideos++
-                                    indexedKeyframes += records.size
+                            } else {
+                                val vectors = mediaAnalyzer.analyzeVideoFramesWithDedup(
+                                    item = item,
+                                    videoFrameExtractor = videoFrameExtractor,
+                                    embedSceneBitmap = mediaAnalyzer::embedSceneFrame,
+                                    onStage = { stage ->
+                                        _videoKeyframeIndexState.value = _videoKeyframeIndexState.value.copy(stage = stage)
+                                    },
+                                )
+                                if (vectors.isEmpty()) {
+                                    skippedVideos++
+                                    if (firstSkippedReason == null) firstSkippedReason = "$label: no readable keyframes were extracted"
                                 } else {
-                                    failedVideos++
+                                    val analyzedAt = System.currentTimeMillis()
+                                    val records = vectors.map { vector ->
+                                        GenerationVisualFeatureEntity(
+                                            mediaItemId = item.id,
+                                            featureModelId = VIDEO_KEYFRAME_FEATURE_MODEL_ID,
+                                            subjectIndex = 0,
+                                            frameTimeMillis = vector.timestampMillis,
+                                            sourceFingerprint = fingerprint,
+                                            vectorBytes = SceneVectorCodec.encode(vector.vector),
+                                            dimensions = vector.vector.size,
+                                            analyzedAtEpochMillis = analyzedAt,
+                                        )
+                                    }
+                                    if (repository.saveVideoKeyframes(item.id, fingerprint, records)) {
+                                        indexedVideos++
+                                        indexedKeyframes += records.size
+                                    } else {
+                                        failedVideos++
+                                        if (firstFailure == null) firstFailure = "$label: extracted features failed validation before saving"
+                                    }
                                 }
                             }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            failedVideos++
+                            val detail = error.message?.takeIf(String::isNotBlank) ?: error::class.simpleName.orEmpty()
+                            if (firstFailure == null) firstFailure = "$label: $detail"
+                            Timber.w(error, "Video keyframe indexing failed for %s", label)
                         }
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        failedVideos++
+                        // Advance only after an item has completed, including a handled failure.
+                        // If the app is closed mid-video, that item is safely retried next time.
+                        lastProcessedVideoUri = item.contentUri
+                        videoIndexPreferences.edit().putString(KEY_LAST_PROCESSED_VIDEO_URI, lastProcessedVideoUri).apply()
+                        _videoKeyframeIndexState.value = VideoKeyframeIndexState(
+                            isRunning = true,
+                            processedVideos = index + 1,
+                            totalVideos = videos.size,
+                            indexedVideos = indexedVideos,
+                            indexedKeyframes = indexedKeyframes,
+                            skippedVideos = skippedVideos,
+                            failedVideos = failedVideos,
+                            currentVideoLabel = label,
+                            stage = "Completed",
+                        )
                     }
-                    _videoKeyframeIndexState.value = VideoKeyframeIndexState(
-                        isRunning = true,
-                        processedVideos = index + 1,
-                        totalVideos = videos.size,
-                        indexedVideos = indexedVideos,
-                        indexedKeyframes = indexedKeyframes,
-                        skippedVideos = skippedVideos,
-                        failedVideos = failedVideos,
-                    )
                 }
+                val batchNote = if (allVideos.size > videos.size) " · batch ${videos.size} of ${allVideos.size}; run again for the next batch" else ""
+                val skippedNote = firstSkippedReason?.let { " · First skipped: ${it.take(140)}" }.orEmpty()
+                val failureNote = firstFailure?.let { " · First error: ${it.take(140)}" }.orEmpty()
+                _status.value = "Video index complete: $indexedVideos videos · $indexedKeyframes keyframes · $skippedVideos skipped · $failedVideos failed$batchNote$skippedNote$failureNote"
+            } finally {
+                _videoKeyframeIndexState.value = _videoKeyframeIndexState.value.copy(
+                    isRunning = false,
+                    currentVideoLabel = null,
+                    stage = null,
+                )
+                videoKeyframeIndexJob = null
             }
-            val limitNote = if (allVideos.size > videos.size) " · first ${videos.size} of ${allVideos.size}" else ""
-            _status.value = "Video index complete: $indexedVideos videos · $indexedKeyframes keyframes · $skippedVideos skipped · $failedVideos failed$limitNote"
-        } finally {
-            _videoKeyframeIndexState.value = _videoKeyframeIndexState.value.copy(isRunning = false)
-            videoKeyframeIndexJob = null
-        }
         }
     }
 
@@ -274,5 +316,7 @@ class GenerationIntelligenceViewModel @Inject constructor(
 
     private companion object {
         const val MAX_VIDEOS_PER_INDEX_RUN = 100
+        const val VIDEO_INDEX_PREFERENCES = "generation_video_index"
+        const val KEY_LAST_PROCESSED_VIDEO_URI = "last_processed_video_uri"
     }
 }

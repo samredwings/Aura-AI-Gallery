@@ -233,6 +233,15 @@ private fun CollectionsPanel(
                             fontFamily = JetBrainsMono,
                             fontSize = 8.sp,
                         )
+                        videoIndexState.currentVideoLabel?.let { label ->
+                            Text(
+                                "$label · ${videoIndexState.stage.orEmpty()}",
+                                color = AuraTokens.PaperMuted,
+                                fontFamily = Manrope,
+                                fontSize = 10.sp,
+                                maxLines = 2,
+                            )
+                        }
                         TextButton(
                             onClick = viewModel::cancelVideoKeyframeIndex,
                             modifier = Modifier.align(Alignment.End),
