@@ -1,63 +1,183 @@
 package ai.sakana.aura.gallery.presentation
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
+import kotlin.math.roundToInt
 
-/** One direct, persistent entry point to Aura Agent. Photo context is resolved by GalleryRoute. */
+/** Draggable, gently animated Agent orb with a distinct active/thinking aura. */
 @Composable
 internal fun FloatingAgentActions(
     state: LocalAgentUiState,
     onOpenAgent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val openAgentDescription = stringResource(R.string.agent_open_workspace)
+    val description = stringResource(R.string.agent_open_workspace)
+    val active = state.isThinking || state.isGeneratingResponse || state.isLoadingModel ||
+        state.isProcessingPendingActions || state.isRetrying
     val statusColor = when {
-        state.modelError != null -> Color(0xFFDB665E)
+        state.modelError != null -> AuraTokens.ErrorSoft
+        active -> AuraTokens.AuraB
         state.isModelReady -> AuraTokens.Safelight
-        state.colabConnected -> Color(0xFF8FB9D4)
+        state.colabConnected -> AuraTokens.AuraA
         else -> AuraTokens.PaperFaint
     }
+    val transition = rememberInfiniteTransition(label = "agent-orb")
+    val pulse by transition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = if (active) 1.09f else 1.035f,
+        animationSpec = infiniteRepeatable(
+            tween(if (active) 720 else 2100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "orb-pulse",
+    )
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(if (active) 1800 else 9000)),
+        label = "orb-rotation",
+    )
 
-    Box(modifier = modifier) {
-        FloatingActionButton(
-            onClick = onOpenAgent,
-            modifier = Modifier
-                .size(58.dp)
-                .semantics {
-                    contentDescription = openAgentDescription
-                },
-            containerColor = AuraTokens.Safelight,
-            contentColor = AuraTokens.InkOnAccent,
-        ) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val orbBounds = 78.dp
+        val margin = with(density) { 12.dp.toPx() }
+        val boundsPx = with(density) { orbBounds.toPx() }
+        val maxX = (constraints.maxWidth - boundsPx - margin).coerceAtLeast(margin)
+        val maxY = (constraints.maxHeight - boundsPx - margin).coerceAtLeast(margin)
+        var customPosition by remember { mutableStateOf(false) }
+        var dragging by remember { mutableStateOf(false) }
+        var x by remember { mutableFloatStateOf(maxX) }
+        var y by remember { mutableFloatStateOf(maxY) }
+
+        LaunchedEffect(maxX, maxY) {
+            if (!customPosition) {
+                x = maxX
+                y = maxY
+            } else {
+                x = x.coerceIn(margin, maxX)
+                y = y.coerceIn(margin, maxY)
+            }
         }
+        val animatedX by animateFloatAsState(x, spring(dampingRatio = 0.72f, stiffness = 380f), label = "orb-x")
+        val animatedY by animateFloatAsState(y, spring(dampingRatio = 0.72f, stiffness = 380f), label = "orb-y")
+
         Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(3.dp)
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(statusColor)
-                .border(1.5.dp, AuraTokens.Void, CircleShape),
-        )
+            modifier = Modifier
+                .offset { IntOffset(animatedX.roundToInt(), animatedY.roundToInt()) }
+                .size(orbBounds)
+                .pointerInput(maxX, maxY) {
+                    detectDragGestures(
+                        onDragStart = { dragging = true; customPosition = true },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            x = (x + amount.x).coerceIn(margin, maxX)
+                            y = (y + amount.y).coerceIn(margin, maxY)
+                        },
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onOpenAgent,
+                )
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize().scale(if (dragging) 1.08f else pulse)) {
+                val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            AuraTokens.AuraB.copy(alpha = if (active) 0.40f else 0.20f),
+                            AuraTokens.AuraA.copy(alpha = 0.08f),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                    ),
+                    radius = size.minDimension * 0.5f,
+                    center = center,
+                )
+                val ringRadius = size.minDimension * (0.35f + (rotation / 360f) * 0.035f)
+                drawCircle(
+                    color = AuraTokens.AuraB.copy(alpha = if (active) 0.52f else 0.24f),
+                    radius = ringRadius,
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
+                )
+            }
+            Box(
+                Modifier
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(AuraTokens.Surface3, AuraTokens.Void)))
+                    .border(1.dp, AuraTokens.HairlineStrong, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(68.dp),
+                )
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(9.dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(statusColor)
+                    .border(1.5.dp, AuraTokens.Void, CircleShape),
+            )
+        }
     }
 }
