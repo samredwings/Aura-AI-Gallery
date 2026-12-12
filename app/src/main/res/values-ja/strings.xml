@@ -2,7 +2,7 @@
     <string name="app_name">Aura AI ギャラリー</string>
     <string name="media_viewer_photo">写真</string>
     <string name="media_viewer_loading_photo">写真を読み込んでいます…</string>
-    <string name="media_viewer_unable_to_load">この写真を読み込めません。</string>
+    <string name="media_viewer_loading_video">動画を読み込んでいます…</string>\n    <string name="media_viewer_unable_to_play_video">この動画を再生できません。</string>\n    <string name="media_viewer_unable_to_load">この写真を読み込めません。</string>
     <string name="action_retry">再試行</string>
     <string name="nav_photos">写真</string>
     <string name="nav_albums">アルバム</string>
@@ -19,14 +19,6 @@
     <string name="nav_explore_subtitle">人物、ツール、ビジュアルインテリジェンス</string>
     <string name="nav_agent">Aura Agent</string>
     <string name="nav_agent_subtitle">会話でギャラリーを操作</string>
-    <string name="nav_people">人物</string>
-    <string name="nav_people_subtitle">オンデバイスの顔グループ</string>
-    <string name="nav_ai_sets">AI セット</string>
-    <string name="nav_ai_sets_subtitle">シーンと連続ショットのコレクション</string>
-    <string name="nav_image_studio">イメージスタジオ</string>
-    <string name="nav_image_studio_subtitle">プロンプトから新しい画像を生成</string>
-    <string name="nav_recently_deleted">最近削除した項目</string>
-    <string name="nav_recently_deleted_subtitle">復元または完全に削除</string>
     <string name="nav_generation">生成インテリジェンス</string>
     <string name="nav_generation_subtitle">キャラクターと画像の系譜</string>
     <string name="nav_optimize">最適化</string>

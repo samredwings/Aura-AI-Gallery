@@ -11,6 +11,11 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal object VideoIndexingDurationPolicy {
+    fun shouldSkip(durationMillis: Long, allowLargeVideos: Boolean): Boolean =
+        !allowLargeVideos && durationMillis > VideoFrameExtractor.MAX_INITIAL_VIDEO_DURATION_MS
+}
+
 data class SampledVideoFrame(
     val timestampMillis: Long,
     val bitmap224: Bitmap,
@@ -64,6 +69,9 @@ class VideoFrameExtractor @Inject constructor(
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 ?: 0L
             if (durationMs <= 0L) throw IOException("Video duration could not be read.")
+            if (VideoIndexingDurationPolicy.shouldSkip(durationMs, allowLargeVideos)) {
+                throw MediaAnalysisSkippedException("Video is longer than the 10-minute initial indexing limit.")
+            }
 
             val timestamps = computeSampleTimestampsMillis(durationMs, sampleCount)
             val frames = ArrayList<SampledVideoFrame>(timestamps.size)

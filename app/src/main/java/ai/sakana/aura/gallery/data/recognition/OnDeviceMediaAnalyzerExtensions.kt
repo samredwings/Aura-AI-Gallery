@@ -14,12 +14,15 @@ fun OnDeviceMediaAnalyzer.analyzeVideoFramesWithDedup(
     videoFrameExtractor: VideoFrameExtractor,
     embedSceneBitmap: (Bitmap) -> FloatArray,
     allowLargeVideos: Boolean = false,
+    onStage: (String) -> Unit = {},
 ): List<VideoFrameEmbeddingResult> {
+    onStage("Extracting sample frames")
     val sampled = videoFrameExtractor.extractGenerationFrames(item, allowLargeVideos)
     val accepted = ArrayList<VideoFrameEmbeddingResult>()
     var previousVector: FloatArray? = null
 
     try {
+        onStage("Generating scene features")
         sampled.forEach { frame ->
             val vector = embedSceneBitmap(frame.bitmap224)
             val prev = previousVector

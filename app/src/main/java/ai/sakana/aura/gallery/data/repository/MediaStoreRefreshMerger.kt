@@ -1,7 +1,6 @@
 package ai.sakana.aura.gallery.data.repository
 
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
-import ai.sakana.aura.gallery.data.local.MediaItemRefreshState
 
 /**
  * Preserves user-owned state across a successful MediaStore refresh.
@@ -10,14 +9,33 @@ import ai.sakana.aura.gallery.data.local.MediaItemRefreshState
 internal object MediaStoreRefreshMerger {
     fun merge(
         freshItems: List<MediaItemEntity>,
-        existingByUri: Map<String, MediaItemRefreshState>,
+        existingByUri: Map<String, MediaItemEntity>,
     ): List<MediaItemEntity> = freshItems.map { fresh ->
-        val existing = existingByUri[fresh.contentUri]
+        mergeOne(fresh, existingByUri[fresh.contentUri])
+    }
+
+    /**
+     * Avoid REPLACE writes for media rows whose complete persisted representation did not change.
+     * Room invalidates observers on writes, so skipping unchanged rows prevents needless gallery
+     * recompositions and database churn on every incremental refresh.
+     */
+    fun changedItems(
+        freshItems: List<MediaItemEntity>,
+        existingByUri: Map<String, MediaItemEntity>,
+    ): List<MediaItemEntity> = buildList {
+        freshItems.forEach { fresh ->
+            val existing = existingByUri[fresh.contentUri]
+            val merged = mergeOne(fresh, existing)
+            if (existing != merged) add(merged)
+        }
+    }
+
+    private fun mergeOne(fresh: MediaItemEntity, existing: MediaItemEntity?): MediaItemEntity {
         val contentUnchanged = existing?.let {
             it.sizeBytes == fresh.sizeBytes &&
                 it.dateModifiedEpochMillis == fresh.dateModifiedEpochMillis
         } == true
-        fresh.copy(
+        return fresh.copy(
             id = existing?.id ?: 0L,
             isFavorite = existing?.isFavorite ?: false,
             isAvailable = true,
@@ -28,18 +46,8 @@ internal object MediaStoreRefreshMerger {
         )
     }
 
-    /**
-     * Avoid REPLACE writes for media rows whose complete persisted representation did not change.
-     * Room invalidates observers on writes, so skipping unchanged rows prevents needless gallery
-     * recompositions and database churn on every incremental refresh.
-     */
-    fun changedItems(
-        mergedItems: List<MediaItemEntity>,
-        existingByUri: Map<String, MediaItemEntity>,
-    ): List<MediaItemEntity> = mergedItems.filter { existingByUri[it.contentUri] != it }
-
     fun countNew(
         freshItems: List<MediaItemEntity>,
-        existingByUri: Map<String, MediaItemRefreshState>,
+        existingByUri: Map<String, MediaItemEntity>,
     ): Int = freshItems.count { it.contentUri !in existingByUri }
 }

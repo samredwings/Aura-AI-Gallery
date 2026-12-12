@@ -1,7 +1,6 @@
 package ai.sakana.aura.gallery.data.repository
 
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
-import ai.sakana.aura.gallery.data.local.MediaItemRefreshState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -84,11 +83,11 @@ class MediaStoreRefreshMergerTest {
         val added = mediaItem().copy(contentUri = "content://media/external/images/media/99")
 
         val changedRows = MediaStoreRefreshMerger.changedItems(
-            mergedItems = listOf(existing, changed, added),
+            freshItems = listOf(existing, changed, added),
             existingByUri = mapOf(existing.contentUri to existing),
         )
 
-        assertEquals(listOf(changed, added), changedRows)
+        assertEquals(listOf(changed, added.copy(isAvailable = true)), changedRows)
     }
 
     private fun mediaItem(
@@ -118,15 +117,13 @@ class MediaStoreRefreshMergerTest {
         modifiedAt: Long,
         sha256: String?,
         perceptualHash: Long?,
-    ) = MediaItemRefreshState(
+    ) = mediaItem(sizeBytes, modifiedAt).copy(
         id = id,
-        contentUri = "content://media/external/images/media/12",
         isFavorite = favorite,
         isTrashed = trashed,
         trashedAtEpochMillis = trashedAt,
-        sizeBytes = sizeBytes,
-        dateModifiedEpochMillis = modifiedAt,
         sha256Hash = sha256,
         perceptualHash = perceptualHash,
+        isAvailable = true,
     )
 }

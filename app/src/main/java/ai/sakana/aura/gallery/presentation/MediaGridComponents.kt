@@ -105,10 +105,14 @@ internal fun VideoFrameThumbnail(item: MediaItem, modifier: Modifier = Modifier)
     ) {
         if (value == null) {
             value = withContext(Dispatchers.IO) {
-                GalleryVideoThumbnailCache.get(cacheKey)
-                    ?: decodeVideoFrame(context, item.contentUri.toUri())?.also { thumbnail ->
-                        GalleryVideoThumbnailCache.put(cacheKey, thumbnail)
-                    }
+                GalleryVideoThumbnailDecodeGate.withPermit {
+                    // Another visible/recomposed tile may have populated the cache while this
+                    // request waited for a native decoder slot.
+                    GalleryVideoThumbnailCache.get(cacheKey)
+                        ?: decodeVideoFrame(context, item.contentUri.toUri())?.also { thumbnail ->
+                            GalleryVideoThumbnailCache.put(cacheKey, thumbnail)
+                        }
+                }
             }
         }
     }
@@ -153,11 +157,4 @@ internal fun durationLabel(durationMillis: Long): String {
     val hours = totalSeconds / 3_600L
     val minutes = (totalSeconds % 3_600L) / 60L
     val seconds = totalSeconds % 60L
-    return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    else String.format(Locale.US, "%02d:%02d", minutes, seconds)
-}
-
-
-/** Toggles a gallery item in the multi-select set used by long-press and subsequent taps. */
-internal fun toggleMediaSelection(selectedUris: Set<String>, contentUri: String): Set<String> =
-    if (contentUri in selectedUris) selectedUris - contentUri else selectedUris + contentUri
+    return if (hours > 0) String.format(Locale.US, "%

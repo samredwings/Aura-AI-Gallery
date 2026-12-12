@@ -60,3 +60,20 @@ internal object GalleryVideoThumbnailCache {
 
 internal fun videoThumbnailCacheKey(item: MediaItem): String =
     "${item.contentUri}|${item.dateModifiedEpochMillis}|${item.sizeBytes}"
+
+/**
+ * Native MediaMetadataRetriever decodes are CPU- and memory-heavy. Keep only two thumbnail
+ * decodes active at once while a fast fling composes many video tiles.
+ */
+internal object GalleryVideoThumbnailDecodeGate {
+    private val semaphore = kotlinx.coroutines.sync.Semaphore(permits = 2)
+
+    suspend fun <T> withPermit(block: suspend () -> T): T {
+        semaphore.acquire()
+        return try {
+            block()
+        } finally {
+            semaphore.release()
+        }
+    }
+}
