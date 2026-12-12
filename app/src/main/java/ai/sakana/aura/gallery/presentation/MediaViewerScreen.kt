@@ -103,6 +103,7 @@ internal fun MediaViewerScreen(
     onShare: () -> Unit,
     onFavorite: () -> Unit,
     onEdit: () -> Unit,
+    onEditVideo: () -> Unit = {},
     onDelete: () -> Unit,
     onAskAura: () -> Unit = {},
     versions: List<MediaVersionEntity> = emptyList(),
@@ -282,7 +283,11 @@ internal fun MediaViewerScreen(
         ) {
             ViewerAction(Icons.Outlined.Share, "Share", onShare)
             ViewerAction(if (item.isFavorite) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, "Favorite", onFavorite)
-            ViewerAction(Icons.Outlined.Edit, "Edit", onEdit, enabled = !item.isVideo)
+            ViewerAction(
+                if (item.isVideo) Icons.Outlined.Movie else Icons.Outlined.Edit,
+                if (item.isVideo) "Edit video" else "Edit",
+                if (item.isVideo) onEditVideo else onEdit,
+            )
             ViewerAction(Icons.Outlined.DeleteOutline, "Delete", onDelete)
             Box {
                 ViewerAction(Icons.Outlined.MoreVert, "More", onClick = { moreOpen = true })
