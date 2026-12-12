@@ -11,6 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +64,7 @@ class MainActivity : ComponentActivity() {
             var showCrashRecovery by remember { mutableStateOf(recoverFromPreviousCrash) }
             var showLaunchOverlay by remember { mutableStateOf(true) }
             LaunchedEffect(Unit) {
-                delay(1800)
+                delay(5400)
                 showLaunchOverlay = false
             }
             AuraTheme {
@@ -102,17 +105,56 @@ private fun AuraLaunchOverlay(onFinished: () -> Unit) {
         ),
         label = "logo-scale",
     )
+    val auraRotation by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "aura-ring-rotation",
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0D11))
+            .background(AuraTokens.Void)
             .clickable(onClick = onFinished),
         contentAlignment = Alignment.Center,
     ) {
+        Canvas(Modifier.size(236.dp).align(Alignment.Center)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * 0.44f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(AuraTokens.AuraB.copy(alpha = 0.18f), AuraTokens.AuraA.copy(alpha = 0.06f), Color.Transparent),
+                    center = center,
+                    radius = size.minDimension * 0.5f,
+                ),
+                radius = size.minDimension * 0.5f,
+                center = center,
+            )
+            repeat(4) { index ->
+                drawArc(
+                    color = AuraTokens.AuraB.copy(alpha = 0.42f - index * 0.06f),
+                    startAngle = auraRotation + index * 90f,
+                    sweepAngle = 48f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = (1.2f + index * 0.35f).dp.toPx()),
+                )
+            }
+            drawCircle(
+                color = AuraTokens.Paper.copy(alpha = 0.18f),
+                radius = size.minDimension * 0.31f,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(
-                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                painter = painterResource(id = R.drawable.aura_splash_still),
                 contentDescription = "Aura AI Gallery logo",
                 modifier = Modifier.size(142.dp).scale(logoScale),
             )

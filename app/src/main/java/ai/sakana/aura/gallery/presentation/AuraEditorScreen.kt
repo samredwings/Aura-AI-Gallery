@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -129,6 +130,8 @@ internal fun AuraEditorScreen(
     var rotationDegrees by remember(item.contentUri) { mutableIntStateOf(0) }
     var cropAspectRatio by remember(item.contentUri) { mutableStateOf<Float?>(null) }
     var selectedAiTool by remember { mutableStateOf("") }
+    var activeToneTool by remember { mutableStateOf(ToneTool.BRIGHTNESS) }
+    var showPresetsPanel by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val params = remember(brightness, contrast, saturation, warmth) {
         EditParams(brightness, contrast, saturation, warmth)
@@ -164,7 +167,7 @@ internal fun AuraEditorScreen(
         }
         Box(
             Modifier.fillMaxWidth()
-                .weight(if (editorMode == EditorMode.CHAT) 0.35f else 0.58f)
+                .weight(if (editorMode == EditorMode.CHAT) 0.34f else 0.65f)
                 .background(Color.Black),
         ) {
             AsyncImage(
@@ -194,30 +197,45 @@ internal fun AuraEditorScreen(
             Text(
                 if (compareOriginal) "ORIGINAL" else "PREVIEW",
                 Modifier.align(Alignment.TopStart).padding(16.dp)
-                    .background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+                    .background(AuraTokens.GlassHigh, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
                 color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 1.sp,
             )
         }
         Column(
             Modifier.fillMaxWidth()
-                .weight(if (editorMode == EditorMode.CHAT) 0.65f else 0.42f)
+                .weight(if (editorMode == EditorMode.CHAT) 0.66f else 0.35f)
                 .background(AuraTokens.Surface1)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(3.dp).background(AuraTokens.HairlineStrong, CircleShape))
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 EditorMode.values().forEach { mode ->
-                    Box(Modifier.weight(1f)) {
-                        HairlineButton(
-                            text = if (editorMode == mode) "✓ ${mode.label}" else mode.label,
-                            onClick = { editorMode = mode },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = true,
+                    val isSelected = editorMode == mode
+                    Box(
+                        Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) AuraTokens.AngelicVeilMid else AuraTokens.AngelicVeilLow)
+                            .border(1.dp, if (isSelected) AuraTokens.HairlineStrong else AuraTokens.Hairline, RoundedCornerShape(10.dp))
+                            .clickable { editorMode = mode }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            mode.label,
+                            color = if (isSelected) AuraTokens.Paper else AuraTokens.PaperMuted,
+                            fontFamily = Manrope,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 11.sp,
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
             Spacer(Modifier.height(8.dp))
             if (editorMode == EditorMode.CHAT) {
                 EditorAuraChatPanel(
@@ -234,17 +252,73 @@ internal fun AuraEditorScreen(
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                     when (editorMode) {
                         EditorMode.ADJUST -> {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Tone and light", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text("ORIGINAL PRESERVED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.4.sp)
+                            val activeValue = when (activeToneTool) {
+                                ToneTool.BRIGHTNESS -> brightness
+                                ToneTool.CONTRAST -> contrast
+                                ToneTool.SATURATION -> saturation
+                                ToneTool.WARMTH -> warmth
                             }
-                            ToneSlider("Brightness", brightness) { brightness = it }
-                            ToneSlider("Contrast", contrast) { contrast = it }
-                            ToneSlider("Saturation", saturation) { saturation = it }
-                            ToneSlider("Warmth", warmth) { warmth = it }
-                            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("ORIGINAL", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp)
-                                Text("LIVE PREVIEW", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                            val setActiveValue: (Float) -> Unit = { value ->
+                                when (activeToneTool) {
+                                    ToneTool.BRIGHTNESS -> brightness = value
+                                    ToneTool.CONTRAST -> contrast = value
+                                    ToneTool.SATURATION -> saturation = value
+                                    ToneTool.WARMTH -> warmth = value
+                                }
+                            }
+                            if (!showPresetsPanel) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(activeToneTool.label, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (kotlin.math.abs(activeValue) > 0.005f) {
+                                            Text(
+                                                "RESET",
+                                                color = AuraTokens.Safelight,
+                                                fontFamily = JetBrainsMono,
+                                                fontSize = 10.sp,
+                                                modifier = Modifier.clickable { setActiveValue(0f) },
+                                            )
+                                        }
+                                        Text("ORIGINAL PRESERVED", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.4.sp)
+                                    }
+                                }
+                                ToneSlider(activeToneTool.label, activeValue, setActiveValue)
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ToneTool.values().forEach { tool ->
+                                    val toolValue = when (tool) {
+                                        ToneTool.BRIGHTNESS -> brightness
+                                        ToneTool.CONTRAST -> contrast
+                                        ToneTool.SATURATION -> saturation
+                                        ToneTool.WARMTH -> warmth
+                                    }
+                                    EditorDrawerChip(
+                                        label = tool.label,
+                                        badge = if (kotlin.math.abs(toolValue) > 0.005f) {
+                                            (if (toolValue > 0f) "+" else "") + String.format(Locale.US, "%.2f", toolValue)
+                                        } else null,
+                                        icon = tool.icon,
+                                        selected = !showPresetsPanel && activeToneTool == tool,
+                                        onClick = {
+                                            showPresetsPanel = false
+                                            activeToneTool = tool
+                                        },
+                                    )
+                                }
+                                EditorDrawerChip(
+                                    label = "Presets",
+                                    badge = editHistory?.size?.takeIf { it > 0 }?.toString(),
+                                    icon = Icons.Outlined.Tune,
+                                    selected = showPresetsPanel,
+                                    onClick = { showPresetsPanel = !showPresetsPanel },
+                                )
                             }
                         }
                         EditorMode.CROP -> {
@@ -293,8 +367,9 @@ internal fun AuraEditorScreen(
                         }
                         EditorMode.CHAT -> Unit
                     }
-                    Spacer(Modifier.height(10.dp))
-                    EditHistoryPanel(
+                    if (editorMode != EditorMode.ADJUST || showPresetsPanel) {
+                        Spacer(Modifier.height(8.dp))
+                        EditHistoryPanel(
                         presets = editHistory.orEmpty(),
                         onSaveCurrent = { name -> onSavePreset(name, params) },
                         onApply = { preset ->
@@ -313,7 +388,8 @@ internal fun AuraEditorScreen(
                             warmth = 0f
                             onResetHistory()
                         },
-                    )
+                        )
+                    }
                 }
             }
             Row(
@@ -578,6 +654,46 @@ private fun EditorAuraChatPanel(
     }
 }
 
+
+private enum class ToneTool(val label: String, val icon: ImageVector) {
+    BRIGHTNESS("Brightness", Icons.Outlined.Brightness6),
+    CONTRAST("Contrast", Icons.Outlined.Contrast),
+    SATURATION("Saturation", Icons.Outlined.Palette),
+    WARMTH("Warmth", Icons.Outlined.WbSunny),
+}
+
+@Composable
+private fun EditorDrawerChip(
+    label: String,
+    badge: String?,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (selected) AuraTokens.AngelicVeilMid else AuraTokens.Surface2)
+            .border(1.dp, if (selected) AuraTokens.HairlineStrong else AuraTokens.Hairline, RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) AuraTokens.Paper else AuraTokens.PaperMuted, modifier = Modifier.size(16.dp))
+        Text(
+            label,
+            color = if (selected) AuraTokens.Paper else AuraTokens.PaperMuted,
+            fontFamily = Manrope,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 11.sp,
+        )
+        if (badge != null) {
+            Text(badge, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
+        }
+    }
+}
 
 private enum class EditorMode(val label: String) {
     ADJUST("Adjust"), CROP("Crop"), AI("AI Tools"), CHAT("Aura Chat"),

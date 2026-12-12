@@ -79,13 +79,22 @@ internal fun FloatingAgentActions(
     val rotation by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(if (active) 1800 else 9000)),
+        animationSpec = infiniteRepeatable(tween(if (active) 1250 else 9000)),
         label = "orb-rotation",
+    )
+    val floatOffset by transition.animateFloat(
+        initialValue = -2.5f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(
+            tween(if (active) 900 else 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "orb-levitation",
     )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val orbBounds = 78.dp
+        val orbBounds = 82.dp
         val margin = with(density) { 12.dp.toPx() }
         val boundsPx = with(density) { orbBounds.toPx() }
         val maxX = (constraints.maxWidth - boundsPx - margin).coerceAtLeast(margin)
@@ -109,7 +118,7 @@ internal fun FloatingAgentActions(
 
         Box(
             modifier = Modifier
-                .offset { IntOffset(animatedX.roundToInt(), animatedY.roundToInt()) }
+                .offset { IntOffset(animatedX.roundToInt(), (animatedY + floatOffset).roundToInt()) }
                 .size(orbBounds)
                 .pointerInput(maxX, maxY) {
                     detectDragGestures(
@@ -146,17 +155,53 @@ internal fun FloatingAgentActions(
                     radius = size.minDimension * 0.5f,
                     center = center,
                 )
-                val ringRadius = size.minDimension * (0.35f + (rotation / 360f) * 0.035f)
+                val baseRadius = size.minDimension * 0.35f
+                val ringRadius = baseRadius + (rotation / 360f) * size.minDimension * 0.035f
                 drawCircle(
                     color = AuraTokens.AuraB.copy(alpha = if (active) 0.52f else 0.24f),
                     radius = ringRadius,
                     center = center,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
                 )
+                if (active) {
+                    val waveProgress = (rotation / 360f).coerceIn(0f, 1f)
+                    drawCircle(
+                        color = AuraTokens.AuraB.copy(alpha = (1f - waveProgress) * 0.42f),
+                        radius = size.minDimension * (0.28f + waveProgress * 0.22f),
+                        center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx()),
+                    )
+                    repeat(4) { index ->
+                        val arcRadius = size.minDimension * (0.40f + (index % 2) * 0.035f)
+                        val arcSize = androidx.compose.ui.geometry.Size(arcRadius * 2f, arcRadius * 2f)
+                        drawArc(
+                            color = AuraTokens.AuraB.copy(alpha = 0.68f - index * 0.08f),
+                            startAngle = rotation + index * 90f,
+                            sweepAngle = 42f,
+                            useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(center.x - arcRadius, center.y - arcRadius),
+                            size = arcSize,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
+                    }
+                    repeat(5) { index ->
+                        val angle = (rotation + index * 72f) * 0.0174532925f
+                        val orbit = size.minDimension * (0.43f + (index % 2) * 0.035f)
+                        val point = androidx.compose.ui.geometry.Offset(
+                            center.x + kotlin.math.cos(angle) * orbit,
+                            center.y + kotlin.math.sin(angle) * orbit,
+                        )
+                        drawCircle(
+                            color = AuraTokens.Paper.copy(alpha = 0.72f),
+                            radius = (1.5f + (index % 2) * 0.6f).dp.toPx(),
+                            center = point,
+                        )
+                    }
+                }
             }
             Box(
                 Modifier
-                    .size(58.dp)
+                    .size(62.dp)
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(AuraTokens.Surface3, AuraTokens.Void)))
                     .border(1.dp, AuraTokens.HairlineStrong, CircleShape),
@@ -166,7 +211,7 @@ internal fun FloatingAgentActions(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(68.dp),
+                    modifier = Modifier.size(72.dp),
                 )
             }
             Box(

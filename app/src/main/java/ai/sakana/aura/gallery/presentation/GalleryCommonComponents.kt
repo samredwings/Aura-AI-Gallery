@@ -1,5 +1,6 @@
 package ai.sakana.aura.gallery.presentation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,18 +82,34 @@ internal fun EmptyIndexState(title: String, message: String) {
 @Composable
 internal fun PageHeader(title: String, metadata: String, onBack: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(start = if (onBack != null) 14.dp else 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper)
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AuraTokens.AngelicVeilLow)
+                    .border(1.dp, AuraTokens.Hairline, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    tint = AuraTokens.Paper,
+                    modifier = Modifier.size(20.dp),
+                )
             }
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 36.sp, lineHeight = 40.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(metadata, color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text(metadata, color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 1.1.sp)
+            Spacer(Modifier.height(3.dp))
+            Text(title, color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 34.sp, lineHeight = 38.sp)
         }
     }
 }
@@ -100,7 +117,13 @@ internal fun PageHeader(title: String, metadata: String, onBack: (() -> Unit)? =
 @Composable
 internal fun MetricCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(AuraTokens.Surface1).border(1.dp, AuraTokens.Hairline).padding(16.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AuraTokens.Surface1)
+            .background(AuraTokens.AngelicVeilLow)
+            .border(1.dp, AuraTokens.Hairline, RoundedCornerShape(18.dp))
+            .padding(16.dp),
     ) {
         Text(title.uppercase(), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 1.1.sp)
         Spacer(Modifier.height(12.dp))
@@ -137,15 +160,23 @@ internal fun InfoRule(
     action: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().background(AuraTokens.Surface1)) {
-        Box(Modifier.width(2.dp).height(72.dp).background(AuraTokens.Safelight))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(14.dp))
+            .background(AuraTokens.Surface2)
+            .background(AuraTokens.AngelicVeilLow)
+            .border(1.dp, AuraTokens.Hairline, RoundedCornerShape(14.dp)),
+    ) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(AuraTokens.Safelight))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Spacer(Modifier.height(3.dp))
-            Text(message, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp, lineHeight = 17.sp)
+            Text(message, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 12.sp, lineHeight = 18.sp)
             if (action != null && onAction != null) {
-                TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
-                    Text(action, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 0.7.sp)
+                TextButton(onClick = onAction, contentPadding = PaddingValues(top = 4.dp)) {
+                    Text(action, color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 11.sp, letterSpacing = 0.7.sp)
                 }
             }
         }
@@ -154,11 +185,26 @@ internal fun InfoRule(
 
 @Composable
 internal fun ErrorRule(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().background(AuraTokens.Surface1), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(2.dp).height(50.dp).background(AuraTokens.Safelight))
-        Text(message, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 9.dp))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(14.dp))
+            .background(AuraTokens.Surface2)
+            .border(1.dp, AuraTokens.ErrorSoft.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(AuraTokens.ErrorSoft))
+        Text(
+            message,
+            color = AuraTokens.PaperMuted,
+            fontFamily = Manrope,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 10.dp),
+        )
         IconButton(onClick = onDismiss, modifier = Modifier.size(42.dp)) {
-            Icon(Icons.Outlined.Close, "Dismiss error", tint = AuraTokens.PaperMuted)
+            Icon(Icons.Outlined.Close, "Dismiss error", tint = AuraTokens.PaperMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -169,11 +215,17 @@ internal fun AmberButton(text: String, onClick: () -> Unit, height: Int = 48, en
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.height(height.dp),
-        shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.InkOnAccent),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = AuraTokens.Safelight,
+            contentColor = AuraTokens.InkOnAccent,
+            disabledContainerColor = AuraTokens.AngelicVeilMid,
+            disabledContentColor = AuraTokens.PaperFaint,
+        ),
+        border = BorderStroke(1.dp, AuraTokens.HairlineStrong),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
     ) {
-        Text(text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.2.sp)
+        Text(text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.3.sp)
     }
 }
 
@@ -185,10 +237,20 @@ internal fun HairlineButton(
     enabled: Boolean = true,
 ) {
     Box(
-        modifier.height(48.dp).border(1.dp, AuraTokens.HairlineStrong.copy(alpha = if (enabled) 1f else 0.45f), RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (enabled) AuraTokens.AngelicVeilLow else Color.Transparent)
+            .border(1.dp, AuraTokens.HairlineStrong.copy(alpha = if (enabled) 1f else 0.45f), RoundedCornerShape(12.dp))
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = AuraTokens.Paper.copy(alpha = if (enabled) 1f else 0.38f), fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        Text(
+            text,
+            color = AuraTokens.Paper.copy(alpha = if (enabled) 1f else 0.38f),
+            fontFamily = Manrope,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+        )
     }
 }

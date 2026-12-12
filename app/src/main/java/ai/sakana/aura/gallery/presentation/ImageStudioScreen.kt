@@ -46,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -152,7 +151,7 @@ fun ImageStudioScreen(
                         TextButton(onClick = viewModel::removeToken) { Text("Remove saved token", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp) }
                     }
                     if (state.secureStorageError != null) {
-                        Text(state.secureStorageError.orEmpty(), color = Color(0xFFFF8A80), fontFamily = Manrope, fontSize = 10.sp)
+                        Text(state.secureStorageError.orEmpty(), color = AuraTokens.ErrorSoft, fontFamily = Manrope, fontSize = 10.sp)
                         TextButton(onClick = viewModel::retrySecureStorage) { Text("RETRY SECURE STORAGE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp) }
                     }
                 }
@@ -236,7 +235,7 @@ fun ImageStudioScreen(
                 ) { Text("CANCEL GENERATION", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
             }
             if (state.error != null) {
-                Text(state.error.orEmpty(), color = Color(0xFFFF8A80), fontFamily = Manrope, fontSize = 11.sp)
+                Text(state.error.orEmpty(), color = AuraTokens.ErrorSoft, fontFamily = Manrope, fontSize = 11.sp)
             }
             if (state.status != null) {
                 Text(state.status.orEmpty(), color = AuraTokens.AuraA, fontFamily = Manrope, fontSize = 10.sp)

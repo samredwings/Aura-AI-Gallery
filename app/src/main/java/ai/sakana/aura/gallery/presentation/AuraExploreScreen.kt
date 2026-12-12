@@ -2,8 +2,10 @@ package ai.sakana.aura.gallery.presentation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -270,17 +273,25 @@ private fun ExploreFeatureCard(
         colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1),
         border = BorderStroke(1.dp, AuraTokens.Hairline),
     ) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(13.dp), color = accent.copy(alpha = 0.12f), modifier = Modifier.size(42.dp)) {
-                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
-                }
+        Row(
+            Modifier.fillMaxWidth().background(AuraTokens.AngelicVeilLow).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent.copy(alpha = 0.13f))
+                    .border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(description, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
-                Text(detail, color = accent, fontFamily = JetBrainsMono, fontSize = 7.sp, letterSpacing = 0.4.sp)
+                Text(title, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp, lineHeight = 16.sp)
+                Text(detail, color = accent.copy(alpha = 0.88f), fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.4.sp)
             }
             Text("›", color = accent, fontSize = 24.sp)
         }
@@ -300,13 +311,32 @@ private fun CompactExploreCard(
         modifier = modifier.then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(17.dp),
         color = AuraTokens.Surface1,
-        border = BorderStroke(1.dp, AuraTokens.Hairline),
+        border = BorderStroke(1.dp, if (enabled) AuraTokens.Hairline else AuraTokens.Hairline.copy(alpha = 0.5f)),
     ) {
-        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(icon, contentDescription = null, tint = if (enabled) AuraTokens.Safelight else AuraTokens.PaperFaint, modifier = Modifier.size(20.dp))
+        Column(
+            Modifier
+                .background(if (enabled) AuraTokens.AngelicVeilLow else Color.Transparent)
+                .padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (enabled) AuraTokens.AngelicVeilMid else AuraTokens.AngelicVeilLow)
+                    .border(1.dp, if (enabled) AuraTokens.HairlineStrong else AuraTokens.Hairline, RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (enabled) AuraTokens.Safelight else AuraTokens.PaperFaint,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = if (enabled) AuraTokens.Paper else AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                Text(title, color = if (enabled) AuraTokens.Paper else AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

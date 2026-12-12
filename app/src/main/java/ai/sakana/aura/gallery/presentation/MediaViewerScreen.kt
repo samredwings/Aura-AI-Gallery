@@ -48,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -133,21 +132,21 @@ internal fun MediaViewerScreen(
             .memoryCacheKey(item.contentUri + "#retry-" + photoRetryCount)
             .build()
     }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(
-            Modifier.fillMaxWidth().height(58.dp).background(Color(0xFF171717)).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().height(58.dp).background(AuraTokens.Surface2).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to gallery", tint = Color.White) }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to gallery", tint = AuraTokens.Paper) }
             Column(Modifier.weight(1f)) {
-                Text(dateHeading(java.time.Instant.ofEpochMilli(item.dateTakenEpochMillis).atZone(ZoneId.systemDefault()).toLocalDate()), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(dateHeading(java.time.Instant.ofEpochMilli(item.dateTakenEpochMillis).atZone(ZoneId.systemDefault()).toLocalDate()), color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 val timestamp = DateTimeFormatter.ofPattern("h:mm a", locale).withZone(ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(item.dateTakenEpochMillis))
-                Text("$timestamp · ${if (item.isVideo) "Video" else "Photo"} · $itemPosition/$itemCount", color = Color.LightGray, fontFamily = Manrope, fontSize = 10.sp)
+                Text("$timestamp · ${if (item.isVideo) "Video" else "Photo"} · $itemPosition/$itemCount", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
             }
-            IconButton(onClick = { showDetails = true }) { Icon(Icons.Outlined.Info, "Media details", tint = Color.White) }
+            IconButton(onClick = { showDetails = true }) { Icon(Icons.Outlined.Info, "Media details", tint = AuraTokens.Paper) }
         }
         Box(
-            Modifier.fillMaxWidth().weight(1f).background(Color.Black).pointerInput(item.contentUri, canNavigatePrevious, canNavigateNext) {
+            Modifier.fillMaxWidth().weight(1f).background(AuraTokens.Void).pointerInput(item.contentUri, canNavigatePrevious, canNavigateNext) {
                 val swipeThreshold = with(density) { 64.dp.toPx() }
                 var dragDistance = 0f
                 var navigated = false
@@ -202,7 +201,7 @@ internal fun MediaViewerScreen(
                         CircularProgressIndicator(color = AuraTokens.Safelight)
                         Text(
                             stringResource(R.string.media_viewer_loading_video),
-                            color = Color.LightGray,
+                            color = AuraTokens.PaperMuted,
                             fontFamily = Manrope,
                             fontSize = 12.sp,
                         )
@@ -214,10 +213,10 @@ internal fun MediaViewerScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(24.dp),
                     ) {
-                        Icon(Icons.Outlined.BrokenImage, contentDescription = null, tint = Color.LightGray, modifier = Modifier.size(34.dp))
+                        Icon(Icons.Outlined.BrokenImage, contentDescription = null, tint = AuraTokens.PaperMuted, modifier = Modifier.size(34.dp))
                         Text(
                             stringResource(R.string.media_viewer_unable_to_play_video),
-                            color = Color.White,
+                            color = AuraTokens.Paper,
                             fontFamily = Manrope,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
@@ -242,7 +241,7 @@ internal fun MediaViewerScreen(
                             CircularProgressIndicator(color = AuraTokens.Safelight)
                             Text(
                                 stringResource(R.string.media_viewer_loading_photo),
-                                color = Color.LightGray,
+                                color = AuraTokens.PaperMuted,
                                 fontFamily = Manrope,
                                 fontSize = 12.sp,
                             )
@@ -257,12 +256,12 @@ internal fun MediaViewerScreen(
                             Icon(
                                 Icons.Outlined.BrokenImage,
                                 contentDescription = null,
-                                tint = Color.LightGray,
+                                tint = AuraTokens.PaperMuted,
                                 modifier = Modifier.size(34.dp),
                             )
                             Text(
                                 stringResource(R.string.media_viewer_unable_to_load),
-                                color = Color.White,
+                                color = AuraTokens.Paper,
                                 fontFamily = Manrope,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,
@@ -277,7 +276,7 @@ internal fun MediaViewerScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(76.dp).background(Color(0xFF1D1D1D)).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(76.dp).background(AuraTokens.Surface2).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -430,8 +429,8 @@ internal fun ViewerAction(icon: ImageVector, label: String, onClick: () -> Unit,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(23.dp))
+        Icon(icon, null, tint = AuraTokens.Paper.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(23.dp))
         Spacer(Modifier.height(3.dp))
-        Text(label, color = Color.White.copy(alpha = if (enabled) 1f else 0.35f), fontFamily = Manrope, fontSize = 9.sp)
+        Text(label, color = AuraTokens.Paper.copy(alpha = if (enabled) 1f else 0.35f), fontFamily = Manrope, fontSize = 9.sp)
     }
 }
