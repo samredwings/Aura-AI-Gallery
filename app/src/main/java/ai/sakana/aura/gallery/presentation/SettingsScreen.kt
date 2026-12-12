@@ -146,7 +146,6 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 onDeleteMemory = colabViewModel::deleteMemory,
                 onClearMemories = colabViewModel::clearMemories,
                 onSetSkillEnabled = colabViewModel::setSkillEnabled,
-                onCreativeModeChange = colabViewModel::setCreativeModeEnabled,
                 onIdleUnloadSecondsChange = colabViewModel::setIdleUnloadSeconds,
                 onImportCustomModel = colabViewModel::importCustomModel,
                 onUseBuiltInModel = colabViewModel::useBuiltInModel,
@@ -394,7 +393,6 @@ private fun AuraAgentSettingsSection(
     onDeleteMemory: (String) -> Unit,
     onClearMemories: () -> Unit,
     onSetSkillEnabled: (String, Boolean) -> Unit,
-    onCreativeModeChange: (Boolean) -> Unit,
     onIdleUnloadSecondsChange: (Int) -> Unit,
     onImportCustomModel: (Uri) -> Unit,
     onUseBuiltInModel: () -> Unit,
@@ -508,14 +506,6 @@ private fun AuraAgentSettingsSection(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Creative responses", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                    Text("Fewer blanket refusals and less moralising for harmless fiction, adult consensual themes and edgy writing. App safety rules and gallery confirmations remain active.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
-                }
-                Switch(checked = state.creativeModeEnabled, onCheckedChange = onCreativeModeChange)
-            }
-
             Divider(color = AuraTokens.Hairline)
             Text("PRELOADED SKILLS", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Text("Built-in guidance is installed locally the first time you open Aura Agent. Skills are reference material, not executable code or permission to bypass confirmations.",
