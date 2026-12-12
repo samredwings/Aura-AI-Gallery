@@ -2,12 +2,12 @@
 <resources>
     <style name="Theme.AuraGallery" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowBackground">#0B0D11</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:navigationBarColor">#0B0D11</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenBackground">#0B0D11</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#0B0E14</item>
     </style>
