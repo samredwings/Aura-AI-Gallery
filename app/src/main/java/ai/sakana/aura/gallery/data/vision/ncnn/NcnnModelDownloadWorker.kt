@@ -274,15 +274,13 @@ class NcnnModelDownloadWorker @AssistedInject internal constructor(
 
     private fun createForegroundInfo(spec: NcnnModelSpec, progress: Int?): ForegroundInfo {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Aura Vision Engine downloads",
-                    NotificationManager.IMPORTANCE_LOW,
-                ),
-            )
-        }
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Aura Vision Engine downloads",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
         val notificationId = NOTIFICATION_ID + (spec.id.hashCode() and 0x7fff)
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)

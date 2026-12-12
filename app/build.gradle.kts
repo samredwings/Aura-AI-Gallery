@@ -377,6 +377,7 @@ dependencies {
     implementation(libs.onnxruntime.android)
     implementation(libs.litertlm.android)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.gson)
     implementation(libs.okhttp)
     // Room 2.8.5 migration tooling uses serialization 1.8.1; align the app runtime

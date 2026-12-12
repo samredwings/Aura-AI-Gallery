@@ -2,7 +2,7 @@ package ai.sakana.aura.gallery.data.export
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 
 /** Converts the eight standard EXIF orientation states into a source-pixel transform. */
 internal object ExifOrientationTransform {

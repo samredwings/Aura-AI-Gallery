@@ -175,15 +175,13 @@ class RecognitionWorker @AssistedInject constructor(
 
     private fun createForegroundInfo(current: Int, total: Int): ForegroundInfo {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "On-device AI Recognition",
-                    NotificationManager.IMPORTANCE_LOW,
-                ),
-            )
-        }
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "On-device AI Recognition",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle("Analyzing faces and visual similarities")
             .setContentText("$current of $total items checked")

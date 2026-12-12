@@ -221,16 +221,13 @@ class AgentModelDownloadWorker @AssistedInject constructor(
         progress: Int?,
     ): ForegroundInfo {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Aura AI model downloads",
-                    NotificationManager.IMPORTANCE_LOW,
-                ),
-            )
-        }
-
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Aura AI model downloads",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Downloading ${spec.displayName}")
