@@ -34,6 +34,26 @@ class MediaItemDaoTest {
     }
 
     @Test
+    fun availableMediaCountExcludesUnavailableAndTrashedRows() = runBlocking {
+        val available = mediaItem()
+        val unavailable = mediaItem().copy(
+            contentUri = "content://media/external/images/media/13",
+            isAvailable = false,
+        )
+        val trashed = mediaItem().copy(
+            contentUri = "content://media/external/images/media/14",
+            isTrashed = true,
+        )
+        dao.upsertAll(listOf(available, unavailable, trashed))
+
+        assertEquals(1, dao.countAvailableNotTrashed())
+
+        dao.moveToTrash(available.contentUri, trashedAt = 9_000L)
+
+        assertEquals(0, dao.countAvailableNotTrashed())
+    }
+
+    @Test
     fun favoriteToggleIsPersistedAndEmittedByAvailableMediaFlow() = runBlocking {
         val media = mediaItem()
         dao.upsertAll(listOf(media))

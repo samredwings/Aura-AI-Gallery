@@ -18,6 +18,9 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_items WHERE isAvailable = 1 AND isTrashed = 0")
     suspend fun getAvailableNotTrashed(): List<MediaItemEntity>
 
+    @Query("SELECT COUNT(*) FROM media_items WHERE isAvailable = 1 AND isTrashed = 0")
+    suspend fun countAvailableNotTrashed(): Int
+
     @Query("SELECT contentUri, sha256Hash FROM media_items WHERE sha256Hash IS NOT NULL")
     suspend fun getKnownSha256Hashes(): List<MediaItemSha256Row>
 

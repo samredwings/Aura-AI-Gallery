@@ -276,12 +276,12 @@ class GalleryViewModel @Inject constructor(
                     _errorMessage.value = null
                     try {
                         val metric = if (hasCompletedMediaStoreScan) "incremental_media_store_refresh" else "first_media_store_scan"
-                        val itemCountBefore = mediaItems.value.size
+                        val itemCountBefore = mediaItemDao.countAvailableNotTrashed()
                         val scanStartedAt = SystemClock.elapsedRealtime()
                         Timber.i("Gallery refresh started")
                         refreshMediaStore()
                         _lastRefreshSucceeded.value = true
-                        val itemCountAfter = mediaItems.value.size
+                        val itemCountAfter = mediaItemDao.countAvailableNotTrashed()
                         PerformanceMetrics.recordMediaStoreScan(
                             metric = metric,
                             durationMs = (SystemClock.elapsedRealtime() - scanStartedAt).coerceAtLeast(0L),

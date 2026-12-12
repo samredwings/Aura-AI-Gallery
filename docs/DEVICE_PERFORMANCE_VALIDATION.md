@@ -58,6 +58,12 @@ For every device/API combination, keep the full log and record:
 
 Run at least three passes after a warm-up pass. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and interactive permission behavior is verified on API 33, 34 and 36. Local-model RAM/app-heap/ABI eligibility is a separate gate; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
 
+## Latest repeat — 13 December 2026 (emulator only)
+
+The latest 1,001-item API 35 x86_64 emulator measurement is recorded in [the 13 December benchmark report](performance/scrolling-1000-items-2026-12-13.md). It failed the 95% within-16-ms gate (0.00% across 2,146 sampled frames), cold start was 6,962 ms and the initial MediaStore scan was 5,846 ms. Peak Java heap was 16.03 MiB. This is not physical-device acceptance; the earlier Perfetto investigation identified emulator software-rendered buffer swapping as a major confounder.
+
+The scan's `item_count_after=0` value in that captured run was a stale `StateFlow` snapshot, not an empty database. The follow-up code reads the available/non-Trash count directly from Room and adds DAO regression coverage. Re-run the benchmark after that change before using scan item-count telemetry again.
+
 ## Existing measurement record — emulator only
 
 Recorded API 35 / SwiftShader measurements:
