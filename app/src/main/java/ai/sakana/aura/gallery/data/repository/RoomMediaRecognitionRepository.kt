@@ -10,6 +10,7 @@ import ai.sakana.aura.gallery.data.recognition.OnDeviceMediaAnalyzer
 import ai.sakana.aura.gallery.data.recognition.MediaAnalysisSkippedException
 import ai.sakana.aura.gallery.data.recognition.MediaAnalysisFailurePolicy
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
+import ai.sakana.aura.gallery.data.recognition.FaceAssignmentReusePolicy
 import ai.sakana.aura.gallery.data.recognition.SFaceFaceEmbedder
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.recognition.DetectedFace
@@ -106,9 +107,14 @@ class RoomMediaRecognitionRepository @Inject constructor(
                         analyzedAtEpochMillis = System.currentTimeMillis(),
                     )
                     database.withTransaction {
-                        val previousFaces = dao.getFacesForMedia(item.contentUri)
-                            .associateBy { it.frameTimeMillis to it.faceIndex }
-                        val affectedPersonIds = previousFaces.values.mapNotNull { it.personClusterId }.distinct()
+                        val previousFaceRows = dao.getFacesForMedia(item.contentUri)
+                        val affectedPersonIds = previousFaceRows.mapNotNull { it.personClusterId }.distinct()
+                        val previousFaces = if (FaceAssignmentReusePolicy.shouldReuse(existing?.sourceFingerprint, fingerprint)) {
+                            previousFaceRows.associateBy { it.frameTimeMillis to it.faceIndex }
+                        } else {
+                            // The same timestamp/index in a changed file is not the same person identity.
+                            emptyMap()
+                        }
                         dao.upsertSceneEmbedding(embedding)
                         dao.deleteFacesForMedia(item.contentUri)
                         if (result.detectedFaces.isNotEmpty()) {

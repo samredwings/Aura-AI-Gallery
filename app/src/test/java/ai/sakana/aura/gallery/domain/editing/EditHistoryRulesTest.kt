@@ -17,6 +17,12 @@ class EditHistoryRulesTest {
         assertEquals("Edit 3", EditHistoryRules.defaultName(2))
     }
 
+    @Test fun defaultNameUsesHighestExistingSuffixAfterDeletes() {
+        assertEquals("Edit 8", EditHistoryRules.defaultName(listOf("Edit 1", "Edit 7", "Warm")))
+        assertEquals("Edit 1", EditHistoryRules.defaultName(emptyList()))
+        assertEquals("Edit 13", EditHistoryRules.defaultName(listOf("Edit 12", "Edit 3")))
+    }
+
     @Test fun summaryShowsSignedPercentages() {
         assertEquals("B +10 · C 0 · S -5 · W +20", EditHistoryRules.summary(preset))
     }

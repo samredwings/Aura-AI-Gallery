@@ -7,6 +7,7 @@ import ai.sakana.aura.gallery.data.repository.MediaStoreRefreshMerger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -81,6 +82,26 @@ class MediaItemDaoTest {
         assertTrue(database.editHistoryDao().getAllForUri(media.contentUri).single().isActive)
         assertTrue(database.generationIntelligenceDao().getProvenance(mediaId) != null)
         assertTrue(dao.getAvailableNotTrashed().single().displayName == "renamed.jpg")
+    }
+
+    @Test
+    fun editHistoryIsBoundedPerPhotoAndRetainsTheNewestActiveEntry() = runBlocking {
+        val contentUri = mediaItem().contentUri
+        val editDao = database.editHistoryDao()
+        repeat(EditHistoryDao.MAX_ENTRIES_PER_PHOTO + 5) { index ->
+            editDao.insertActive(
+                EditHistoryEntity(
+                    contentUri = contentUri,
+                    name = "Edit ${index + 1}",
+                    appliedAt = index.toLong(),
+                ),
+            )
+        }
+        val history = editDao.getAllForUri(contentUri)
+        assertEquals(EditHistoryDao.MAX_ENTRIES_PER_PHOTO, history.size)
+        assertEquals("Edit ${EditHistoryDao.MAX_ENTRIES_PER_PHOTO + 5}", history.first().name)
+        assertTrue(history.first().isActive)
+        assertEquals(1, history.count { it.isActive })
     }
 
     @Test

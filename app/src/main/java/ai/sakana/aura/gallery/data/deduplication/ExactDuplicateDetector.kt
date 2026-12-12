@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 /** A set of byte-identical items. All members have the same size and the same SHA-256. */
 data class ExactDuplicateGroup(
@@ -77,9 +78,10 @@ class ExactDuplicateDetector(
             } else {
                 val hash = try {
                     source.open(item.contentUri)?.use { Sha256Hasher.hash(it) }
-                } catch (_: IOException) {
-                    null
-                } catch (_: SecurityException) {
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // One malformed/stale MediaStore URI must not abort the full duplicate scan.
                     null
                 }
                 if (hash == null) {

@@ -24,7 +24,7 @@ class RoomEditHistoryRepository @Inject constructor(
 
     override suspend fun branchPreset(presetId: Long, newName: String, now: Long): Long {
         val source = requireNotNull(dao.getById(presetId)) { "The selected edit preset no longer exists." }
-        return dao.insert(EditHistoryRules.branch(source, newName, now))
+        return dao.insertBranch(EditHistoryRules.branch(source, newName, now))
     }
 
     override suspend fun deletePreset(preset: EditHistoryEntity): Boolean {
@@ -37,7 +37,7 @@ class RoomEditHistoryRepository @Inject constructor(
         dao.insertActive(EditHistoryRules.newPreset(contentUri, "Original", EditParams(), now))
 
     override suspend fun recordExportedEdit(contentUri: String, params: EditParams, now: Long): Long {
-        val name = EditHistoryRules.defaultName(dao.getAllForUri(contentUri).size)
+        val name = EditHistoryRules.defaultName(dao.getAllForUri(contentUri).map(EditHistoryEntity::name))
         return savePreset(contentUri, name, params, now)
     }
 }

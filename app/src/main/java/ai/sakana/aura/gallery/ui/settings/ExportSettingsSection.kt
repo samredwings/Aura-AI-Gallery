@@ -55,6 +55,13 @@ fun ExportSettingsSection(settings: ExportSettings, onChange: (ExportSettings) -
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Text("Strip location metadata", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp)
+                Text("Removes GPS coordinates and GPS timestamps from edited photo exports. Enabled by default.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+            }
+            Switch(checked = settings.stripLocationMetadata, onCheckedChange = { onChange(settings.copy(stripLocationMetadata = it)) })
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text("Include edit history", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp)
                 Text("Writes preset and parameters into the photo's EXIF comment.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
             }

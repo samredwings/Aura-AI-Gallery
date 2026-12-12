@@ -38,6 +38,19 @@ abstract class EditHistoryDao {
     @Query("UPDATE edit_history SET isActive = 1 WHERE id = :id")
     abstract suspend fun markActive(id: Long)
 
+    /** Keep the newest [maxEntries] rows per photo while always retaining the active entry. */
+    @Query("""
+        DELETE FROM edit_history
+        WHERE contentUri = :contentUri
+          AND id NOT IN (
+              SELECT id FROM edit_history
+              WHERE contentUri = :contentUri
+              ORDER BY isActive DESC, appliedAt DESC, id DESC
+              LIMIT :maxEntries
+          )
+    """)
+    abstract suspend fun pruneHistory(contentUri: String, maxEntries: Int): Int
+
     /** Makes [id] the only active preset for its photo. */
     @Transaction
     open suspend fun setActive(id: Long) {
@@ -50,6 +63,20 @@ abstract class EditHistoryDao {
     @Transaction
     open suspend fun insertActive(entity: EditHistoryEntity): Long {
         clearActive(entity.contentUri)
-        return insert(entity.copy(id = 0, isActive = true))
+        val id = insert(entity.copy(id = 0, isActive = true))
+        pruneHistory(entity.contentUri, MAX_ENTRIES_PER_PHOTO)
+        return id
+    }
+
+    /** Adds an inactive branch and trims the oldest history rows in the same transaction. */
+    @Transaction
+    open suspend fun insertBranch(entity: EditHistoryEntity): Long {
+        val id = insert(entity.copy(id = 0, isActive = false))
+        pruneHistory(entity.contentUri, MAX_ENTRIES_PER_PHOTO)
+        return id
+    }
+
+    companion object {
+        const val MAX_ENTRIES_PER_PHOTO = 100
     }
 }

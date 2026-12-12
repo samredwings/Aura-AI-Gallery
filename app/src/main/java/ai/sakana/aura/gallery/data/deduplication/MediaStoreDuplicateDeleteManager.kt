@@ -20,8 +20,13 @@ internal data class DuplicateDeleteResult(
 )
 
 internal object DuplicateDeletePlatformPolicy {
+    const val MAX_DELETE_URIS_PER_REQUEST = 2_000
+
     fun usesBulkSystemApproval(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.R
     fun requiresLegacyWritePermission(sdkInt: Int): Boolean = sdkInt < Build.VERSION_CODES.Q
+
+    fun chunkDeleteUriStrings(contentUris: List<String>): List<List<String>> =
+        contentUris.distinct().chunked(MAX_DELETE_URIS_PER_REQUEST)
 }
 
 /** Deletes only MediaStore-backed duplicate candidates and always goes through platform consent. */
@@ -67,12 +72,16 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
         uris: List<Uri>,
         requestSystemApproval: suspend (IntentSender) -> Boolean,
     ): DuplicateDeleteResult {
-        val request = MediaStore.createDeleteRequest(context.contentResolver, uris)
-        return if (requestSystemApproval(request.intentSender)) {
-            DuplicateDeleteResult(deletedCount = uris.count { !stillExists(it) })
-        } else {
-            DuplicateDeleteResult(cancelled = true)
+        var deleted = 0
+        for (batchStrings in DuplicateDeletePlatformPolicy.chunkDeleteUriStrings(uris.map(Uri::toString))) {
+            val batch = batchStrings.map(Uri::parse)
+            val request = MediaStore.createDeleteRequest(context.contentResolver, batch)
+            if (!requestSystemApproval(request.intentSender)) {
+                return DuplicateDeleteResult(deletedCount = deleted, cancelled = true)
+            }
+            deleted += batch.count { !stillExists(it) }
         }
+        return DuplicateDeleteResult(deletedCount = deleted)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

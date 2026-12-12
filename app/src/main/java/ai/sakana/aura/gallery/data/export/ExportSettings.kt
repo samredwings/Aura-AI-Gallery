@@ -24,6 +24,7 @@ data class ExportSettings(
     val quality: Int = DEFAULT_QUALITY,
     val relativePath: String = ExportLocation.DEFAULT,
     val includeEditHistory: Boolean = true,
+    val stripLocationMetadata: Boolean = true,
 ) {
     fun normalized() = copy(quality = quality.coerceIn(MIN_QUALITY, MAX_QUALITY), relativePath = ExportLocation.sanitize(relativePath))
 
@@ -41,16 +42,19 @@ class ExportSettingsStore(context: Context) {
         quality = prefs.getInt(KEY_QUALITY, ExportSettings.DEFAULT_QUALITY),
         relativePath = prefs.getString(KEY_PATH, ExportLocation.DEFAULT) ?: ExportLocation.DEFAULT,
         includeEditHistory = prefs.getBoolean(KEY_HISTORY, true),
+        stripLocationMetadata = prefs.getBoolean(KEY_STRIP_LOCATION, true),
     ).normalized()
 
     fun save(settings: ExportSettings) {
         val s = settings.normalized()
-        prefs.edit().putInt(KEY_QUALITY, s.quality).putString(KEY_PATH, s.relativePath).putBoolean(KEY_HISTORY, s.includeEditHistory).apply()
+        prefs.edit().putInt(KEY_QUALITY, s.quality).putString(KEY_PATH, s.relativePath).putBoolean(KEY_HISTORY, s.includeEditHistory)
+            .putBoolean(KEY_STRIP_LOCATION, s.stripLocationMetadata).apply()
     }
 
     private companion object {
         const val KEY_QUALITY = "quality"
         const val KEY_PATH = "relative_path"
         const val KEY_HISTORY = "include_history"
+        const val KEY_STRIP_LOCATION = "strip_location_metadata"
     }
 }

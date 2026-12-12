@@ -22,6 +22,15 @@ object EditHistoryRules {
 
     fun defaultName(existingCount: Int): String = "Edit " + (existingCount + 1)
 
+    /** Generates a non-reused name even after older presets have been deleted. */
+    fun defaultName(existingNames: Collection<String>): String {
+        val highest = existingNames.mapNotNull { name ->
+            Regex("^Edit ([1-9][0-9]*)$").matchEntire(name.trim())
+                ?.groupValues?.getOrNull(1)?.toLongOrNull()
+        }.maxOrNull() ?: 0L
+        return "Edit ${if (highest == Long.MAX_VALUE) existingNames.size.toLong() + 1L else highest + 1L}"
+    }
+
     /** e.g. "B +10 · C 0 · S -5 · W +20" (slider values are -1..1, shown as percent). */
     fun summary(params: EditParams): String {
         fun pct(v: Float): String { val n = (v * 100f).roundToInt(); return if (n > 0) "+$n" else n.toString() }

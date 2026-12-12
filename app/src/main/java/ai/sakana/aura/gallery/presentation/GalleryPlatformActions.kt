@@ -46,5 +46,9 @@ internal fun shareMedia(context: Context, items: List<MediaItem>) {
             uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
         }
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Share media")) }
+    runCatching {
+        context.startActivity(
+            Intent.createChooser(intent, "Share original media (may include location metadata)"),
+        )
+    }
 }

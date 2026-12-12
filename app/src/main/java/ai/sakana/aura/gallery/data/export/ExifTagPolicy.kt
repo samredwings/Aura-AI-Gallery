@@ -11,10 +11,14 @@ object ExifTagPolicy {
     const val USER_COMMENT: String = "UserComment"
 
     /** Copies every present, allowed tag from [read] into [write]; returns the tag names written. */
-    fun copy(read: (String) -> String?, write: (String, String) -> Unit): List<String> {
+    fun copy(
+        read: (String) -> String?,
+        write: (String, String) -> Unit,
+        includeLocation: Boolean = true,
+    ): List<String> {
         val written = ArrayList<String>()
         for (tag in copiedTags) {
-            if (tag in neverCopied) continue
+            if (tag in neverCopied || (!includeLocation && tag.startsWith("GPS"))) continue
             val value = read(tag) ?: continue
             write(tag, value)
             written += tag

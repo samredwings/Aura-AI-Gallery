@@ -125,6 +125,15 @@ class RoomEditHistoryRepositoryTest {
             }
         }
 
+        override suspend fun pruneHistory(contentUri: String, maxEntries: Int): Int {
+            val matching = rows.filter { it.contentUri == contentUri }
+                .sortedWith(compareByDescending<EditHistoryEntity> { it.isActive }.thenByDescending { it.appliedAt }.thenByDescending { it.id })
+            val keep = matching.take(maxEntries).map { it.id }.toSet()
+            val before = rows.size
+            rows.removeAll { it.contentUri == contentUri && it.id !in keep }
+            return before - rows.size
+        }
+
         override suspend fun markActive(id: Long) {
             val index = rows.indexOfFirst { it.id == id }
             if (index >= 0) rows[index] = rows[index].copy(isActive = true)

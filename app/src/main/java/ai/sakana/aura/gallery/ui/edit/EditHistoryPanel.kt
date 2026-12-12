@@ -90,7 +90,7 @@ fun EditHistoryPanel(
     }
 
     if (saving) {
-        NameDialog("Save preset", "Name", EditHistoryRules.defaultName(presets.size), "SAVE", { saving = false }) { onSaveCurrent(it); saving = false }
+        NameDialog("Save preset", "Name", EditHistoryRules.defaultName(presets.map(EditHistoryEntity::name)), "SAVE", { saving = false }) { onSaveCurrent(it); saving = false }
     }
     branching?.let { source ->
         NameDialog("Save as new", "Name", source.name + " copy", "SAVE", { branching = null }) { onBranch(source, it); branching = null }

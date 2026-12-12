@@ -44,5 +44,9 @@ for marker in emulator_steps:
     if not re.search(r"(?m)^\s+disk-size:\s*2048M\s*$", body):
         raise SystemExit(f"FAIL: emulator step must set disk-size: 2048M: {marker.strip()}")
 
-if len(re.findall(r"(?m)^\s+uses: reactivecircus/android-emulator-runner@v2\s*$", text)) != 2:
-    raise SystemExit("FAIL: expected exactly two emulator-runner step definitions")
+emulator_refs = re.findall(
+    r"(?m)^\s+uses: reactivecircus/android-emulator-runner@([^\s]+)\s*$",
+    text,
+)
+if len(emulator_refs) != 2 or any(not re.fullmatch(r"[0-9a-f]{40}", ref) for ref in emulator_refs):
+    raise SystemExit("FAIL: expected exactly two immutable SHA-pinned emulator-runner steps")

@@ -53,11 +53,19 @@ data class ExportOptions(
     val params: EditParams = EditParams(),
     val rotationDegrees: Int = 0,
     val cropAspectRatio: Float? = null,
+    val stripLocationMetadata: Boolean = true,
 ) {
     companion object {
         fun from(settings: ExportSettings, presetName: String?, params: EditParams): ExportOptions {
             val s = settings.normalized()
-            return ExportOptions(s.quality, s.relativePath, s.includeEditHistory, presetName, params)
+            return ExportOptions(
+                quality = s.quality,
+                relativePath = s.relativePath,
+                includeEditHistory = s.includeEditHistory,
+                presetName = presetName,
+                params = params,
+                stripLocationMetadata = s.stripLocationMetadata,
+            )
         }
     }
 }
@@ -177,6 +185,7 @@ object MediaEditorExporter {
                     ExifTagPolicy.copy(
                         read = { tag -> if (pixelsWereTransformed && tag == ExifInterface.TAG_ORIENTATION) null else original.getAttribute(tag) },
                         write = { tag, value -> target.setAttribute(tag, value) },
+                        includeLocation = !options.stripLocationMetadata,
                     )
                     if (pixelsWereTransformed) {
                         target.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())

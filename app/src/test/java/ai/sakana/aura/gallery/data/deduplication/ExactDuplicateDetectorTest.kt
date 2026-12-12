@@ -170,6 +170,24 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
+    fun unexpectedUriFailureIsReportedAndDoesNotAbortOtherCandidates() {
+        val a = item(1, 100)
+        val b = item(2, 100)
+        val c = item(3, 100)
+        val source = object : MediaByteSource {
+            override fun open(contentUri: String): InputStream? = when (contentUri) {
+                a.contentUri -> throw IllegalArgumentException("malformed provider URI")
+                b.contentUri -> ByteArrayInputStream(ByteArray(100) { 7 })
+                else -> ByteArrayInputStream(ByteArray(100) { 8 })
+            }
+        }
+        val result = detect(source, listOf(a, b, c))
+        assertEquals(listOf(a.contentUri), result.unreadableUris)
+        assertEquals(2, result.hashedCount)
+        assertTrue(result.groups.isEmpty())
+    }
+
+    @Test
     fun keepPolicyRecommendsHighestResolution() {
         val low = item(1, 100, width = 640, height = 480)
         val high = item(2, 100, width = 4000, height = 3000)
