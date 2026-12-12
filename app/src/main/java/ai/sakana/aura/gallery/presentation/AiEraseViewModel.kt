@@ -31,6 +31,10 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -80,6 +84,7 @@ class AiEraseViewModel @Inject constructor(
         ),
     )
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
+    private var eraseJob: Job? = null
 
     init {
         // A running ViewModel job is not durable across process death. SavedStateHandle lets
@@ -223,6 +228,7 @@ class AiEraseViewModel @Inject constructor(
                     }
                 }
                 output = editedBitmap
+                currentCoroutineContext().ensureActive()
                 val savedUri = saveNewCopy(editedBitmap, engine)
                 try {
                     mediaVersionDao.insertVersion(
@@ -252,7 +258,7 @@ class AiEraseViewModel @Inject constructor(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                withContext(Dispatchers.Main) {
+                withContext(NonCancellable + Dispatchers.Main) {
                     savedStateHandle[KEY_OPERATION_STARTED_AT] = null
                     _state.update {
                         it.copy(
@@ -282,10 +288,23 @@ class AiEraseViewModel @Inject constructor(
                 output?.recycle()
             }
         }
+        eraseJob = processingJob
         processingJob.invokeOnCompletion {
+            if (eraseJob === processingJob) eraseJob = null
             if (!mask.isRecycled) mask.recycle()
             previewBitmapLeases.release(original)
         }
+    }
+
+    /** Cancels both local work and the underlying Colab HTTP call. */
+    fun cancelProcessing() {
+        eraseJob?.cancel()
+    }
+
+    override fun onCleared() {
+        eraseJob?.cancel()
+        eraseJob = null
+        super.onCleared()
     }
 
     private fun encodeForColab(
