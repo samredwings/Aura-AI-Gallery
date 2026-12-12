@@ -1222,6 +1222,16 @@ class LocalAgentViewModel @Inject constructor(
                         } else {
                             "Download Qwen3 0.6B or import a compatible .litertlm model to enable offline chat."
                         },
+                        llmDownload = if (current.selectedModelIsCustom) {
+                            AgentDownloadState("Missing model", 0)
+                        } else {
+                            AgentDownloadState("Not downloaded", 0)
+                        },
+                        modelRuntimeStatus = if (current.selectedModelIsCustom) {
+                            "Custom model file missing"
+                        } else {
+                            "Model not downloaded"
+                        },
                     )
                 }
                 return
