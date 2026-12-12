@@ -33,6 +33,9 @@ interface AgentSkillDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSkill(skill: AgentSkillEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertBundledSkillIfMissing(skill: AgentSkillEntity)
+
     @Query("UPDATE agent_skills SET enabled = :enabled WHERE id = :id")
     suspend fun setSkillEnabled(id: String, enabled: Boolean)
 
@@ -62,4 +65,26 @@ interface AgentMessageDao {
 
     @Query("DELETE FROM agent_messages")
     suspend fun clearHistory()
+}
+
+
+@Dao
+interface AgentMemoryDao {
+    @Query("SELECT * FROM agent_memories ORDER BY updatedAtEpochMillis DESC, id ASC")
+    fun observeMemories(): Flow<List<AgentMemoryEntity>>
+
+    @Query("SELECT * FROM agent_memories ORDER BY updatedAtEpochMillis DESC, id ASC LIMIT :limit")
+    suspend fun getLatestMemories(limit: Int): List<AgentMemoryEntity>
+
+    @Query("SELECT COUNT(*) FROM agent_memories")
+    suspend fun countMemories(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMemory(memory: AgentMemoryEntity)
+
+    @Query("DELETE FROM agent_memories WHERE id = :id")
+    suspend fun deleteMemory(id: String)
+
+    @Query("DELETE FROM agent_memories")
+    suspend fun clearMemories()
 }

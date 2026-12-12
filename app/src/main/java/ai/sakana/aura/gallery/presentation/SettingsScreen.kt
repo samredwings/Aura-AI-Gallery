@@ -83,6 +83,8 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentResponseStyle
 import ai.sakana.aura.gallery.domain.recognition.AiSet
 import ai.sakana.aura.gallery.domain.recognition.AiSetRules
 import ai.sakana.aura.gallery.domain.recognition.DetectedFace
@@ -134,6 +136,17 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
+            SettingsGroup("AURA AGENT")
+            AuraAgentSettingsSection(
+                state = colabState,
+                onMemoryEnabledChange = colabViewModel::setMemoryEnabled,
+                onResponseStyleChange = colabViewModel::setResponseStyle,
+                onAddMemory = colabViewModel::addMemory,
+                onDeleteMemory = colabViewModel::deleteMemory,
+                onClearMemories = colabViewModel::clearMemories,
+                onSetSkillEnabled = colabViewModel::setSkillEnabled,
+            )
+
             SettingsGroup("BACKUP")
             FeatureSettingRow(
                 title = "Google Drive",
@@ -362,4 +375,95 @@ private fun FeatureSettingRow(title: String, hint: String, enabled: Boolean) {
         }
         Switch(checked = enabled, onCheckedChange = null, enabled = enabled)
     }
+}
+
+
+@Composable
+private fun AuraAgentSettingsSection(
+    state: LocalAgentUiState,
+    onMemoryEnabledChange: (Boolean) -> Unit,
+    onResponseStyleChange: (AgentResponseStyle) -> Unit,
+    onAddMemory: (String) -> Unit,
+    onDeleteMemory: (String) -> Unit,
+    onClearMemories: () -> Unit,
+    onSetSkillEnabled: (String, Boolean) -> Unit,
+) {
+    var memoryDraft by remember { mutableStateOf("") }
+    var confirmClearMemory by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), color = AuraTokens.Surface1,
+        shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Saved memory", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Manual notes only; Aura never auto-saves facts from chats. Memory is off by default.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
+                }
+                Switch(checked = state.memoryEnabled, onCheckedChange = onMemoryEnabledChange)
+            }
+            Text(if (state.memoryEnabled) "Memory is enabled. Your saved notes may be included in requests sent to the on-device model." else "Saved notes stay on this device and are not included in agent requests while memory is off. Do not store passwords or secrets here.",
+                color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+            Text("RESPONSE STYLE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AgentResponseStyle.entries.forEach { style ->
+                    FilterChip(selected = state.responseStyle == style, onClick = { onResponseStyleChange(style) },
+                        label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }, fontFamily = Manrope, fontSize = 9.sp) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AuraTokens.Safelight.copy(alpha = 0.18f),
+                            selectedLabelColor = AuraTokens.Safelight, labelColor = AuraTokens.PaperMuted))
+                }
+            }
+            Divider(color = AuraTokens.Hairline)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("MEMORY NOTES", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                    Text("${state.memories.size}/${AgentMemoryPolicy.MAX_SAVED_MEMORIES} saved · ${AgentMemoryPolicy.MAX_MEMORY_LENGTH} characters per note", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                }
+                if (state.memories.isNotEmpty()) TextButton(onClick = { confirmClearMemory = true }) { Text("CLEAR ALL", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+            }
+            OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it.take(AgentMemoryPolicy.MAX_MEMORY_LENGTH) },
+                modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                label = { Text("Add a note for Aura") },
+                placeholder = { Text("For example: Prefer metric units and concise answers.") },
+                supportingText = { Text("${memoryDraft.length}/${AgentMemoryPolicy.MAX_MEMORY_LENGTH}") },
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = AuraTokens.Paper),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AuraTokens.Safelight, unfocusedBorderColor = AuraTokens.Hairline,
+                    focusedLabelColor = AuraTokens.Safelight, unfocusedLabelColor = AuraTokens.PaperFaint))
+            Button(onClick = { onAddMemory(memoryDraft); memoryDraft = "" },
+                enabled = memoryDraft.isNotBlank() && state.memories.size < AgentMemoryPolicy.MAX_SAVED_MEMORIES,
+                colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void)) {
+                Text("SAVE MEMORY NOTE", fontFamily = JetBrainsMono, fontSize = 8.sp)
+            }
+            if (state.memories.isEmpty()) Text("No saved memory notes yet.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+            else state.memories.forEach { memory ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(memory.content, Modifier.weight(1f), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
+                    IconButton(onClick = { onDeleteMemory(memory.id) }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete memory note", tint = AuraTokens.PaperFaint)
+                    }
+                }
+            }
+            Divider(color = AuraTokens.Hairline)
+            Text("PRELOADED SKILLS", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text("Built-in guidance is installed locally the first time you open Aura Agent. Skills are reference material, not executable code or permission to bypass confirmations.",
+                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+            if (state.agentSkills.isEmpty()) Text("Loading built-in and imported skills…", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+            else state.agentSkills.forEach { skill ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(skill.name, color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 10.sp)
+                        Text(skill.description, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    Switch(checked = skill.enabled, onCheckedChange = { onSetSkillEnabled(skill.id, it) })
+                }
+            }
+            state.agentSettingsError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp) }
+        }
+    }
+    if (confirmClearMemory) AlertDialog(
+        onDismissRequest = { confirmClearMemory = false },
+        title = { Text("Clear saved memory?") },
+        text = { Text("This permanently removes all Aura memory notes from this device. Chat history is not affected.") },
+        confirmButton = { TextButton(onClick = { onClearMemories(); confirmClearMemory = false }) { Text("CLEAR MEMORY") } },
+        dismissButton = { TextButton(onClick = { confirmClearMemory = false }) { Text("CANCEL") } },
+    )
 }

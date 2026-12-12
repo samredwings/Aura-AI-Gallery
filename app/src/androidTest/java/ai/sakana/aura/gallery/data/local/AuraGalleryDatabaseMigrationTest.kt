@@ -28,7 +28,7 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
-    fun migration1To15_preservesMediaAcrossFullHistoricalChain() {
+    fun migration1To16_preservesMediaAcrossFullHistoricalChain() {
         helper.createDatabase(TEST_DATABASE, 1).apply {
             insertMedia("content://aura/migration-v1")
             close()
@@ -36,7 +36,7 @@ class AuraGalleryDatabaseMigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(
             TEST_DATABASE,
-            15,
+            16,
             true,
             AuraGalleryDatabase.MIGRATION_1_2,
             AuraGalleryDatabase.MIGRATION_2_3,
@@ -52,12 +52,14 @@ class AuraGalleryDatabaseMigrationTest {
             AuraGalleryDatabase.MIGRATION_12_13,
             AuraGalleryDatabase.MIGRATION_13_14,
             AuraGalleryDatabase.MIGRATION_14_15,
+            AuraGalleryDatabase.MIGRATION_15_16,
         )
         try {
             assertMediaPreserved(migrated, "content://aura/migration-v1")
             assertTableExists(migrated, "agent_messages")
             assertTableExists(migrated, "agent_pending_actions")
             assertTableExists(migrated, "agent_edit_jobs")
+            assertTableExists(migrated, "agent_memories")
             listOf(
                 "generation_provenance",
                 "media_relationships",
@@ -115,6 +117,32 @@ class AuraGalleryDatabaseMigrationTest {
         } finally {
             migrated.close()
         }
+    }
+
+
+    @Test
+    fun migration15To16_addsLocalAgentMemoryWithoutChangingExistingChatOrSkills() {
+        helper.createDatabase(TEST_DATABASE, 15).apply {
+            execSQL("INSERT INTO agent_messages (fromUser, text, createdAtEpochMillis, attachmentUrisJson) VALUES (1, 'keep this chat', 321, '[]')")
+            execSQL("INSERT INTO agent_skills (id, name, description, instructions, sourceUri, enabled, createdAtEpochMillis) VALUES ('existing-skill', 'Existing', 'Saved skill', 'Reference only', NULL, 0, 123)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(TEST_DATABASE, 16, true, AuraGalleryDatabase.MIGRATION_15_16)
+        try {
+            assertTableExists(migrated, "agent_memories")
+            migrated.query("SELECT fromUser, text, createdAtEpochMillis, attachmentUrisJson FROM agent_messages").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals("keep this chat", cursor.getString(1))
+                assertEquals(321L, cursor.getLong(2))
+                assertEquals("[]", cursor.getString(3))
+            }
+            migrated.query("SELECT id, enabled FROM agent_skills WHERE id = 'existing-skill'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("existing-skill", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
+            }
+        } finally { migrated.close() }
     }
 
     @Test
