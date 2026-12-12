@@ -1,0 +1,274 @@
+package ai.sakana.aura.gallery.presentation
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
+import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
+import ai.sakana.aura.gallery.domain.editing.VideoEditOperation
+import ai.sakana.aura.gallery.domain.editing.VideoEditRequestRules
+import ai.sakana.aura.gallery.domain.model.MediaItem
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+
+internal data class VideoEditorUiState(
+    val isProcessing: Boolean = false,
+    val message: String? = null,
+    val error: String? = null,
+    val savedVideoUri: String? = null,
+)
+
+@HiltViewModel
+class VideoEditorViewModel @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val colabBridgeClient: ColabBridgeClient,
+    private val credentialStore: ColabBridgeCredentialStore,
+) : ViewModel() {
+    private val _state = MutableStateFlow(VideoEditorUiState())
+    internal val state: StateFlow<VideoEditorUiState> = _state.asStateFlow()
+    private var processingJob: Job? = null
+
+    fun refreshConfiguration() {
+        val credentials = credentialStore.load()
+        _state.update {
+            it.copy(
+                message = when {
+                    credentials != null -> "Colab GPU connected. Video processing uploads only after you apply an edit."
+                    credentialStore.initializationError != null -> credentialStore.initializationError
+                    credentialStore.readError != null -> credentialStore.readError
+                    else -> "Connect Google Colab GPU in Aura Agent to use video tools."
+                },
+            )
+        }
+    }
+
+    /** The caller transfers mask ownership to this operation; it is always recycled. */
+    fun applyEdit(
+        item: MediaItem,
+        durationMillis: Long,
+        operation: VideoEditOperation,
+        startMillis: Long,
+        endMillis: Long,
+        replacementText: String,
+        mask: Bitmap?,
+    ) {
+        if (processingJob?.isActive == true) {
+            mask?.takeUnless { it.isRecycled }?.recycle()
+            return
+        }
+        val validationError = VideoEditRequestRules.validate(
+            durationMillis = durationMillis,
+            startMillis = startMillis,
+            endMillis = endMillis,
+            operation = operation,
+            hasMask = mask != null,
+            replacementText = replacementText,
+        )
+        val credentials = credentialStore.load()
+        if (validationError != null || credentials == null) {
+            mask?.takeUnless { it.isRecycled }?.recycle()
+            _state.update {
+                it.copy(
+                    isProcessing = false,
+                    error = validationError ?: credentialStore.initializationError
+                        ?: credentialStore.readError
+                        ?: "Connect Colab GPU in Aura Agent before applying video edits.",
+                    savedVideoUri = null,
+                )
+            }
+            return
+        }
+
+        _state.update {
+            it.copy(isProcessing = true, error = null, savedVideoUri = null, message = "Preparing the selected video…")
+        }
+        processingJob = viewModelScope.launch {
+            var sourceFile: File? = null
+            var maskFile: File? = null
+            var outputFile: File? = null
+            var publishedUri: Uri? = null
+            try {
+                sourceFile = File.createTempFile("aura-video-source-", ".mp4", context.cacheDir)
+                copyUriToFile(Uri.parse(item.contentUri), sourceFile, ColabBridgeClient.MAX_VIDEO_UPLOAD_BYTES)
+                currentCoroutineContext().ensureActive()
+
+                if (mask != null) {
+                    val encodedMaskFile = File.createTempFile("aura-video-mask-", ".png", context.cacheDir)
+                    maskFile = encodedMaskFile
+                    withContext(Dispatchers.IO) {
+                        encodedMaskFile.outputStream().buffered().use { stream ->
+                            check(mask.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                "Aura couldn't encode the selected text mask."
+                            }
+                        }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                outputFile = File.createTempFile("aura-video-output-", ".mp4", context.cacheDir)
+                _state.update { it.copy(message = "Uploading securely to your Colab GPU…") }
+                colabBridgeClient.executeVideoEdit(
+                    baseUrl = credentials.baseUrl,
+                    token = credentials.token,
+                    videoFile = sourceFile,
+                    operation = operation.wireValue,
+                    maskFile = maskFile,
+                    startMillis = startMillis,
+                    endMillis = endMillis,
+                    replacementText = replacementText,
+                    outputFile = outputFile,
+                )
+                currentCoroutineContext().ensureActive()
+                _state.update { it.copy(message = "Saving a new video copy…") }
+                val savedUri = saveVideoCopy(outputFile, operation) { createdUri -> publishedUri = createdUri }
+                publishedUri = savedUri
+                currentCoroutineContext().ensureActive()
+                _state.update {
+                    it.copy(
+                        isProcessing = false,
+                        error = null,
+                        message = "Edited video saved. The original is unchanged.",
+                        savedVideoUri = savedUri.toString(),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                publishedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+                withContext(NonCancellable + Dispatchers.Main) {
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            message = null,
+                            error = "Video processing was cancelled. The original video is unchanged.",
+                            savedVideoUri = null,
+                        )
+                    }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.e(error, "Aura video edit failed: %s", operation.wireValue)
+                publishedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+                _state.update {
+                    it.copy(
+                        isProcessing = false,
+                        message = null,
+                        error = error.message ?: "Aura couldn't process this video.",
+                        savedVideoUri = null,
+                    )
+                }
+            } finally {
+                mask?.takeUnless { it.isRecycled }?.recycle()
+                sourceFile?.delete()
+                maskFile?.delete()
+                outputFile?.delete()
+            }
+        }
+    }
+
+    fun cancelProcessing() {
+        processingJob?.cancel()
+    }
+
+    fun clearResult() {
+        _state.update { it.copy(error = null, savedVideoUri = null) }
+    }
+
+    override fun onCleared() {
+        processingJob?.cancel()
+        processingJob = null
+        super.onCleared()
+    }
+
+    private suspend fun copyUriToFile(uri: Uri, destination: File, maxBytes: Long) = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        resolver.openInputStream(uri)?.use { input ->
+            destination.outputStream().buffered().use { output ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var total = 0L
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > maxBytes) throw IOException("Choose a video smaller than 120 MB for Colab editing.")
+                    output.write(buffer, 0, count)
+                }
+                if (total == 0L) throw IOException("The selected video is empty or unavailable.")
+            }
+        } ?: throw IOException("Aura no longer has permission to read this video.")
+    }
+
+    private suspend fun saveVideoCopy(
+        source: File,
+        operation: VideoEditOperation,
+        onCreated: (Uri) -> Unit,
+    ): Uri = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "Aura_${operation.wireValue}_${stamp}_${UUID.randomUUID().toString().take(8)}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.TITLE, "Aura ${operation.title}")
+            put(MediaStore.Video.Media.DATE_ADDED, now / 1_000L)
+            put(MediaStore.Video.Media.DATE_MODIFIED, now / 1_000L)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Aura AI Edits")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val destination = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Android couldn't create the edited video in Movies/Aura AI Edits.")
+        onCreated(destination)
+        try {
+            resolver.openOutputStream(destination, "w")?.use { output ->
+                source.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                }
+            } ?: throw IOException("Android couldn't open the edited video destination.")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val published = resolver.update(
+                    destination,
+                    ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
+                    null,
+                    null,
+                )
+                check(published > 0) { "Android couldn't publish the edited video in the gallery." }
+            }
+            destination
+        } catch (error: Throwable) {
+            runCatching { resolver.delete(destination, null, null) }
+            throw error
+        }
+    }
+}
