@@ -78,19 +78,6 @@ class RoomMediaRepository @Inject constructor(
             val newlyDiscovered = database.withTransaction {
                 val existingMediaStoreByUri = dao.getMediaStoreRowsSnapshot()
                     .associateBy(MediaItemEntity::contentUri)
-                val existingByUri = existingMediaStoreByUri.mapValues { (_, existing) ->
-                    MediaItemRefreshState(
-                        id = existing.id,
-                        contentUri = existing.contentUri,
-                        isFavorite = existing.isFavorite,
-                        isTrashed = existing.isTrashed,
-                        trashedAtEpochMillis = existing.trashedAtEpochMillis,
-                        sizeBytes = existing.sizeBytes,
-                        dateModifiedEpochMillis = existing.dateModifiedEpochMillis,
-                        sha256Hash = existing.sha256Hash,
-                        perceptualHash = existing.perceptualHash,
-                    )
-                }
                 val freshUrisByType = plan.itemsToUpsert
                     .groupBy(MediaItemEntity::mediaType)
                     .mapValues { (_, items) -> items.mapTo(mutableSetOf(), MediaItemEntity::contentUri) }
@@ -115,10 +102,9 @@ class RoomMediaRepository @Inject constructor(
                     dao.markMediaStoreUnavailable(mediaType)
                 }
 
-                val updated = MediaStoreRefreshMerger.merge(plan.itemsToUpsert, existingByUri)
-                val changed = MediaStoreRefreshMerger.changedItems(updated, existingMediaStoreByUri)
+                val changed = MediaStoreRefreshMerger.changedItems(plan.itemsToUpsert, existingMediaStoreByUri)
                 if (changed.isNotEmpty()) dao.upsertAll(changed)
-                MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingByUri)
+                MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingMediaStoreByUri)
             }
             RecognitionWorker.enqueueIfNeeded(context, newlyDiscovered)
             if (newlyDiscovered > 0) DedupWorker.schedule(context)
