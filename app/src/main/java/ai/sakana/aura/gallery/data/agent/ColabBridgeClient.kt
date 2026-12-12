@@ -233,6 +233,7 @@ class ColabBridgeClient @Inject constructor(
         maskFile: File?,
         startMillis: Long,
         endMillis: Long,
+        anchorMillis: Long,
         replacementText: String,
         outputFile: File,
     ): File = withContext(Dispatchers.IO) {
@@ -252,6 +253,7 @@ class ColabBridgeClient @Inject constructor(
             .addFormDataPart("operation", operation)
             .addFormDataPart("start_ms", startMillis.toString())
             .addFormDataPart("end_ms", endMillis.toString())
+            .addFormDataPart("anchor_ms", anchorMillis.toString())
             .addFormDataPart("replacement_text", replacementText)
             .addFormDataPart("video", videoFile.name, videoFile.asRequestBody("video/mp4".toMediaType()))
         maskFile?.let { form.addFormDataPart("mask", it.name, it.asRequestBody("image/png".toMediaType())) }

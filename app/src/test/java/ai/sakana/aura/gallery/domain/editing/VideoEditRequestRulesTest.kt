@@ -24,6 +24,20 @@ class VideoEditRequestRulesTest {
     }
 
     @Test
+    fun textTrackingAnchorMustBeInsideSelectedRange() {
+        val error = VideoEditRequestRules.validate(
+            durationMillis = 30_000,
+            startMillis = 5_000,
+            endMillis = 20_000,
+            operation = VideoEditOperation.TEXT_REMOVE,
+            hasMask = true,
+            replacementText = "",
+            anchorMillis = 2_000,
+        )
+        assertEquals("Choose a tracking frame inside the selected edit range.", error)
+    }
+
+    @Test
     fun clipsLongerThanTenMinutesAreRejected() {
         val error = VideoEditRequestRules.validate(
             VideoEditRequestRules.MAX_DURATION_MS + 1, 0, 1_000, VideoEditOperation.LIGHT_FIX, false, "",

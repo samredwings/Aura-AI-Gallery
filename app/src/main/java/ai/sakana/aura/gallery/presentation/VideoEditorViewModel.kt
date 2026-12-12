@@ -75,6 +75,7 @@ class VideoEditorViewModel @Inject constructor(
         operation: VideoEditOperation,
         startMillis: Long,
         endMillis: Long,
+        anchorMillis: Long,
         replacementText: String,
         mask: Bitmap?,
     ) {
@@ -89,6 +90,7 @@ class VideoEditorViewModel @Inject constructor(
             operation = operation,
             hasMask = mask != null,
             replacementText = replacementText,
+            anchorMillis = anchorMillis,
         )
         val credentials = credentialStore.load()
         if (validationError != null || credentials == null) {
@@ -140,6 +142,7 @@ class VideoEditorViewModel @Inject constructor(
                     maskFile = maskFile,
                     startMillis = startMillis,
                     endMillis = endMillis,
+                    anchorMillis = anchorMillis,
                     replacementText = replacementText,
                     outputFile = outputFile,
                 )

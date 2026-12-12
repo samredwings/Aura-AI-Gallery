@@ -232,7 +232,7 @@ internal fun VideoEditorScreen(
                     }
                 }
                 Text(
-                    "Scrub to a clear frame and trace the actual letter strokes, not the whole text box. The same screen-space mask is used frame by frame in the selected range. Moving-text tracking is not included yet.",
+                    "Scrub to a clear frame, trace the actual letter strokes, then apply. Aura tracks that selection through the chosen range with optical flow and reconstructs each affected frame. Review the exported result for fast cuts, occlusion or motion blur.",
                     color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
                 )
                 Text("BRUSH WIDTH · ${(brushWidthFraction * 100).toInt()}%", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
@@ -265,7 +265,7 @@ internal fun VideoEditorScreen(
                 Button(
                     onClick = {
                         val mask = if (selectedOperation.requiresMask) createMaskBitmap(previewFrame, strokes, brushWidthFraction) else null
-                        viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, replacementText, mask)
+                        viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, playheadMillis, replacementText, mask)
                     },
                     enabled = previewFrame != null && durationMillis > 0L,
                     modifier = Modifier.fillMaxWidth(),
