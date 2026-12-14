@@ -23,8 +23,8 @@ class AuraSplashArtworkTest {
             AuraSplashArtwork()
         }
 
-        assertEquals(1, composeRule.onNodeWithContentDescription("Aura energy flames").fetchSemanticsNodes().size)
-        assertEquals(1, composeRule.onNodeWithContentDescription("Aura orbital ring").fetchSemanticsNodes().size)
-        assertEquals(1, composeRule.onNodeWithContentDescription("Aura core orb").fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onNodeWithContentDescription("Aura energy flames").fetchSemanticsNodes(atLeastOneRootRequired = false).size)
+        assertEquals(1, composeRule.onNodeWithContentDescription("Aura orbital ring").fetchSemanticsNodes(atLeastOneRootRequired = false).size)
+        assertEquals(1, composeRule.onNodeWithContentDescription("Aura core orb").fetchSemanticsNodes(atLeastOneRootRequired = false).size)
     }
 }
