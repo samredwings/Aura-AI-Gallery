@@ -55,7 +55,7 @@ import ai.sakana.aura.gallery.presentation.GalleryViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 
-private const val SPLASH_PLAYBACK_SPEED = 1.6f
+private const val SPLASH_PLAYBACK_SPEED = 2.0f
 private const val SPLASH_FAILSAFE_MS = 4_100L
 
 @AndroidEntryPoint
