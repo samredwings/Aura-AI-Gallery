@@ -1,9 +1,9 @@
 package ai.sakana.aura.gallery.presentation
 
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,8 +23,8 @@ class AuraSplashArtworkTest {
             AuraSplashArtwork()
         }
 
-        composeRule.onNodeWithContentDescription("Aura energy flames").assertExists()
-        composeRule.onNodeWithContentDescription("Aura orbital ring").assertExists()
-        composeRule.onNodeWithContentDescription("Aura core orb").assertExists()
+        assertEquals(1, composeRule.onNodeWithContentDescription("Aura energy flames").fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onNodeWithContentDescription("Aura orbital ring").fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onNodeWithContentDescription("Aura core orb").fetchSemanticsNodes().size)
     }
 }
