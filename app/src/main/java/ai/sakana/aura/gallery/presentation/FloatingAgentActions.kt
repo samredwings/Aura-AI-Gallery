@@ -208,10 +208,10 @@ internal fun FloatingAgentActions(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    painter = painterResource(R.drawable.ic_launcher_orb),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(72.dp),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(58.dp),
                 )
             }
             Box(
