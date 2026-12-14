@@ -1,7 +1,8 @@
 package ai.sakana.aura.gallery.presentation
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import ai.sakana.aura.gallery.design.AuraTheme
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -20,11 +21,13 @@ class AuraSplashArtworkTest {
     @Test
     fun splashArtworkRendersAllThreeBrandLayers() {
         composeRule.setContent {
-            AuraSplashArtwork()
+            AuraTheme {
+                AuraSplashArtwork()
+            }
         }
 
-        assertEquals(1, composeRule.onNodeWithContentDescription("Aura energy flames").fetchSemanticsNodes(atLeastOneRootRequired = false).size)
-        assertEquals(1, composeRule.onNodeWithContentDescription("Aura orbital ring").fetchSemanticsNodes(atLeastOneRootRequired = false).size)
-        assertEquals(1, composeRule.onNodeWithContentDescription("Aura core orb").fetchSemanticsNodes(atLeastOneRootRequired = false).size)
+        assertEquals(1, composeRule.onAllNodesWithContentDescription("Aura energy flames").fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodesWithContentDescription("Aura orbital ring").fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodesWithContentDescription("Aura core orb").fetchSemanticsNodes().size)
     }
 }
