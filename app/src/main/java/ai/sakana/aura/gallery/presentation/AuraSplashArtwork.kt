@@ -16,7 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.remember
 import ai.sakana.aura.gallery.R
 
 /**
@@ -25,6 +28,25 @@ import ai.sakana.aura.gallery.R
  */
 @Composable
 internal fun AuraSplashArtwork(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // Decode the WebP layers directly. Compose's painterResource image path casts
+    // drawable resources to BitmapDrawable, which fails for these WebP resources
+    // on Android 15 even though BitmapFactory can decode them correctly.
+    val flames = remember(context) {
+        requireNotNull(BitmapFactory.decodeResource(context.resources, R.drawable.aura_energy_flames)) {
+            "Unable to decode Aura splash energy flames"
+        }.asImageBitmap()
+    }
+    val ring = remember(context) {
+        requireNotNull(BitmapFactory.decodeResource(context.resources, R.drawable.aura_orbital_ring)) {
+            "Unable to decode Aura splash orbital ring"
+        }.asImageBitmap()
+    }
+    val orb = remember(context) {
+        requireNotNull(BitmapFactory.decodeResource(context.resources, R.drawable.aura_core_orb)) {
+            "Unable to decode Aura splash core orb"
+        }.asImageBitmap()
+    }
     val transition = rememberInfiniteTransition(label = "aura-splash-artwork")
     val ringRotation by transition.animateFloat(
         initialValue = 0f,
@@ -65,7 +87,7 @@ internal fun AuraSplashArtwork(modifier: Modifier = Modifier) {
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Image(
-            painter = painterResource(R.drawable.aura_energy_flames),
+            bitmap = flames,
             contentDescription = "Aura energy flames",
             contentScale = ContentScale.Fit,
             modifier = Modifier
@@ -77,7 +99,7 @@ internal fun AuraSplashArtwork(modifier: Modifier = Modifier) {
                 },
         )
         Image(
-            painter = painterResource(R.drawable.aura_orbital_ring),
+            bitmap = ring,
             contentDescription = "Aura orbital ring",
             contentScale = ContentScale.Fit,
             modifier = Modifier
@@ -85,7 +107,7 @@ internal fun AuraSplashArtwork(modifier: Modifier = Modifier) {
                 .graphicsLayer { rotationZ = ringRotation },
         )
         Image(
-            painter = painterResource(R.drawable.aura_core_orb),
+            bitmap = orb,
             contentDescription = "Aura core orb",
             contentScale = ContentScale.Fit,
             modifier = Modifier
