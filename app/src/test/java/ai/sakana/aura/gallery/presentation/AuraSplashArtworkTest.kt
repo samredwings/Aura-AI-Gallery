@@ -1,0 +1,30 @@
+package ai.sakana.aura.gallery.presentation
+
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi")
+class AuraSplashArtworkTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun splashArtworkRendersAllThreeBrandLayers() {
+        composeRule.setContent {
+            AuraSplashArtwork()
+        }
+
+        composeRule.onNodeWithContentDescription("Aura energy flames").assertExists()
+        composeRule.onNodeWithContentDescription("Aura orbital ring").assertExists()
+        composeRule.onNodeWithContentDescription("Aura core orb").assertExists()
+    }
+}

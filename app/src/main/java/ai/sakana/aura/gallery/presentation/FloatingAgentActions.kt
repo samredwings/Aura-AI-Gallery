@@ -208,7 +208,7 @@ internal fun FloatingAgentActions(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_launcher_orb),
+                    painter = painterResource(R.drawable.aura_core_orb),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(58.dp),
