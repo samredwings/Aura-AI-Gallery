@@ -44,7 +44,7 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
 
 - This uses the user's own Google account and Colab allocation; Aura does not provide or pay for a shared GPU.
 - The tunnel is public-addressable but the API requires the random bearer token. Treat both URL and token as secrets.
-- The token is stored using AndroidX EncryptedSharedPreferences. Disconnect removes the saved URL and token.
+- The URL and token are stored as AES-256-GCM authenticated ciphertext in app-private SharedPreferences, using a non-exportable Android Keystore key. Existing AndroidX EncryptedSharedPreferences values are migrated before first use; the legacy file is removed only after the encrypted replacement and migration marker are durably committed. Disconnect removes both the saved URL and token. See [Credential storage](CREDENTIAL_STORAGE.md) for the migration and recovery contract.
 - Images are processed in runtime memory and are not written to Google Drive by this notebook. Colab itself is a third-party environment; only send images you choose to process there.
 - Colab sessions can be quota-limited or disconnected. The tunnel and token are temporary and must be regenerated after a restart.
 - SDXL model use remains subject to its model card and license: https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1

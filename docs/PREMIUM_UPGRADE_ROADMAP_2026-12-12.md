@@ -64,7 +64,7 @@ The 13 December 1,001-item API 35 emulator run failed the 95%-within-16-ms targe
 - [ ] Add Room-backed custom album metadata and membership (create, rename, delete, add/remove; reference MediaStore originals rather than copying assets).
 - [ ] Consolidate provider status and Auto / On-device only / Online only policy with explicit per-operation cloud approval. Do not show LocalDream as available until its real adapter and model lifecycle exist.
 - [ ] Add locale selection/resources, app data-safety declarations, model-license/provenance audit and opt-in crash reporting.
-- [ ] Replace deprecated Security Crypto encrypted preferences with a Keystore-backed AES-GCM credential store; migrate securely and fail closed with no plaintext fallback.
+- [x] Replace deprecated Security Crypto encrypted preferences with a Keystore-backed AES-GCM credential store; migrate securely and fail closed with no plaintext fallback. The Colab bridge and Hugging Face token stores now use independent Android Keystore keys, versioned AES-GCM envelopes, authenticated store/field context, atomic migration markers and retry/explicit-clear recovery; Android instrumentation tests cover migration, ciphertext privacy, tampering, field swapping and lost-key behavior.
 - [ ] Complete device, permission, accessibility, thermal, privacy and signed-store acceptance.
 
 **Explicit deferrals:** automatic fictional-character identity claims, NCNN model-facing features, cloud-backup/provider-transfer assumptions, video-generation extras, and broad tablet-specific redesign remain deferred until their dedicated quality, licensing and device criteria are met.
@@ -125,3 +125,10 @@ The tag workflow additionally requires a current-main tag, protected signing sec
 - Revalidated that Optimize has an explicit duplicate-copy delete confirmation plus Android system approval for MediaStore URIs; direct Agent deletion stays blocked.
 - Revalidated password-encrypted local Room database backup/restore. Original media files are not part of that backup. Cloud backup/provider sync remains intentionally deferred.
 - The video editor surface supports remove/replace text, lighting correction, restore, enhance and 2× upscale. Text masks use optical-flow propagation and frame-wise inpainting; this is not temporal video diffusion, so tracking drift/flicker remain possible. Lighting currently uses OpenCV correction, not learned AI relighting.
+
+
+## 14 December 2026 — Keystore credential migration
+
+- Replaced runtime credential reads/writes for the Colab bridge URL/token and Hugging Face Image Studio token with a shared AES-256-GCM storage primitive backed by separate non-exportable Android Keystore keys. Each field uses a random 96-bit IV, a 128-bit authentication tag and additional authenticated data binding the application package, preferences store, field name and envelope version.
+- Kept AndroidX Security Crypto only as a read-only compatibility bridge for existing installations. Migration reads the legacy encrypted preferences, commits replacement ciphertext and a completion marker in one synchronous transaction, and deletes the old file only after that commit. Failed migration blocks reads/writes and preserves the source; retry or an explicit user-requested clear is required. No plaintext fallback was added.
+- Added Android instrumentation coverage for ciphertext-only persistence, round-trip decryption, GCM tampering, cross-field ciphertext substitution, Colab and Hugging Face legacy migration, interrupted migration retry, missing-key fail-closed behavior and explicit credential clearing. The focused Pixel 9 / Android 15 suite passed 10/10 tests. Full CI-equivalent checks and remote GitHub Actions are tracked by the implementation commit.

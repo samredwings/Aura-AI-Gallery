@@ -1,9 +1,7 @@
 package ai.sakana.aura.gallery.data.agent
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import ai.sakana.aura.gallery.data.credential.AndroidKeystoreCredentialStorage
 import ai.sakana.aura.gallery.data.credential.SecureCredentialRead
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -14,13 +12,16 @@ data class ColabBridgeCredentials(
     val token: String,
 )
 
-/** Shared encrypted credential storage for the Aura Agent connection screen and AI Erase. */
+/** Shared Android Keystore credential storage for the Aura Agent, video editor and AI Erase. */
 @Singleton
 class ColabBridgeCredentialStore @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
-    @Volatile
-    private var preferences: SharedPreferences? = null
+    private val secureStorage = AndroidKeystoreCredentialStorage(
+        context = context,
+        preferencesName = SECURE_PREFERENCES_NAME,
+        keyAlias = KEY_ALIAS,
+    )
 
     @Volatile
     var initializationError: String? = null
@@ -31,70 +32,50 @@ class ColabBridgeCredentialStore @Inject constructor(
         private set
 
     init {
-        initializePreferences()
+        initializeSecureStorage()
     }
 
-    /** Retries Android Keystore and encrypted-preferences setup without falling back to plaintext. */
+    /** Retries Android Keystore setup and any incomplete legacy migration without plaintext fallback. */
     @Synchronized
-    fun retryInitialization() {
-        initializePreferences()
-    }
+    fun retryInitialization() = initializeSecureStorage()
 
     @Synchronized
-    private fun initializePreferences() {
+    private fun initializeSecureStorage() {
         val result = runCatching {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFERENCES_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
+            secureStorage.migrateFromLegacy(LEGACY_PREFERENCES_NAME, CREDENTIAL_KEYS)
         }
-        preferences = result.getOrNull()
-        initializationError = result.exceptionOrNull()?.let { error ->
-            error.message?.takeIf(String::isNotBlank)
-                ?: "Android secure storage could not be initialized. Check the device lock screen and retry."
-        }
+        initializationError = if (result.isSuccess) null else AndroidKeystoreCredentialStorage.INITIALIZATION_ERROR
     }
 
-    fun savedUrl(): String? = readCredential {
-        preferences?.getString(KEY_COLAB_URL, null)?.takeIf(String::isNotBlank)
+    fun savedUrl(): String? = readCredentials()?.get(KEY_COLAB_URL)?.takeIf(String::isNotBlank)
+
+    fun tokenFor(baseUrl: String): String? = readCredentials()?.let { values ->
+        if (values[KEY_COLAB_URL] != baseUrl) null else values[KEY_COLAB_TOKEN]?.takeIf(String::isNotBlank)
     }
 
-    fun tokenFor(baseUrl: String): String? = readCredential {
-        val prefs = preferences ?: return@readCredential null
-        if (prefs.getString(KEY_COLAB_URL, null) != baseUrl) return@readCredential null
-        prefs.getString(KEY_COLAB_TOKEN, null)?.takeIf(String::isNotBlank)
-    }
-
-    fun load(): ColabBridgeCredentials? {
-        val url = savedUrl() ?: return null
-        val token = tokenFor(url) ?: return null
-        return ColabBridgeCredentials(url, token)
+    fun load(): ColabBridgeCredentials? = readCredentials()?.let { values ->
+        val url = values[KEY_COLAB_URL]?.takeIf(String::isNotBlank) ?: return@let null
+        val token = values[KEY_COLAB_TOKEN]?.takeIf(String::isNotBlank) ?: return@let null
+        ColabBridgeCredentials(url, token)
     }
 
     fun save(baseUrl: String, token: String) {
-        val prefs = requireNotNull(preferences) {
-            "Secure credential storage is unavailable on this device."
+        check(initializationError == null && secureStorage.isReady()) {
+            AndroidKeystoreCredentialStorage.INITIALIZATION_ERROR
         }
-        prefs.edit()
-            .putString(KEY_COLAB_URL, baseUrl)
-            .putString(KEY_COLAB_TOKEN, token)
-            .apply()
+        secureStorage.writeStrings(mapOf(KEY_COLAB_URL to baseUrl, KEY_COLAB_TOKEN to token))
         readError = null
     }
 
+    /** An explicit disconnect also permits the user to discard an unreadable legacy credential. */
     fun clear() {
-        preferences?.edit()?.remove(KEY_COLAB_URL)?.remove(KEY_COLAB_TOKEN)?.apply()
+        secureStorage.clearCredentials(LEGACY_PREFERENCES_NAME, CREDENTIAL_KEYS)
+        initializationError = null
         readError = null
     }
 
-    private fun <T> readCredential(read: () -> T): T? =
-        when (val result = SecureCredentialRead.capture(read)) {
+    private fun readCredentials(): Map<String, String?>? =
+        when (val result = secureStorage.readStrings(CREDENTIAL_KEYS)) {
             is SecureCredentialRead.Value -> {
                 readError = null
                 result.value
@@ -106,8 +87,11 @@ class ColabBridgeCredentialStore @Inject constructor(
         }
 
     private companion object {
-        const val PREFERENCES_NAME = "aura_colab_bridge"
+        const val LEGACY_PREFERENCES_NAME = "aura_colab_bridge"
+        const val SECURE_PREFERENCES_NAME = "aura_colab_bridge_keystore_v1"
+        const val KEY_ALIAS = "aura_colab_bridge_key_v1"
         const val KEY_COLAB_URL = "colab_url"
         const val KEY_COLAB_TOKEN = "colab_token"
+        val CREDENTIAL_KEYS = setOf(KEY_COLAB_URL, KEY_COLAB_TOKEN)
     }
 }

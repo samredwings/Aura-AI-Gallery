@@ -4,7 +4,7 @@
 
 The first Image Studio adapter supports **Hugging Face Inference text-to-image only** through the documented `https://router.huggingface.co/hf-inference/models/{model}` route and the `hf-inference` provider payload contract. It is deliberately not a general image editor or a generic Gradio Space client.
 
-The user configures a Hugging Face access token with permission to call Inference Providers. Aura stores this token with Android Keystore-backed `EncryptedSharedPreferences`; it does not fall back to plaintext preferences. The token is never written to logs or included in generation metadata.
+The user configures a Hugging Face access token with permission to call Inference Providers. Aura stores this token as AES-256-GCM authenticated ciphertext in app-private SharedPreferences, protected by a non-exportable Android Keystore key. Existing `EncryptedSharedPreferences` credentials are migrated before use; migration failure blocks access and saving rather than falling back to plaintext. See [Credential storage](CREDENTIAL_STORAGE.md). The token is never written to logs or included in generation metadata.
 
 A generation sends the prompt and generation parameters to Hugging Face after an explicit confirmation in Image Studio. It does not attach or upload a gallery image or mask in this workflow. The provider may apply its own account, quota and billing rules. The initial model selection is `stabilityai/stable-diffusion-3-medium-diffusers`, which is listed in Hugging Face’s current text-to-image provider mapping for `hf-inference`. Users may choose another Hub model, but it must be listed for this provider and task; a syntactically valid Hub model ID does not guarantee provider availability.
 
