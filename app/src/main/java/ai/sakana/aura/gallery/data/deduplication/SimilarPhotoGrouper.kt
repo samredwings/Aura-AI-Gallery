@@ -62,16 +62,29 @@ object SimilarPhotoGrouper {
     fun group(hashed: List<HashedMedia>, threshold: Int = HammingDistance.SIMILAR_MAX): List<SimilarGroup> {
         val usable = hashed.filterNot { DHash.isDegenerate(it.hash) }
         val sets = DisjointSet(usable.size)
-        // Images and videos are partitioned up front so cross-type pairs are never compared.
+        // Collapse identical hashes before LSH. Compare identical-hash items directly so
+        // aspect-ratio constraints still apply to every pair and union-find semantics stay intact.
         val partitions = usable.indices.groupBy { isVideo(usable[it].item) }.values
         for (indices in partitions) {
-            val partitionHashes = indices.map { usable[it].hash }
-            val candidates = DHashLshCandidateGenerator.candidates(partitionHashes, threshold)
-            for ((left, right) in candidates) {
-                val a = usable[indices[left]]
-                val b = usable[indices[right]]
+            val identicalHashGroups = indices.groupBy { usable[it].hash }
+            for (sameHashIndices in identicalHashGroups.values) {
+                for (leftIndex in 0 until sameHashIndices.lastIndex) {
+                    val left = sameHashIndices[leftIndex]
+                    for (rightIndex in leftIndex + 1 until sameHashIndices.size) {
+                        val right = sameHashIndices[rightIndex]
+                        if (canCompare(usable[left].item, usable[right].item)) sets.union(left, right)
+                    }
+                }
+            }
+
+            val uniqueIndices = identicalHashGroups.values.map { it.first() }
+            if (uniqueIndices.size < 2) continue
+            val uniqueHashes = uniqueIndices.map { usable[it].hash }
+            for ((left, right) in DHashLshCandidateGenerator.candidates(uniqueHashes, threshold)) {
+                val a = usable[uniqueIndices[left]]
+                val b = usable[uniqueIndices[right]]
                 if (HammingDistance.distance(a.hash, b.hash) <= threshold && canCompare(a.item, b.item)) {
-                    sets.union(indices[left], indices[right])
+                    sets.union(uniqueIndices[left], uniqueIndices[right])
                 }
             }
         }

@@ -47,7 +47,9 @@ object DHash {
 
     /** Box-filter any-size luminance image down to the 9x8 grid. */
     fun downsample(gray: IntArray, width: Int, height: Int): IntArray {
-        require(width > 0 && height > 0 && gray.size == width * height) { "Image buffer does not match its size." }
+        require(
+            width > 0 && height > 0 && width.toLong() * height.toLong() == gray.size.toLong()
+        ) { "Image buffer does not match its size." }
         val out = IntArray(WIDTH * HEIGHT)
         for (ty in 0 until HEIGHT) {
             val y0 = ty * height / HEIGHT
@@ -114,11 +116,26 @@ class AndroidGrayThumbnailSource(private val context: Context) : GrayThumbnailSo
     }
 
     private fun toGrid(bitmap: Bitmap): IntArray {
-        val width = bitmap.width
-        val height = bitmap.height
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        return DHash.downsample(IntArray(pixels.size) { DHash.luminance(pixels[it]) }, width, height)
+        val longest = max(bitmap.width, bitmap.height)
+        val targetEdge = TARGET_EDGE * 4
+        val scaled = if (longest > targetEdge) {
+            val scale = targetEdge.toFloat() / longest
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else bitmap
+        try {
+            val width = scaled.width
+            val height = scaled.height
+            val pixels = IntArray(width * height)
+            scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+            return DHash.downsample(IntArray(pixels.size) { DHash.luminance(pixels[it]) }, width, height)
+        } finally {
+            if (scaled !== bitmap && !scaled.isRecycled) scaled.recycle()
+        }
     }
 
     private companion object { const val TARGET_EDGE = 256 }

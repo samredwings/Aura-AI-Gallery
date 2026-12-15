@@ -14,6 +14,7 @@ object Sha256Hasher {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
+            if (count == 0) throw java.io.IOException("Input stream made no progress while hashing.")
             digest.update(buffer, 0, count)
         }
         return digest.digest().joinToString("") { byte -> "%02x".format(byte) }

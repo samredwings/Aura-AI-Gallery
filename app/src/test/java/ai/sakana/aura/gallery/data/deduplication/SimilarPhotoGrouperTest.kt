@@ -32,6 +32,13 @@ class SimilarPhotoGrouperTest {
         assertTrue(groups.isEmpty())
     }
 
+    @Test fun manyIdenticalHashesAreGroupedWithoutLshPairMaterialization() {
+        val duplicates = List(600) { index -> HashedMedia(item(index.toLong() + 1), base) }
+        val groups = SimilarPhotoGrouper.group(duplicates)
+        assertEquals(1, groups.size)
+        assertEquals(duplicates.size, groups.single().count)
+    }
+
     @Test fun imagesAndVideosAreNeverCompared() {
         val groups = SimilarPhotoGrouper.group(listOf(HashedMedia(item(1), base), HashedMedia(item(2, video = true), base)))
         assertTrue(groups.isEmpty())

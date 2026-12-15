@@ -61,7 +61,16 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
                 DuplicateDeleteResult(deletedCount = deleted)
             }
             else -> {
-                val deleted = uris.sumOf { context.contentResolver.delete(it, null, null).coerceAtLeast(0) }
+                var deleted = 0
+                for (uri in uris) {
+                    try {
+                        deleted += context.contentResolver.delete(uri, null, null).coerceAtLeast(0)
+                    } catch (_: SecurityException) {
+                        // Continue the batch when one URI has stale or revoked access.
+                    } catch (_: IllegalArgumentException) {
+                        // A malformed/stale provider row must not discard earlier successes.
+                    }
+                }
                 DuplicateDeleteResult(deletedCount = deleted)
             }
         }

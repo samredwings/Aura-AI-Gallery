@@ -92,6 +92,12 @@ class PerceptualHashGeneratorTest {
         assertThrows(IllegalArgumentException::class.java) { DHash.compute(IntArray(5)) }
     }
 
+    @Test fun dimensionsWhoseIntProductOverflowsAreRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DHash.downsample(IntArray(65_536), 65_536, 65_537)
+        }
+    }
+
     @Test fun hammingThresholds() {
         assertEquals(HammingDistance.Match.DUPLICATE, HammingDistance.classify(5))
         assertEquals(HammingDistance.Match.SIMILAR, HammingDistance.classify(6))
