@@ -6,10 +6,10 @@ Aura AI Gallery includes an optional, user-owned Google Colab GPU bridge for dev
 
 1. Open **Aura Agent → Google Colab GPU → Open Google Colab Notebook**.
 2. In Colab, select **Runtime → Change runtime type → GPU** and save.
-3. Run the setup cell. It installs the API dependencies and checks that a CUDA GPU is available.
+3. Run the setup cell. It pins the diffusion packages, import-checks the required API packages already present in Colab, and checks CUDA availability.
 
-The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It relies on the Colab image for FastAPI, Starlette, Uvicorn, `python-multipart`, Pillow, NumPy, OpenCV, PyTorch and CUDA, so the full API dependency set is not yet reproducible across changing Colab images. The notebook repairs NumPy at its installed version and removes optional `torchao`; it does not install Real-ESRGAN/BasicSR by default, so dedicated 2× AI upscale may be unavailable. Cloudflare's pinned Linux AMD64 binary is verified using Python `hashlib`.
-4. Run the server cell. It downloads/loads the SDXL Inpainting pipeline on the first edit request and starts a temporary Cloudflare quick tunnel.
+The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It relies on the Colab image for FastAPI, Starlette, Uvicorn, `python-multipart`, Pillow, NumPy, OpenCV, PyTorch and CUDA; it import-checks FastAPI, Starlette, Uvicorn, `python-multipart` and the pinned diffusion packages without installing or version-pinning the Colab-provided runtime stack. **This is a known reproducibility gap:** the Colab-provided package versions and CUDA image are not frozen or constrained by an allowlist yet, so Phase A remains incomplete until a live Colab baseline is captured and an explicit supported-version policy is validated. The notebook repairs NumPy at its installed version and removes optional `torchao`; it does not install Real-ESRGAN/BasicSR by default, so dedicated 2× AI upscale may be unavailable. Cloudflare's pinned Linux AMD64 binary is verified using Python `hashlib`.
+4. Run the server cell. It starts the API, waits for an authenticated local `/health` response, then starts the temporary Cloudflare quick tunnel. SDXL model loading runs independently in a background warm-up thread; the tunnel URL is published as soon as the API and tunnel are ready, without waiting for model initialization. `/health` reports `model_status` (`loading`, `ready` or `error`) separately from API `status`.
 5. Copy `AURA_COLAB_URL` and `AURA_COLAB_TOKEN` from the cell output into Aura. Tap **Connect**.
 6. Keep the Colab runtime alive while using it. Stop the runtime when finished; this revokes the temporary tunnel and token.
 
@@ -39,8 +39,15 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
   - Optional `negative_prompt`, `steps` (10–35), `guidance_scale` (1–15), `strength` (0.1–1), `seed` (-1 for random)
   - Prompt limit: 2,000 characters. Input images are limited to 4096 pixels per edge and 16.7 megapixels total.
   - Android client defaults: 25 steps, guidance scale 7.5 and strength 0.95.
-  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout and 120 s read timeout. The notebook emits a JPEG response capped at 40 MiB.
+  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout, 10 min read timeout and 12 min image-call timeout. The notebook emits a JPEG response capped at 40 MiB.
   - Accepted response content types: PNG, JPEG or `application/octet-stream`; the returned bytes must still have a valid PNG/JPEG signature.
+- Video output must mux the processed video with the source audio. If FFmpeg cannot complete that mux, the endpoint returns an error rather than silently returning a silent video; shorter audio tracks do not truncate the video.
+- `POST /v1/video/edit` — requires the same bearer token and accepts multipart fields:
+  - `video`: source video, up to 120 MiB; the complete multipart request is capped at 140 MiB.
+  - `operation`: `text_remove`, `text_replace`, `light_fix`, `restore`, `enhance`, or `upscale`.
+  - `start_ms` and `end_ms`: selected edit range. Clips are limited to 10 minutes, 2560 pixels per edge and 4.2 megapixels per frame.
+  - `anchor_ms` and `replacement_text`: tracking anchor and replacement text (up to 160 characters). Text remove/replace requires the anchor inside the selected range and a reviewed PNG `mask` up to 15 MiB.
+  - Android client call timeout: 20 min; downloaded video response cap: 500 MiB.
 
 ## Privacy and operational notes
 
@@ -55,3 +62,10 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
 ## Colab runtime compatibility note
 
 The setup cell intentionally preserves Colab's preinstalled PyTorch, CUDA, NumPy, OpenCV, Pillow, FastAPI and Starlette packages. It installs only the pinned Diffusers/Transformers/Accelerate/Safetensors layer, verifies Cloudflared using Python's `hashlib` (not a shell `sha256sum` pipeline), and checks that the existing runtime imports correctly. Do not pin NumPy to 1.26.4 on current Colab images: the runtime may contain NumPy 2.x wheels, and downgrading it can cause binary ABI errors in compiled packages. Real-ESRGAN/BasicSR installation is disabled by default because BasicSR 1.4.2 may fail during wheel metadata/build on current Colab and can introduce NumPy compatibility problems. OpenCV-based restore/enhance remains available; dedicated 2x Real-ESRGAN upscale reports unavailable unless a compatible optional installation is provided.
+
+
+## Startup and media validation hardening
+
+The API starts before SDXL warm-up. Startup waits for an authenticated local /health response with a bounded retry loop, then starts the model loader in a background thread. The Cloudflare process output is drained by a dedicated reader thread and a queue; the deadline-controlled startup loop never calls blocking readline() directly. A tunnel URL is printed only after the API is confirmed ready and Cloudflare publishes a URL. Model readiness remains a separate /health field.
+
+For /v1/video/edit, the PNG mask header is inspected before decompression. The mask is rejected if it exceeds 2560 pixels on either edge or 4.2 megapixels, and its dimensions must exactly match the decoded video frame size. Only after those checks is the mask converted to grayscale.
