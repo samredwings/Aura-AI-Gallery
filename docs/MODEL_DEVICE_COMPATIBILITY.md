@@ -13,6 +13,10 @@ Aura keeps the gallery usable on supported Android installations even when a dev
 
 These values are conservative engineering eligibility heuristics for the current model files and CPU runtimes. They are not vendor-certified minimums, benchmark results, or a promise that inference will be fast or stable on every eligible phone. A device can pass the static gate and still experience memory pressure, thermal throttling, slow inference or runtime-specific errors.
 
+## Imported LiteRT-LM chat models
+
+Aura accepts compatible `.litertlm` chat model bundles up to 4 GB. The file extension alone does not guarantee that a model architecture or tokenizer is supported by the installed LiteRT-LM runtime. Custom models are integrity checked at import and must pass the same device checks as the built-in chat model. Aura estimates available-memory need at 1.5× the rounded model size, with a floor of 1,024 MiB. A 3 GB decimal file therefore needs about 4.3 GB of currently available RAM before loading. This is an eligibility guard, not a guarantee that a given phone can initialize or run the model. LiteRT-LM is currently configured for CPU inference.
+
 ## How Aura evaluates a device
 
 The app reads three local platform properties:
