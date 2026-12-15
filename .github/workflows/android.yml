@@ -1,7 +1,7 @@
 name: Android verification
 
 concurrency:
-  group: aura-ai-gallery-android-verification
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 on:
