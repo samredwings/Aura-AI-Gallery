@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Static contract tests for pinned Colab dependencies and pre-multipart request security."""
+"""Static contract tests for the current Colab notebook and upload boundary."""
 import ast
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -13,35 +14,67 @@ class ColabSecurityContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-        cls.cells = ["".join(cell.get("source", [])) for cell in cls.notebook["cells"]]
-        cls.setup = cls.cells[1]
-        cls.server = next(cell for cell in cls.cells if "def require_token(" in cell)
+        cls.code_cells = [
+            "".join(cell.get("source", []))
+            for cell in cls.notebook["cells"]
+            if cell.get("cell_type") == "code"
+        ]
+        cls.setup = cls.code_cells[0]
+        cls.server = next(cell for cell in cls.code_cells if "def require_token(" in cell)
 
-    def test_core_python_dependencies_are_exactly_pinned(self):
+    def test_notebook_code_cells_have_valid_python_syntax(self):
+        self.assertTrue(self.code_cells)
+        for index, source in enumerate(self.code_cells):
+            python_source = "\n".join(
+                line for line in source.splitlines()
+                if not line.lstrip().startswith(("%", "!"))
+            )
+            compile(python_source, f"notebook-cell-{index}", "exec")
+
+    def test_colab_installed_dependency_contract_is_current(self):
         pip_line = next(line for line in self.setup.splitlines() if line.startswith("%pip"))
-        expected = (
-            "fastapi==0.115.12", "uvicorn==0.34.2", "python-multipart==0.0.20",
-            "diffusers==0.32.2", "transformers==4.49.0", "accelerate==1.5.2",
-            "safetensors==0.5.3", "pillow==11.1.0", "numpy==1.26.4",
-            "opencv-python-headless==4.11.0.86",
-        )
-        for requirement in expected:
-            self.assertIn(requirement, pip_line)
+        requirements = dict(re.findall(r"([A-Za-z0-9_.-]+)==([^\s]+)", pip_line))
+        self.assertEqual(requirements, {
+            "diffusers": "0.32.2",
+            "transformers": "4.49.0",
+            "accelerate": "1.5.2",
+            "safetensors": "0.5.3",
+        })
+        protected = {
+            "torch", "torchvision", "numpy", "opencv-python-headless", "pillow",
+            "fastapi", "starlette", "uvicorn", "python-multipart",
+        }
+        self.assertTrue(protected.isdisjoint(requirements), requirements)
         self.assertNotIn("--upgrade", pip_line)
 
-    def test_cloudflared_release_and_linux_amd64_checksum_are_pinned(self):
-        self.assertIn('CLOUDFLARED_VERSION="2026.12.0"', self.setup)
-        self.assertIn("55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef", self.setup)
-        self.assertIn("sha256sum --check", self.setup)
+    def test_numpy_repair_can_discover_installed_version_without_import(self):
+        self.assertIn("from importlib.metadata import version", self.setup)
+        self.assertIn("print(version('numpy'))", self.setup)
+
+    def test_cloudflared_release_and_python_checksum_are_pinned(self):
+        self.assertIn('CLOUDFLARED_VERSION = "2026.12.0"', self.setup)
+        self.assertIn(
+            "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
+            self.setup,
+        )
+        self.assertIn("hashlib.sha256(cloudflared_bytes).hexdigest()", self.setup)
+        self.assertNotIn("sha256sum --check", self.setup)
         self.assertNotIn("releases/latest/download/cloudflared-linux-amd64", self.setup)
 
     def test_upload_middleware_authenticates_before_multipart_parsing(self):
         tree = ast.parse(self.server)
-        middleware = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "authenticate_and_limit_uploads")
-        names = [node.id for node in ast.walk(middleware) if isinstance(node, ast.Name)]
+        middleware = next(
+            node for node in tree.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "authenticate_and_limit_uploads"
+        )
+        names = {node.id for node in ast.walk(middleware) if isinstance(node, ast.Name)}
         self.assertIn("require_token", names)
         self.assertIn("call_next", names)
-        positions = {node.name: node.lineno for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        positions = {
+            node.name: node.lineno for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
         self.assertLess(positions["authenticate_and_limit_uploads"], positions["edit"])
         self.assertLess(positions["authenticate_and_limit_uploads"], positions["edit_video"])
         self.assertIn("MAX_IMAGE_REQUEST_BYTES = 32 * 1024 * 1024", self.server)
