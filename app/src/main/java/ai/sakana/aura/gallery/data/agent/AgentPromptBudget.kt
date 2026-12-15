@@ -56,7 +56,7 @@ internal object AgentPromptBudget {
 
         return buildString {
             if (responseStyle != AgentResponseStyle.BALANCED) {
-                appendLine("APP RESPONSE PREFERENCE (wording only): \${responseStyle.promptGuidance}")
+                appendLine("APP RESPONSE PREFERENCE (wording only): " + responseStyle.promptGuidance + "")
             }
             appendLine("CURRENT USER REQUEST (the only source of action intent):")
             appendLine(userRequest)
