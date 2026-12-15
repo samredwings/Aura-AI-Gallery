@@ -8,7 +8,7 @@ Aura AI Gallery includes an optional, user-owned Google Colab GPU bridge for dev
 2. In Colab, select **Runtime → Change runtime type → GPU** and save.
 3. Run the setup cell. It pins the diffusion packages, import-checks the required API packages already present in Colab, and checks CUDA availability.
 
-The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It relies on the Colab image for FastAPI, Starlette, Uvicorn, `python-multipart`, Pillow, NumPy, OpenCV, PyTorch and CUDA; it import-checks FastAPI, Uvicorn, `python-multipart` and the pinned diffusion packages without installing or version-pinning the Colab-provided runtime stack. The complete API dependency contract is therefore not fully reproducible across changing Colab images. The notebook repairs NumPy at its installed version and removes optional `torchao`; it does not install Real-ESRGAN/BasicSR by default, so dedicated 2× AI upscale may be unavailable. Cloudflare's pinned Linux AMD64 binary is verified using Python `hashlib`.
+The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It relies on the Colab image for FastAPI, Starlette, Uvicorn, `python-multipart`, Pillow, NumPy, OpenCV, PyTorch and CUDA; it import-checks FastAPI, Starlette, Uvicorn, `python-multipart` and the pinned diffusion packages without installing or version-pinning the Colab-provided runtime stack. The complete API dependency contract is therefore not fully reproducible across changing Colab images. The notebook repairs NumPy at its installed version and removes optional `torchao`; it does not install Real-ESRGAN/BasicSR by default, so dedicated 2× AI upscale may be unavailable. Cloudflare's pinned Linux AMD64 binary is verified using Python `hashlib`.
 4. Run the server cell. It loads the SDXL Inpainting pipeline before starting the API thread and temporary Cloudflare quick tunnel. The first model download and initialization can take several minutes before the connection details appear.
 5. Copy `AURA_COLAB_URL` and `AURA_COLAB_TOKEN` from the cell output into Aura. Tap **Connect**.
 6. Keep the Colab runtime alive while using it. Stop the runtime when finished; this revokes the temporary tunnel and token.
@@ -41,6 +41,7 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
   - Android client defaults: 25 steps, guidance scale 7.5 and strength 0.95.
   - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout, 10 min read timeout and 12 min image-call timeout. The notebook emits a JPEG response capped at 40 MiB.
   - Accepted response content types: PNG, JPEG or `application/octet-stream`; the returned bytes must still have a valid PNG/JPEG signature.
+- Video output must mux the processed video with the source audio. If FFmpeg cannot complete that mux, the endpoint returns an error rather than silently returning a silent video; shorter audio tracks do not truncate the video.
 - `POST /v1/video/edit` — requires the same bearer token and accepts multipart fields:
   - `video`: source video, up to 120 MiB; the complete multipart request is capped at 140 MiB.
   - `operation`: `text_remove`, `text_replace`, `light_fix`, `restore`, `enhance`, or `upscale`.
