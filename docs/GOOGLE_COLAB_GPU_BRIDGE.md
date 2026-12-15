@@ -7,6 +7,8 @@ Aura AI Gallery includes an optional, user-owned Google Colab GPU bridge for dev
 1. Open **Aura Agent → Google Colab GPU → Open Google Colab Notebook**.
 2. In Colab, select **Runtime → Change runtime type → GPU** and save.
 3. Run the setup cell. It installs the API dependencies and checks that a CUDA GPU is available.
+
+The setup cell uses pinned FastAPI, Diffusers, Transformers, Accelerate, Pillow, NumPy and headless OpenCV versions. It downloads the pinned Cloudflare `cloudflared` binary and verifies its SHA-256 before installing it. It deliberately preserves Colab's preinstalled PyTorch, Torchvision and CUDA build. Real-ESRGAN/BasicSR are installed as optional video-upscaling dependencies without pip dependency resolution; a failed optional install leaves the authenticated API and SDXL inpainting available, while video upscaling reports unavailable.
 4. Run the server cell. It downloads/loads the SDXL Inpainting pipeline on the first edit request and starts a temporary Cloudflare quick tunnel.
 5. Copy `AURA_COLAB_URL` and `AURA_COLAB_TOKEN` from the cell output into Aura. Tap **Connect**.
 6. Keep the Colab runtime alive while using it. Stop the runtime when finished; this revokes the temporary tunnel and token.
