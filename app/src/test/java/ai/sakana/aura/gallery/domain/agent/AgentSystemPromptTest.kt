@@ -10,7 +10,7 @@ class AgentSystemPromptTest {
         val prompt = AgentSystemPrompt.build()
 
         assertTrue(prompt.contains("message property FIRST"))
-        assertTrue(prompt.contains("""{"message":"brief natural language answer""""))
+        assertTrue(prompt.contains("""{"message":"brief natural language answer"""))
         assertTrue(prompt.contains("Allowed tools: navigate(screen); search_media(query, media_type)"))
         assertTrue(prompt.contains("Use an empty actions array when no tool is needed"))
     }
