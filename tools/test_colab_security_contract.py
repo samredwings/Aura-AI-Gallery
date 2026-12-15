@@ -95,6 +95,27 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertNotIn("else silent_path", self.server)
         self.assertNotIn("'-shortest'", self.server)
 
+    def test_video_mask_limits_and_exact_dimensions_are_checked_before_decode(self):
+        video_edit = self.server[self.server.index("def edit_video("):]
+        self.assertIn("mask_source.size", video_edit)
+        self.assertIn("mask_width * mask_height > 4_194_304", video_edit)
+        self.assertIn("mask_dimensions != (width, height)", video_edit)
+        self.assertLess(
+            video_edit.index("mask_dimensions != (width, height)"),
+            video_edit.index("mask_source.convert('L')"),
+        )
+
+    def test_api_readiness_does_not_wait_for_model_warmup_or_block_on_tunnel_output(self):
+        startup = self.server[self.server.index("def run_api():"):]
+        self.assertIn("api_thread.start()", startup)
+        self.assertIn("urllib.request.urlopen(health_request, timeout=2)", startup)
+        self.assertIn("threading.Thread(target=warm_model", startup)
+        self.assertIn("tunnel_lines.get(timeout=", startup)
+        self.assertIn("def collect_tunnel_output():", startup)
+        self.assertNotIn("time.sleep(2)", startup)
+        self.assertNotIn("line = tunnel.stdout.readline()", startup)
+        self.assertLess(startup.index("api_thread.start()"), startup.index("model_thread.start()"))
+
 
 if __name__ == "__main__":
     unittest.main()
