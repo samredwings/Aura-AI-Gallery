@@ -59,8 +59,6 @@ import ai.sakana.aura.gallery.presentation.GalleryViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 
-private const val SPLASH_DISPLAY_DURATION_MS = 2_700L
-private const val SPLASH_FAILSAFE_MS = 4_100L
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
