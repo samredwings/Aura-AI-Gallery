@@ -15,18 +15,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.JetBrainsMono
-import ai.sakana.aura.gallery.design.Manrope
 
 @Composable
 internal fun AgentComposer(
@@ -45,9 +40,6 @@ internal fun AgentComposer(
     onDraftChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onStopResponse: () -> Unit,
-    skillImportError: String?,
-    onClearSkillImportError: () -> Unit,
-    onPickSkill: () -> Unit,
 ) {
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(
@@ -77,7 +69,7 @@ internal fun AgentComposer(
                 value = draft,
                 onValueChange = { onDraftChange(it.take(1_000)) },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(if (state.isModelReady) "Message Aura…" else "Download Qwen3 to start chatting…", fontSize = 11.sp) },
+                placeholder = { Text(if (state.isModelReady) "Message Aura…" else "Open Agent settings to set up chat…", fontSize = 11.sp) },
                 singleLine = false,
                 maxLines = 4,
                 enabled = state.isModelReady && !state.isThinking,
@@ -105,16 +97,6 @@ internal fun AgentComposer(
                 } else {
                     Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send message")
                 }
-            }
-        }
-        skillImportError?.let { error ->
-            Text(error, color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.installedSkills} learned skill(s)", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
-            TextButton(onClick = { onClearSkillImportError(); onPickSkill() }) {
-                Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
-                Text("LEARN SKILL", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
             }
         }
     }

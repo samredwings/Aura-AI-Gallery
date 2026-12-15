@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -40,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
@@ -123,6 +126,8 @@ internal fun LocalAgentScreen(
     val scope = rememberCoroutineScope()
     var skillImportError by remember { mutableStateOf<String?>(null) }
     var confirmClearChat by remember { mutableStateOf(false) }
+    var showAgentSettings by remember { mutableStateOf(false) }
+    val agentSettingsSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingLargeSkillUri by remember { mutableStateOf<Uri?>(null) }
     var pendingLargeSkillSize by remember { mutableStateOf<Long?>(null) }
 
@@ -189,120 +194,43 @@ internal fun LocalAgentScreen(
         }
     }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-            color = AuraTokens.Surface1,
-            shape = RoundedCornerShape(18.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.fillMaxWidth().padding(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to gallery", tint = AuraTokens.PaperMuted)
-                }
-                Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(36.dp)) {
-                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(21.dp))
-                    }
-                }
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("Aura Agent", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 24.sp)
-                    Text("Your private, on-device gallery assistant", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
-                }
-                TextButton(
-                    onClick = { confirmClearChat = true },
-                    enabled = state.messages.size > 1 && !state.isThinking,
-                ) { Text("CLEAR", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to gallery", tint = AuraTokens.PaperMuted)
             }
-            if (!imeVisible) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (hasMediaAccess) "$itemCount media items" else "Media access is off", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
-                Text("${if (recognitionRunning) "ANALYSIS RUNNING" else "ANALYSIS IDLE"} · ${if (duplicateScanRunning) "SCAN RUNNING" else "SCAN IDLE"}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
+            Surface(shape = CircleShape, color = AuraTokens.Surface2, modifier = Modifier.size(34.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(19.dp))
+                }
             }
+            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                Text("Aura Agent", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 21.sp)
+                Text("Private · on device", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
             }
-            if (AgentKeyboardLayoutPolicy.shouldShowModelStatusCards(imeVisible)) {
+            TextButton(onClick = { showAgentSettings = true }) {
+                Text("SETTINGS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+            }
+        }
+        if (activeMedia != null) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                CompactModelStatus(
+                Text(
+                    "PHOTO · ${activeMedia.displayName ?: "Untitled"}",
                     modifier = Modifier.weight(1f),
-                    name = ("CHAT · " + state.selectedModelName.uppercase(Locale.ROOT)).take(25),
-                    size = if (state.selectedModelSizeBytes > 0L) {
-                        String.format(Locale.ROOT, "%.0f MB", state.selectedModelSizeBytes / (1024.0 * 1024.0))
-                    } else {
-                        AgentModelCatalog.LOCAL_LLM.approximateSizeLabel
-                    },
-                    status = state.llmDownload.status,
-                    progress = state.llmDownload.progress,
-                    error = state.llmDownload.error,
-                    ready = state.isModelReady,
-                    loading = state.isLoadingModel,
-                    actionLabel = when {
-                        state.isModelReady -> "UNLOAD"
-                        state.selectedModelIsCustom || state.llmDownload.status in setOf("Downloaded", "Load failed", "Memory constrained") -> "LOAD"
-                        state.llmDownload.status in setOf("Failed", "Cancelled") -> "RETRY"
-                        else -> "GET"
-                    },
-                    onAction = when {
-                        state.isModelReady -> onUnloadTextModel
-                        state.selectedModelIsCustom || state.llmDownload.status in setOf("Downloaded", "Load failed", "Memory constrained") -> onLoadTextModel
-                        else -> onDownloadTextModel
-                    },
+                    color = AuraTokens.Safelight,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                CompactModelStatus(
-                    modifier = Modifier.weight(1f),
-                    name = "IMAGE EDIT · LaMa",
-                    size = AgentModelCatalog.INPAINTING.approximateSizeLabel,
-                    status = state.inpaintDownload.status,
-                    progress = state.inpaintDownload.progress,
-                    error = state.inpaintDownload.error,
-                    ready = state.isInpaintingModelReady,
-                    loading = state.inpaintDownload.status == "Downloading",
-                    actionLabel = if (state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start")) "RETRY" else "GET",
-                    onAction = onDownloadInpaintingModel,
-                )
-            }
-            }
-            if (activeMedia != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "OPEN PHOTO · ${activeMedia.displayName ?: "Untitled"}",
-                            color = AuraTokens.Safelight,
-                            fontFamily = JetBrainsMono,
-                            fontSize = 8.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!imeVisible) {
-                            Text(
-                                activeMedia.width.toString() + " × " + activeMedia.height + " · Aura will target this image for edit requests.",
-                                color = AuraTokens.PaperFaint,
-                                fontFamily = Manrope,
-                                fontSize = 9.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    TextButton(onClick = onClearMediaContext) {
-                        Text("CLEAR", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    }
+                TextButton(onClick = onClearMediaContext) {
+                    Text("REMOVE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 }
-            }
-            if (!imeVisible) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                Surface(shape = RoundedCornerShape(50), color = AuraTokens.Safelight.copy(alpha = 0.10f)) {
-                    Text("PRIVATE WORKSPACE", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 7.sp)
-                }
-                Surface(shape = RoundedCornerShape(50), color = AuraTokens.Surface3) {
-                    Text("ACTIONS REQUIRE APPROVAL", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 7.sp)
-                }
-            }
             }
         }
 
@@ -412,10 +340,97 @@ internal fun LocalAgentScreen(
             onDraftChange = { draft = it },
             onSubmit = ::submit,
             onStopResponse = onStopResponse,
-            skillImportError = skillImportError,
-            onClearSkillImportError = { skillImportError = null },
-            onPickSkill = { skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*")) },
         )
+    }
+    if (showAgentSettings) {
+        ModalBottomSheet(
+            onDismissRequest = { showAgentSettings = false },
+            sheetState = agentSettingsSheetState,
+            containerColor = AuraTokens.Surface1,
+            contentColor = AuraTokens.Paper,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Agent settings", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 24.sp)
+                Text(
+                    (if (hasMediaAccess) "$itemCount media items · ${if (recognitionRunning) "analysis running" else "analysis idle"} · ${if (duplicateScanRunning) "scan running" else "scan idle"}"
+                    else "Media access is off"),
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                )
+                Text("LOCAL MODELS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                    CompactModelStatus(
+                        modifier = Modifier.weight(1f),
+                        name = ("CHAT · " + state.selectedModelName.uppercase(Locale.ROOT)).take(25),
+                        size = if (state.selectedModelSizeBytes > 0L) {
+                            String.format(Locale.ROOT, "%.0f MB", state.selectedModelSizeBytes / (1024.0 * 1024.0))
+                        } else {
+                            AgentModelCatalog.LOCAL_LLM.approximateSizeLabel
+                        },
+                        status = state.llmDownload.status,
+                        progress = state.llmDownload.progress,
+                        error = state.llmDownload.error,
+                        ready = state.isModelReady,
+                        loading = state.isLoadingModel,
+                        actionLabel = when {
+                            state.isModelReady -> "UNLOAD"
+                            state.selectedModelIsCustom || state.llmDownload.status in setOf("Downloaded", "Load failed", "Memory constrained") -> "LOAD"
+                            state.llmDownload.status in setOf("Failed", "Cancelled") -> "RETRY"
+                            else -> "GET"
+                        },
+                        onAction = when {
+                            state.isModelReady -> onUnloadTextModel
+                            state.selectedModelIsCustom || state.llmDownload.status in setOf("Downloaded", "Load failed", "Memory constrained") -> onLoadTextModel
+                            else -> onDownloadTextModel
+                        },
+                    )
+                    CompactModelStatus(
+                        modifier = Modifier.weight(1f),
+                        name = "IMAGE EDIT · LaMa",
+                        size = AgentModelCatalog.INPAINTING.approximateSizeLabel,
+                        status = state.inpaintDownload.status,
+                        progress = state.inpaintDownload.progress,
+                        error = state.inpaintDownload.error,
+                        ready = state.isInpaintingModelReady,
+                        loading = state.inpaintDownload.status == "Downloading",
+                        actionLabel = if (state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start")) "RETRY" else "GET",
+                        onAction = onDownloadInpaintingModel,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = RoundedCornerShape(50), color = AuraTokens.Safelight.copy(alpha = 0.10f)) {
+                        Text("PRIVATE WORKSPACE", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = AuraTokens.Surface3) {
+                        Text("ACTIONS REQUIRE APPROVAL", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${state.installedSkills} learned skill(s)", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp)
+                        Text("Import a skill file to teach Aura a reusable workflow.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = {
+                        skillImportError = null
+                        skillPicker.launch(arrayOf("text/markdown", "text/plain", "text/*"))
+                    }) {
+                        Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.padding(end = 4.dp))
+                        Text("LEARN SKILL", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                }
+                skillImportError?.let { error ->
+                    Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 14.sp)
+                }
+                TextButton(
+                    onClick = { showAgentSettings = false; confirmClearChat = true },
+                    enabled = state.messages.size > 1 && !state.isThinking,
+                ) { Text("CLEAR CHAT HISTORY", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp) }
+            }
+        }
     }
     if (pendingLargeSkillUri != null) {
         androidx.compose.material3.AlertDialog(
