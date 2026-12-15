@@ -365,7 +365,7 @@ internal fun LocalAgentScreen(
                 )
                 Text("LOCAL MODELS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp)
                 Text(
-                    "Chat stays loaded until you unload it. LaMa opens for an erase job and releases its session when that job finishes.",
+                    "Compatible custom .litertlm files up to 4 GB can be imported. Aura requires about 1.5× the model size in available RAM; a 3 GB model needs roughly 4.3 GB free. LiteRT-LM currently runs on CPU, so load time and speed depend on the device. Chat stays loaded until you unload it. LaMa opens for an erase job and releases its session when that job finishes.",
                     color = AuraTokens.PaperMuted,
                     fontFamily = Manrope,
                     fontSize = 10.sp,
