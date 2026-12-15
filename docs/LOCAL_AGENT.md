@@ -105,21 +105,21 @@ This is targeted inpainting, not general prompt-driven image generation. The Edi
 
 ## 3. Chat, skills and media-version persistence
 
-The current Room database is version 14. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
+The current Room database is version 17. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
 - agent_messages stores local chat messages, generated row IDs and timestamps. UI rows retain these values rather than deriving keys from position or message text.
 
-Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds the Generation Intelligence persistence tables without changing the agent-message contract. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
+Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds Generation Intelligence persistence; 12→13 adds pending Agent actions; 13→14 adds character references; 14→15 adds message attachment references and a draft edit-job table; 15→16 adds Agent memories; 16→17 removes the unused edit-job table while preserving attachments and memories. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
-The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json.
+The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/17.json.
 
 ## 4. Implementation map
 
 | Area | Source |
 |---|---|
-| Agent chat, model lifecycle and local message persistence | presentation/LocalAgentViewModel.kt |
+| Agent chat, model lifecycle and local message persistence | presentation/LocalAgentViewModel.kt; domain/agent/AgentSystemPrompt.kt |
 | Agent launcher, overlay host and gallery navigation | presentation/GalleryScreen.kt |
 | Agent screen orchestration and model/skill state | presentation/LocalAgentScreen.kt |
 | Keyed lazy conversation thread, message/stream/typing bubbles and scroll surface | presentation/AgentThread.kt, presentation/AgentThreadScrollPolicy.kt |

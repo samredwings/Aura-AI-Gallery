@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 13 December 2026
+**Last reconciled:** 15 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -8,11 +8,11 @@ This roadmap describes the current Android source, not the historic account bran
 
 ## Current repository and CI status
 
-- GitHub's live branch inventory was rechecked on 11 December 2026: `main` is the only live remote branch. Routine implementation remains on `main`.
-- Application-source checkpoint reviewed for this reconciliation: [`2eddfcdc11f740cb083319edd2bf97cd4af8f2ec`](https://github.com/samredwings/Aura-AI-Gallery/commit/2eddfcdc11f740cb083319edd2bf97cd4af8f2ec).
-- Matching [Android workflow run #492](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49019464260) was pending when checked on 13 December 2026. Do not infer a green result from local verification. The older #406 success is historical evidence only.
-- The `verify` job passed Gradle-wrapper validation, benchmark-script fixtures, Kotlin source-integrity checks, compile/tests/lint, universal debug APK assembly and artifact validation, minified release APK assembly, generated-version validation, Room schema v14/v7 checks, schema-drift validation, Room migration instrumentation, and ARM64 debug APK ZIP/signature/alignment/ABI checks. Universal and ARM64 debug artifacts were uploaded.
-- Build configuration remains JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20, compile/target SDK 36 and Room v14. Main-push debug artifacts are retained for 14 days.
+- Routine work is reviewed in one task branch and merged to `main`; commits for the same task stay on that branch rather than creating a branch per commit.
+- Current main checkpoint used for this reconciliation: [`496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f`](https://github.com/samredwings/Aura-AI-Gallery/commit/496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f), the merge commit for PR #22.
+- Main-push Android workflow run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for `496a0ff` was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on PR head `e02a9fe`, not on the merge commit. Do not describe current `main` as remotely verified until a completed run matches its SHA.
+- The current workflow validates Room schema v15, current schema v17 and the authentic v7 baseline, rejects schema drift, runs API 35 Room migration instrumentation and the serialized API 34/36 matrix, and builds/verifies universal and ARM64 debug APKs. The latest main-push result remains cancelled; the current PR run is the next acceptance gate.
+- Build configuration remains JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20, compile/target SDK 36 and Room v17. Debug APK artifacts are configured for pull-request runs and main pushes with 14-day retention.
 - A green CI run verifies the exact commit's configured automated checks. It does not establish interactive permission acceptance on physical devices, real-device frame/memory/thermal performance, labelled recognition/editing quality, live Colab provider behavior or signed store-ready publication. The minified release APK in the verify job is an unsigned packaging/R8 check; the tag-triggered signed-release workflow needs protected signing secrets and a real tagged-release run.
 
 
@@ -36,10 +36,10 @@ This roadmap describes the current Android source, not the historic account bran
 - [x] Use one :app module, Hilt, Jetpack Compose and Room.
 - [x] Keep the application ID ai.sakana.aura.gallery and SDK floor at API 26.
 - [x] Add GitHub Actions build, lint, unit-test, debug APK and minified release APK jobs.
-- [x] Upload a debug APK artifact from main pushes.
+- [x] Upload universal and ARM64 debug APK artifacts from pull requests and main pushes (14-day retention).
 - [x] Add a tag-triggered signed-release workflow; GitHub signing secrets and first tagged release remain required for publication.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
-- [x] Commit the authentic Room v7 migration baseline and the current generated Room schema (v14); retain v7, v11, v12 and v13 as migration sources for their respective historical transitions.
+- [x] Commit the authentic Room v7 migration baseline and current generated Room schema v17; retain v7 and the historical v11–v16 snapshots needed by migration tests.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
 The main-push verification workflow builds a minified unsigned release APK for R8 validation. A separate version-tag workflow signs and publishes a release APK when the documented GitHub signing secrets are configured.
@@ -336,3 +336,12 @@ Verification through 8 December: the hardening follow-up passed 309/309 debug un
 - [ ] Complete provider live-call, LocalDream/Space, fictional-character identity, physical-device and signed-release acceptance for the 8 December integration.
 
 - [x] Room v14 adds `generation_character_references` through an additive v13→v14 migration; original MediaStore assets are not copied.
+
+
+## 15 December 2026 — current repository checkpoint
+
+- Main is at merge commit `496a0ff` from PR #22. The matching main-push workflow run #568 was cancelled; PR #22 run #565 passed on the PR head SHA, which is not a substitute for a completed run on the merge commit.
+- Room is version 17. Migration 16→17 removes the unused `agent_edit_jobs` table while preserving the Agent memory and gallery records; the migration test explicitly covers those records.
+- This update extracts the Local Agent's existing system prompt into shared, Android-independent `AgentSystemPrompt` logic and keeps `LocalAgentViewModel` delegating to it. The production orchestrator, runtime gateway and response parser remain the production path.
+- No separate Local Agent benchmark implementation exists in the tracked source tree, so no benchmark result or warm-reset metric is claimed.
+- Pull-request workflow runs now publish the existing universal and ARM64 debug APK artifacts with the same names and 14-day retention as main-push runs; verify the exact PR run before treating this change as accepted.

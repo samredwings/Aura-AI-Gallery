@@ -2,11 +2,18 @@
 
 **Revalidated:** 13 December 2026
 **Repository:** `samredwings/Aura-AI-Gallery`  
-**Branch:** `main` (only live remote branch observed)  
+**Branch policy:** one review branch per task; merge completed work to `main`  
 **Reviewed application-source checkpoint:** `2eddfcdc11f740cb083319edd2bf97cd4af8f2ec`
 **Matching Android CI:** [Run #492](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49019464260) — **pending at last check**
 
 This is the current execution document for taking the committed Android application from a green CI build to a product-complete, release-accepted build. It supersedes earlier build-status statements that refer to the 3–8 December source snapshots. It does not claim that unimplemented product requirements or physical-device gates have passed.
+
+## 15 December addendum — newer repository checkpoint
+
+The guide's 13 December checkpoint and run #492 below are historical. GitHub `main` subsequently advanced to merge commit `496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f` through PR #22. Main-push workflow run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for that merge commit was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on the PR head `e02a9fe`, not on the merge commit. Do not describe the latest main checkpoint as remotely green until a completed run matches its SHA.
+
+Room is now version 17, with schema 17 authoritative and v15/v16 retained as migration inputs. The v16→v17 instrumentation test verifies that the unused edit-job table is removed while media and Agent memories survive. The current pull request extracts the existing system prompt into a shared builder and enables the existing universal and ARM64 debug APK artifacts on pull-request runs; its exact CI result is still pending.
+
 
 ## 1. Current build verdict
 
