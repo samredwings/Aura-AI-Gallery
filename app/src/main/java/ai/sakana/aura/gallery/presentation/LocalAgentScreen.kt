@@ -362,6 +362,13 @@ internal fun LocalAgentScreen(
                     fontSize = 10.sp,
                 )
                 Text("LOCAL MODELS", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                Text(
+                    "Chat stays loaded until you unload it. LaMa opens for an erase job and releases its session when that job finishes.",
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     CompactModelStatus(
                         modifier = Modifier.weight(1f),
@@ -397,7 +404,11 @@ internal fun LocalAgentScreen(
                         error = state.inpaintDownload.error,
                         ready = state.isInpaintingModelReady,
                         loading = state.inpaintDownload.status == "Downloading",
-                        actionLabel = if (state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start")) "RETRY" else "GET",
+                        actionLabel = when {
+                            state.isInpaintingModelReady -> ""
+                            state.inpaintDownload.status in setOf("Failed", "Cancelled", "Unable to start") -> "RETRY"
+                            else -> "GET"
+                        },
                         onAction = onDownloadInpaintingModel,
                     )
                 }
