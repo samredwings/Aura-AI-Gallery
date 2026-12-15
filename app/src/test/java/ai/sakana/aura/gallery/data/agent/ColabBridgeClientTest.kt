@@ -62,9 +62,9 @@ class ColabBridgeClientTest {
         val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
         val client = newClient(recorder)
         listOf(
-            "http://aura-example.trycloudflare.com",
+            "http://aura.example",
             "https://aura-example.trycloudflare.com:8443",
-            "https://user:password@aura-example.trycloudflare.com",
+            "https://user:password@aura.example",
             "https://aura-example.trycloudflare.com/api",
         ).forEach { url ->
             try {
