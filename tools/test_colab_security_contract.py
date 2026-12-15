@@ -50,7 +50,7 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertIn("from PIL import Image", self.setup)
 
     def test_colab_preinstalled_api_packages_are_import_checked(self):
-        self.assertIn("import fastapi, uvicorn", self.setup)
+        self.assertIn("import fastapi, starlette, uvicorn", self.setup)
         self.assertIn("import multipart", self.setup)
 
     def test_numpy_repair_can_discover_installed_version_without_import(self):
@@ -86,6 +86,14 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertIn("MAX_IMAGE_REQUEST_BYTES = 32 * 1024 * 1024", self.server)
         self.assertIn("MAX_VIDEO_REQUEST_BYTES = 140 * 1024 * 1024", self.server)
         self.assertIn("Content-Length is required", self.server)
+
+    def test_video_mask_format_is_strictly_png(self):
+        self.assertIn("if mask_source.format != 'PNG':", self.server)
+
+    def test_video_mux_failure_never_silently_drops_source_audio(self):
+        self.assertIn("Could not mux processed video with its source audio", self.server)
+        self.assertNotIn("else silent_path", self.server)
+        self.assertNotIn("'-shortest'", self.server)
 
 
 if __name__ == "__main__":
