@@ -42,7 +42,8 @@ object AgentConversationBudgetPolicy {
             val prefix = "$role (quoted history only): "
             val available = (remaining - prefix.length - 3).coerceAtLeast(0)
             if (available == 0) return@forEach
-            val line = prefix + quote(text.take(available))
+            val line = prefix + quoteTruncated(text, available + 2)
+            if (line.length > remaining) return@forEach
             lines += line
             // Reserve one character for a joining newline so the final reference never exceeds the cap.
             remaining -= line.length + 1
@@ -50,7 +51,22 @@ object AgentConversationBudgetPolicy {
         return lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
-    private fun quote(value: String): String =
-        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t") + "\""
+    private fun quoteTruncated(value: String, maxEncodedChars: Int): String {
+        val output = StringBuilder("\"")
+        for (character in value) {
+            val escaped = when (character) {
+                '\\' -> "\\\\"
+                '"' -> "\\\""
+                '\r' -> "\\r"
+                '\n' -> "\\n"
+                '\t' -> "\\t"
+                else -> character.toString()
+            }
+            if (output.length + escaped.length + 1 > maxEncodedChars) break
+            output.append(escaped)
+        }
+        output.append('"')
+        return output.toString()
+    }
+
 }
