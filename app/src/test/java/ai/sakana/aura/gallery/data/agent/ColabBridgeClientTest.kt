@@ -23,7 +23,7 @@ class ColabBridgeClientTest {
     fun executeInpaint_postsMultipartRequestAndReturnsImageBytes() = runBlocking {
         val recorder = RecordingInterceptor(ResponseSpec(200, PNG_BYTES, "image/png"))
         val result = newClient(recorder).executeInpaint(
-            baseUrl = "https://aura.example/",
+            baseUrl = "https://aura-example.trycloudflare.com/",
             token = "test-token",
             prompt = "Remove the person",
             imageBytes = PNG_BYTES,
@@ -31,7 +31,7 @@ class ColabBridgeClientTest {
         )
 
         val request = recorder.requests.single()
-        assertEquals("https://aura.example/v1/edit", request.url.toString())
+        assertEquals("https://aura-example.trycloudflare.com/v1/edit", request.url.toString())
         assertEquals("Bearer test-token", request.header("Authorization"))
         assertTrue(request.header("Accept").orEmpty().contains("image/png"))
         assertTrue(request.body?.contentType().toString().startsWith("multipart/form-data; boundary="))
@@ -62,10 +62,10 @@ class ColabBridgeClientTest {
         val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
         val client = newClient(recorder)
         listOf(
-            "http://aura.example",
-            "https://aura.example:8443",
-            "https://user:password@aura.example",
-            "https://aura.example/api",
+            "http://aura-example.trycloudflare.com",
+            "https://aura-example.trycloudflare.com:8443",
+            "https://user:password@aura-example.trycloudflare.com",
+            "https://aura-example.trycloudflare.com/api",
         ).forEach { url ->
             try {
                 client.checkConnection(url, "test-token")
@@ -81,7 +81,7 @@ class ColabBridgeClientTest {
     fun healthAndEditRequestsNeverFollowRedirects() = runBlocking {
         val healthRecorder = RecordingInterceptor(ResponseSpec(302, "redirect".toByteArray(), "text/plain", "https://evil.example/"))
         try {
-            newClient(healthRecorder).checkConnection("https://aura.example", "test-token")
+            newClient(healthRecorder).checkConnection("https://aura-example.trycloudflare.com", "test-token")
             fail("Expected health redirect to fail")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("HTTP 302"))
@@ -92,7 +92,7 @@ class ColabBridgeClientTest {
         val editRecorder = RecordingInterceptor(ResponseSpec(302, "redirect".toByteArray(), "text/plain", "https://evil.example/"))
         try {
             newClient(editRecorder).executeInpaint(
-                "https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES,
+                "https://aura-example.trycloudflare.com", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES,
             )
             fail("Expected edit redirect to fail")
         } catch (error: IOException) {
@@ -107,7 +107,7 @@ class ColabBridgeClientTest {
     fun checkConnection_allowsLifecycleOwnerToCancelTheActiveCall() = runBlocking {
         val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
         try {
-            newClient(recorder).checkConnection("https://aura.example", "test-token") { call -> call.cancel() }
+            newClient(recorder).checkConnection("https://aura-example.trycloudflare.com", "test-token") { call -> call.cancel() }
             fail("Expected the lifecycle-cancelled health check to abort")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("Canceled", ignoreCase = true))
@@ -117,7 +117,7 @@ class ColabBridgeClientTest {
     @Test
     fun checkConnection_parsesHealthPayloadAndUsesOptionalDefaults() = runBlocking {
         val recorder = RecordingInterceptor(ResponseSpec(200, HEALTH_JSON, "application/json"))
-        val health = newClient(recorder).checkConnection("https://aura.example", "test-token")
+        val health = newClient(recorder).checkConnection("https://aura-example.trycloudflare.com", "test-token")
         assertEquals("sdxl-inpainting", health.model)
         assertTrue(health.modelLoaded)
         assertEquals("T4", health.gpu)
@@ -127,7 +127,7 @@ class ColabBridgeClientTest {
         val defaultsRecorder = RecordingInterceptor(
             ResponseSpec(200, """{"status":"ok","model":7,"model_loaded":"true","gpu":null}""".toByteArray(), "application/json"),
         )
-        val defaults = newClient(defaultsRecorder).checkConnection("https://aura.example", "test-token")
+        val defaults = newClient(defaultsRecorder).checkConnection("https://aura-example.trycloudflare.com", "test-token")
         assertEquals("SDXL Inpainting", defaults.model)
         assertFalse(defaults.modelLoaded)
         assertEquals("GPU status unavailable", defaults.gpu)
@@ -142,7 +142,7 @@ class ColabBridgeClientTest {
         ).forEach { payload ->
             try {
                 newClient(RecordingInterceptor(ResponseSpec(200, payload.toByteArray(), "application/json")))
-                    .checkConnection("https://aura.example", "test-token")
+                    .checkConnection("https://aura-example.trycloudflare.com", "test-token")
                 fail("Expected malformed health response to be rejected")
             } catch (error: IOException) {
                 assertTrue(error.message.orEmpty().isNotBlank())
@@ -155,14 +155,14 @@ class ColabBridgeClientTest {
         val invalidBody = byteArrayOf(1, 2, 3, 4)
         try {
             newClient(RecordingInterceptor(ResponseSpec(200, invalidBody, "image/png")))
-                .executeInpaint("https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES)
+                .executeInpaint("https://aura-example.trycloudflare.com", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES)
             fail("Expected invalid image response to be rejected")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("not a supported"))
         }
         try {
             newClient(RecordingInterceptor(ResponseSpec(200, PNG_BYTES, "text/html")))
-                .executeInpaint("https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES)
+                .executeInpaint("https://aura-example.trycloudflare.com", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES)
             fail("Expected unsupported content type to be rejected")
         } catch (error: IOException) {
             assertTrue(error.message.orEmpty().contains("unsupported response type"))
@@ -174,10 +174,10 @@ class ColabBridgeClientTest {
         val recorder = RecordingInterceptor(ResponseSpec(200, PNG_BYTES, "image/png"))
         val client = newClient(recorder)
         val invalidRequests = listOf< suspend () -> Unit >(
-            { client.executeInpaint("https://aura.example", "token", " ", PNG_BYTES, PNG_BYTES) },
-            { client.executeInpaint("https://aura.example", "token", "edit", byteArrayOf(), PNG_BYTES) },
-            { client.executeInpaint("https://aura.example", "token", "edit", PNG_BYTES, byteArrayOf()) },
-            { client.executeInpaint("https://aura.example", "token", "edit", PNG_BYTES, ByteArray(ColabBridgeClient.MAX_UPLOAD_BYTES + 1)) },
+            { client.executeInpaint("https://aura-example.trycloudflare.com", "token", " ", PNG_BYTES, PNG_BYTES) },
+            { client.executeInpaint("https://aura-example.trycloudflare.com", "token", "edit", byteArrayOf(), PNG_BYTES) },
+            { client.executeInpaint("https://aura-example.trycloudflare.com", "token", "edit", PNG_BYTES, byteArrayOf()) },
+            { client.executeInpaint("https://aura-example.trycloudflare.com", "token", "edit", PNG_BYTES, ByteArray(ColabBridgeClient.MAX_UPLOAD_BYTES + 1)) },
         )
         invalidRequests.forEach { request ->
             try {
@@ -194,7 +194,7 @@ class ColabBridgeClientTest {
         val recorder = RecordingInterceptor(ResponseSpec(status, "invalid request".toByteArray(), "text/plain"))
         try {
             newClient(recorder).executeInpaint(
-                "https://aura.example", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES,
+                "https://aura-example.trycloudflare.com", "test-token", "Inpaint", PNG_BYTES, PNG_BYTES,
             )
             fail("Expected HTTP $status to fail")
         } catch (error: IOException) {
