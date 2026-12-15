@@ -46,6 +46,8 @@ class ColabSecurityContractTest(unittest.TestCase):
         }
         self.assertTrue(protected.isdisjoint(requirements), requirements)
         self.assertNotIn("--upgrade", pip_line)
+        self.assertIn("import torch, cv2, numpy as np", self.setup)
+        self.assertIn("from PIL import Image", self.setup)
 
     def test_colab_preinstalled_api_packages_are_import_checked(self):
         self.assertIn("import fastapi, uvicorn", self.setup)
