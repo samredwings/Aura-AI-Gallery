@@ -44,7 +44,8 @@ object AgentConversationBudgetPolicy {
             if (available == 0) return@forEach
             val line = prefix + quote(text.take(available))
             lines += line
-            remaining -= line.length
+            // Reserve one character for a joining newline so the final reference never exceeds the cap.
+            remaining -= line.length + 1
         }
         return lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
