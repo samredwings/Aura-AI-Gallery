@@ -50,3 +50,8 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
 - Images are processed in runtime memory and are not written to Google Drive by this notebook. Colab itself is a third-party environment; only send images you choose to process there.
 - Colab sessions can be quota-limited or disconnected. The tunnel and token are temporary and must be regenerated after a restart.
 - SDXL model use remains subject to its model card and license: https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1
+
+
+## Colab runtime compatibility note
+
+The setup cell intentionally preserves Colab's preinstalled PyTorch, CUDA, NumPy, OpenCV, Pillow, FastAPI and Starlette packages. It installs only the pinned Diffusers/Transformers/Accelerate/Safetensors layer, verifies Cloudflared using Python's `hashlib` (not a shell `sha256sum` pipeline), and checks that the existing runtime imports correctly. Do not pin NumPy to 1.26.4 on current Colab images: the runtime may contain NumPy 2.x wheels, and downgrading it can cause binary ABI errors in compiled packages. Real-ESRGAN/BasicSR installation is disabled by default because BasicSR 1.4.2 may fail during wheel metadata/build on current Colab and can introduce NumPy compatibility problems. OpenCV-based restore/enhance remains available; dedicated 2x Real-ESRGAN upscale reports unavailable unless a compatible optional installation is provided.
