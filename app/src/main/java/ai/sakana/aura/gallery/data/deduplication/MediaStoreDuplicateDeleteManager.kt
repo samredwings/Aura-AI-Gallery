@@ -27,6 +27,9 @@ internal object DuplicateDeletePlatformPolicy {
 
     fun chunkDeleteUriStrings(contentUris: List<String>): List<List<String>> =
         contentUris.distinct().chunked(MAX_DELETE_URIS_PER_REQUEST)
+
+    /** Only a successful query confirming absence counts as a deletion. */
+    fun wasDeleted(stillExists: Boolean?): Boolean = stillExists == false
 }
 
 /** Deletes only MediaStore-backed duplicate candidates and always goes through platform consent. */
@@ -88,7 +91,7 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
             if (!requestSystemApproval(request.intentSender)) {
                 return DuplicateDeleteResult(deletedCount = deleted, cancelled = true)
             }
-            deleted += batch.count { !stillExists(it) }
+            deleted += batch.count { DuplicateDeletePlatformPolicy.wasDeleted(stillExists(it)) }
         }
         return DuplicateDeleteResult(deletedCount = deleted)
     }
@@ -107,9 +110,9 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
         }
     }
 
-    private fun stillExists(uri: Uri): Boolean = runCatching {
-        context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.moveToFirst() } ?: false
-    }.getOrDefault(true)
+    private fun stillExists(uri: Uri): Boolean? = runCatching {
+        context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.moveToFirst() }
+    }.getOrNull()
 
     private enum class DeleteOneResult { DELETED, NOT_FOUND, CANCELLED }
 }
