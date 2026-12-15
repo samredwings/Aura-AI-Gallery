@@ -5,6 +5,18 @@ import org.junit.Test
 
 class LocalAgentRulesTest {
     @Test
+    fun inferenceRetryPolicyRejectsTokenLengthAndResourceFailures() {
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(IllegalStateException("Input token ids are too long: 2080 > 2048")))
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(RuntimeException("LiteRT-LM failed", OutOfMemoryError("allocation failed"))))
+    }
+
+    @Test
+    fun inferenceRetryPolicyRetriesTransientNativeConversationStateFailuresOnly() {
+        assertTrue(AgentInferenceRetryPolicy.shouldRetry(IllegalStateException("stale native conversation")))
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(IllegalArgumentException("invalid request")))
+        assertFalse(AgentInferenceRetryPolicy.shouldRetry(RuntimeException("unknown LiteRT-LM failure")))
+    }
+    @Test
     fun groups_nearby_compatible_shots_as_a_continuation_sequence() {
         val items = listOf(
             ShotCandidate("a", "content://a", 1_000, 4000, 3000, 0x1111111111111111L),
