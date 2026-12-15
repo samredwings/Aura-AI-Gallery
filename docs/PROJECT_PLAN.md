@@ -130,17 +130,23 @@ A screen, progress indicator or successful compile is not by itself milestone ac
 
 ## 7. Build, CI and delivery
 
-### Verified source revision
+### Historical verified source revision (11 December 2026)
 
-The latest source revision checked for this plan is [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533), dated 11 December 2026. Its matching [Android verification run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) completed successfully on that exact SHA.
+The source revision checked for the original 11 December plan update was [`a835d16876286d91709f24572d802f2d96a52533`](https://github.com/samredwings/Aura-AI-Gallery/commit/a835d16876286d91709f24572d802f2d96a52533). Its matching [Android verification run #406](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/48819649716) completed successfully on that exact SHA.
 
-All three jobs passed:
+All three jobs passed on that historical source revision:
 
 - `verify`: Gradle wrapper, benchmark fixtures, Kotlin source integrity, compile/tests/lint, universal debug APK, minified release APK, generated Android version, Room schemas v15, v17 and v7, schema-drift check, API 35 Room migration instrumentation, universal artifact upload, and ARM64-only debug APK ZIP/signature/alignment/ABI validation and upload.
 - Android API 34 instrumentation.
 - Android API 36 instrumentation.
 
 The current toolchain is JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36 and Room v17. Universal and ARM64 debug artifacts are uploaded on pull requests and main pushes with 14-day retention.
+
+### Latest repository checkpoint (15 December 2026)
+
+GitHub `main` is at merge commit `496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f` from PR #22. Main-push Android run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for that commit was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on its PR head `e02a9fe`, not on the merge commit, so it is not a matching green result for current `main`.
+
+Room is version 17. The v16→v17 migration removes the unused `agent_edit_jobs` table and is covered by `AuraGalleryDatabaseMigrationTest.migration16To17_dropsUnwiredAgentEditJobsAndPreservesGalleryAndAgentMemory`. This update's PR #23 has a pull-request workflow run queued; its exact head must pass before merge. The PR also enables the existing universal and ARM64 debug APK artifacts for pull-request runs with 14-day retention.
 
 ### Local verification
 

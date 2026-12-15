@@ -3,8 +3,8 @@ package ai.sakana.aura.gallery.domain.agent
 /**
  * Shared source of truth for the local Agent's system-level safety and response contract.
  *
- * Keep this prompt independent of Android and the native runtime so production chat and
- * debug-only evaluation can use exactly the same instructions.
+ * Keep this prompt independent of Android and the native runtime so it can be unit-tested
+ * and reused without constructing a native model session.
  */
 object AgentSystemPrompt {
     fun build(recentConversationReference: String? = null): String = buildString {
