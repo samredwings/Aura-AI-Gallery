@@ -8,6 +8,13 @@ import org.junit.Test
 
 class DuplicateDeletePlatformPolicyTest {
     @Test
+    fun onlyConfirmedMissingRowsCountAsDeleted() {
+        assertTrue(DuplicateDeletePlatformPolicy.wasDeleted(false))
+        assertFalse(DuplicateDeletePlatformPolicy.wasDeleted(true))
+        assertFalse(DuplicateDeletePlatformPolicy.wasDeleted(null))
+    }
+
+    @Test
     fun androidElevenAndNewerUsesSingleBulkSystemConfirmation() {
         assertFalse(DuplicateDeletePlatformPolicy.usesBulkSystemApproval(Build.VERSION_CODES.Q))
         assertTrue(DuplicateDeletePlatformPolicy.usesBulkSystemApproval(Build.VERSION_CODES.R))
