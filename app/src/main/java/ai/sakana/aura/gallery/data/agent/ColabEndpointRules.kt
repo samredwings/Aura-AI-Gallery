@@ -19,7 +19,11 @@ object ColabEndpointRules {
         require(uri.rawQuery == null && uri.rawFragment == null) {
             "The tunnel URL must not contain a query or fragment."
         }
-        return "https://${uri.host.lowercase()}"
+        val host = uri.host.lowercase()
+        require(host == "trycloudflare.com" || host.endsWith(".trycloudflare.com")) {
+            "Use the HTTPS trycloudflare.com tunnel printed by the Aura Colab notebook."
+        }
+        return "https://$host"
     }
 
     fun validateToken(value: String): String {
