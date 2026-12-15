@@ -168,10 +168,17 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             when {
                 result.deletedCount > 0 -> {
                     viewModel.refresh()
-                    Toast.makeText(context, "Deleted ${result.deletedCount} duplicate files. Storage usage will update after the gallery refresh.", Toast.LENGTH_LONG).show()
+                    val message = buildString {
+                        append("Deleted ${result.deletedCount} duplicate files.")
+                        if (result.failedCount > 0) append(" ${result.failedCount} could not be deleted.")
+                        if (result.cancelled) append(" Remaining deletions were cancelled.")
+                        append(" Storage usage will update after the gallery refresh.")
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
                 result.cancelled -> Toast.makeText(context, "Deletion cancelled. No further files were deleted.", Toast.LENGTH_SHORT).show()
                 result.requiresLegacyWritePermission -> Toast.makeText(context, "Storage write permission is required on this Android version.", Toast.LENGTH_LONG).show()
+                result.failedCount > 0 -> Toast.makeText(context, "Could not delete ${result.failedCount} duplicate files.", Toast.LENGTH_LONG).show()
                 else -> Toast.makeText(context, "No duplicate files were deleted.", Toast.LENGTH_SHORT).show()
             }
         } catch (cancelled: CancellationException) {
