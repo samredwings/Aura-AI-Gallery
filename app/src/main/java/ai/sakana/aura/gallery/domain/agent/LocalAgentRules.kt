@@ -318,12 +318,42 @@ object AgentSkillParser {
 
 /** Retry only failures that indicate an invalid local model/conversation state. */
 object AgentInferenceRetryPolicy {
+    private val permanentFailureMarkers = listOf(
+        "input token ids are too long",
+        "token ids are too long",
+        "prompt is too long",
+        "context length exceeded",
+        "maximum context length",
+        "out of memory",
+        "allocation failed",
+        "unsupported model",
+        "invalid model",
+        "checksum",
+        "corrupt model",
+    )
+    private val transientStateMarkers = listOf(
+        "stale",
+        "conversation state",
+        "session state",
+        "session is closed",
+        "conversation is closed",
+        "conversation closed",
+        "invalid state",
+        "native conversation",
+        "cache state",
+    )
+
     fun shouldRetry(error: Throwable): Boolean {
         val causes = generateSequence(error) { it.cause }.toList()
         if (causes.any { it is java.util.concurrent.CancellationException }) return false
+        val messages = causes.mapNotNull(Throwable::message).joinToString(" ").lowercase(Locale.ROOT)
+        if (permanentFailureMarkers.any(messages::contains)) return false
         return causes.any { cause ->
-            cause is IllegalStateException ||
-                cause.javaClass.name.startsWith("com.google.ai.edge.litertlm.")
+            val isLiteRtFailure = cause.javaClass.name.startsWith("com.google.ai.edge.litertlm.")
+            val isStateFailure = cause is IllegalStateException || isLiteRtFailure
+            isStateFailure && transientStateMarkers.any { marker ->
+                cause.message.orEmpty().lowercase(Locale.ROOT).contains(marker)
+            }
         }
     }
 }
