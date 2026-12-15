@@ -124,7 +124,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
         }
         if (metadata.sizeBytes >= 0L) {
             require(metadata.sizeBytes in MIN_MODEL_BYTES..MAX_CUSTOM_MODEL_BYTES) {
-                "The selected model must be between 80 MB and 2 GB."
+                "The selected model must be between 80 MB and 4 GB."
             }
         }
 
@@ -155,7 +155,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
                             if (count < 0) break
                             copiedBytes += count
                             if (copiedBytes > MAX_CUSTOM_MODEL_BYTES) {
-                                throw IOException("Custom models larger than 2 GB are not supported by this importer.")
+                                throw IOException("Custom models larger than 4 GB are not supported by this importer.")
                             }
                             if (availableBytes > RESERVED_STORAGE_BYTES && copiedBytes > availableBytes - RESERVED_STORAGE_BYTES) {
                                 throw IOException("The device ran out of safe free space while importing the model.")
@@ -283,7 +283,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
         const val CUSTOM_MODEL_FILE = "custom-model.litertlm"
         const val CUSTOM_MODEL_TEMP_FILE = "custom-model.litertlm.importing"
         const val MIN_MODEL_BYTES = 80_000_000L
-        const val MAX_CUSTOM_MODEL_BYTES = 2_000_000_000L
+        const val MAX_CUSTOM_MODEL_BYTES = 4_000_000_000L
         const val RESERVED_STORAGE_BYTES = 128L * 1024L * 1024L
         const val COPY_BUFFER_BYTES = 1024 * 1024
         const val BYTES_PER_MB = 1024L * 1024L
