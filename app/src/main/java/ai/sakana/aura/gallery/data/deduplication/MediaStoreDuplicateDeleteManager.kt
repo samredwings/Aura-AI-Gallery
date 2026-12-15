@@ -139,7 +139,6 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
         } else {
             DeleteOneResult.NOT_FOUND
         }
-    }
 
     private fun stillExists(uri: Uri): Boolean? = runCatching {
         context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.moveToFirst() }
