@@ -101,7 +101,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private const val SPLASH_DISPLAY_DURATION_MS = 3_200L
 private const val SPLASH_FAILSAFE_MS = 4_200L
 
 @Composable
@@ -126,10 +125,6 @@ private fun AuraLaunchOverlay(onFinished: () -> Unit) {
         surfaceRef.value = null
     }
 
-    LaunchedEffect(onFinished) {
-        delay(SPLASH_DISPLAY_DURATION_MS)
-        onFinished()
-    }
     LaunchedEffect(onFinished) {
         delay(SPLASH_FAILSAFE_MS)
         onFinished()
