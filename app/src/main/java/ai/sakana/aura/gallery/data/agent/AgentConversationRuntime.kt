@@ -24,6 +24,9 @@ interface AgentConversationSession {
         return response
     }
 
+    /** Current native KV-cache usage when the runtime exposes it. */
+    fun currentTokenCount(): Int? = null
+
     /** A cancelled native generation is not reused; implementations should release its session. */
     fun cancel() = close()
     fun close()
@@ -47,7 +50,7 @@ class LiteRtAgentConversationRuntime @Inject constructor() : AgentConversationRu
                 backend = Backend.CPU(),
                 cacheDir = cacheDir,
                 // Bound the KV cache for phones with limited memory; long chats still persist in Room.
-                maxNumTokens = 2_048,
+                maxNumTokens = ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS,
             ),
         )
         try {
@@ -90,6 +93,8 @@ private class LiteRtAgentConversationSession(
         return response.toString()
     }
 
+    override fun currentTokenCount(): Int = conversation.getTokenCount()
+
     override fun cancel() {
         runCatching { conversation.cancelProcess() }
         close()
@@ -107,6 +112,7 @@ internal class AgentConversationGateway(
 ) {
     private var session: AgentConversationSession? = null
     val isReady: Boolean get() = session != null
+    val currentTokenCount: Int? get() = session?.currentTokenCount()
 
     fun initialize(modelPath: String, cacheDir: String, systemPrompt: String) {
         close()

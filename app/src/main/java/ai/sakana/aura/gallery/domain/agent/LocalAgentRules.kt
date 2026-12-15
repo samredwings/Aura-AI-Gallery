@@ -198,7 +198,7 @@ object WebSearchPolicy {
  */
 object AgentSkillContext {
     const val MAX_SKILLS_PER_TURN = 5
-    const val MAX_TOTAL_INSTRUCTION_CHARS = 6_000
+    const val MAX_TOTAL_INSTRUCTION_CHARS = 800
     private const val BEGIN_REFERENCE = "<<<BEGIN_UNTRUSTED_SKILL_REFERENCE>>>"
     private const val END_REFERENCE = "<<<END_UNTRUSTED_SKILL_REFERENCE>>>"
 

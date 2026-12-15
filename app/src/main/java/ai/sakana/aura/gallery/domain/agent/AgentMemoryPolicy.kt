@@ -17,8 +17,8 @@ enum class AgentResponseStyle(val promptGuidance: String) {
 object AgentMemoryPolicy {
     const val MAX_SAVED_MEMORIES = 30
     const val MAX_MEMORY_LENGTH = 400
-    const val MAX_MEMORIES_PER_TURN = 8
-    const val MAX_TOTAL_MEMORY_CHARS = 1_800
+    const val MAX_MEMORIES_PER_TURN = 4
+    const val MAX_TOTAL_MEMORY_CHARS = 300
     const val BEGIN_REFERENCE = "<<<BEGIN_USER_MEMORY_REFERENCE>>>"
     const val END_REFERENCE = "<<<END_USER_MEMORY_REFERENCE>>>"
 

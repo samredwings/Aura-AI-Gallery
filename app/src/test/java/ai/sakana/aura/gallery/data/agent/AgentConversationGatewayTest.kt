@@ -40,6 +40,17 @@ class AgentConversationGatewayTest {
     }
 
     @Test
+    fun exposesNativeContextTokenCountAndClearsItWhenSessionCloses() {
+        val runtime = FakeRuntime().apply { currentTokenCount = 1_234 }
+        val gateway = AgentConversationGateway(runtime)
+        assertEquals(null, gateway.currentTokenCount)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        assertEquals(1_234, gateway.currentTokenCount)
+        gateway.close()
+        assertEquals(null, gateway.currentTokenCount)
+    }
+
+    @Test
     fun closeReleasesSessionAndMakesFurtherMessagesFail() = runBlocking {
         val runtime = FakeRuntime()
         val gateway = AgentConversationGateway(runtime)
@@ -185,6 +196,7 @@ class AgentConversationGatewayTest {
         var lastPrompt: String? = null
         var failNextCreate: Boolean = false
         var failNextSend: Exception? = null
+        var currentTokenCount: Int? = null
 
         override fun create(modelPath: String, cacheDir: String, systemPrompt: String): AgentConversationSession {
             if (failNextCreate) {
@@ -200,7 +212,10 @@ class AgentConversationGatewayTest {
                     throw failure
                 }
                 "response: $prompt"
-            }.also(sessions::add)
+            }.also { session ->
+                session.tokenCount = currentTokenCount
+                sessions += session
+            }
         }
     }
 
@@ -209,6 +224,8 @@ class AgentConversationGatewayTest {
     ) : AgentConversationSession {
         var closed = false
         var cancelled = false
+        var tokenCount: Int? = null
+        override fun currentTokenCount(): Int? = tokenCount
         override suspend fun sendMessage(prompt: String): String {
             check(!closed) { "Session is closed" }
             return responder(prompt)

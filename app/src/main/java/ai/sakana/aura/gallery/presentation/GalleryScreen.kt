@@ -915,6 +915,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 },
                 onAgentStopResponse = agentViewModel::stopGeneration,
                 onDownloadAgentModel = agentViewModel::downloadTextModel,
+                onLoadAgentModel = agentViewModel::loadModelNow,
                 onApproveAgentActions = {
                     agentViewModel.approvePendingActions { actions ->
                         coroutineScope.launch { executeAgentActions(actions) }

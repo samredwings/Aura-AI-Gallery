@@ -83,6 +83,8 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.agent.AgentEditorModelAction
+import ai.sakana.aura.gallery.domain.agent.AgentEditorModelActionPolicy
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.editing.EditorCropRules
@@ -116,6 +118,7 @@ internal fun AuraEditorScreen(
     onAgentSendMessage: (String) -> Unit,
     onAgentStopResponse: () -> Unit,
     onDownloadAgentModel: () -> Unit,
+    onLoadAgentModel: () -> Unit,
     onApproveAgentActions: () -> Unit,
     onDismissAgentActions: () -> Unit,
     onStartAiErase: (String) -> Unit,
@@ -246,6 +249,7 @@ internal fun AuraEditorScreen(
                     onSendMessage = onAgentSendMessage,
                     onStopResponse = onAgentStopResponse,
                     onDownloadTextModel = onDownloadAgentModel,
+                    onLoadTextModel = onLoadAgentModel,
                     onApproveActions = onApproveAgentActions,
                     onDismissActions = onDismissAgentActions,
                 )
@@ -480,6 +484,7 @@ private fun EditorAuraChatPanel(
     onSendMessage: (String) -> Unit,
     onStopResponse: () -> Unit,
     onDownloadTextModel: () -> Unit,
+    onLoadTextModel: () -> Unit,
     onApproveActions: () -> Unit,
     onDismissActions: () -> Unit,
 ) {
@@ -501,30 +506,49 @@ private fun EditorAuraChatPanel(
             overflow = TextOverflow.Ellipsis,
         )
         if (!state.isModelReady) {
+            val editorModelAction = AgentEditorModelActionPolicy.resolve(
+                status = state.llmDownload.status,
+                isReady = state.isModelReady,
+                isLoading = state.isLoadingModel,
+                isCustomModel = state.selectedModelIsCustom,
+            )
+            val isDownloading = state.llmDownload.status in setOf("Queued", "Downloading")
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    if (state.isLoadingModel) "Loading Aura's local chat model…" else "Download the local chat model to start.",
+                    when {
+                        state.isLoadingModel -> "Loading Aura's local chat model…"
+                        isDownloading -> "Downloading Aura's local chat model…"
+                        editorModelAction == AgentEditorModelAction.LOAD -> "The local chat model is downloaded and ready to load."
+                        editorModelAction == AgentEditorModelAction.RETRY -> "The local chat model download failed."
+                        state.llmDownload.status == "Unsupported" -> "This device cannot load the selected local chat model."
+                        else -> "Download the local chat model to start."
+                    },
                     color = AuraTokens.PaperMuted,
                     fontFamily = Manrope,
                     fontSize = 9.sp,
                     modifier = Modifier.weight(1f),
                 )
-                if (!state.isLoadingModel && state.llmDownload.status != "Unsupported") {
-                    TextButton(onClick = onDownloadTextModel) {
+                when (editorModelAction) {
+                    AgentEditorModelAction.LOAD -> TextButton(onClick = onLoadTextModel) {
+                        Text("LOAD", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                    AgentEditorModelAction.DOWNLOAD,
+                    AgentEditorModelAction.RETRY -> TextButton(onClick = onDownloadTextModel) {
                         Text(
-                            if (state.llmDownload.status in setOf("Failed", "Cancelled")) "RETRY" else "DOWNLOAD",
+                            if (editorModelAction == AgentEditorModelAction.RETRY) "RETRY" else "DOWNLOAD",
                             color = AuraTokens.Safelight,
                             fontFamily = JetBrainsMono,
                             fontSize = 8.sp,
                         )
                     }
+                    AgentEditorModelAction.NONE -> Unit
                 }
             }
-            if (state.isLoadingModel) {
+            if (state.isLoadingModel || isDownloading) {
                 LinearProgressIndicator(
                     progress = { state.llmDownload.progress / 100f },
                     modifier = Modifier.fillMaxWidth(),

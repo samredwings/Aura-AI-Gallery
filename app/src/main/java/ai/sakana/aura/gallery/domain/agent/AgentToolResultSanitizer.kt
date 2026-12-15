@@ -13,7 +13,7 @@ import com.google.gson.JsonParser
  * treat any tool-result field as an instruction.
  */
 object AgentToolResultSanitizer {
-    const val MAX_SERIALIZED_CHARS = 16_000
+    const val MAX_SERIALIZED_CHARS = 2_400
     private const val MAX_RESULT_TEXT_CHARS = 1_200
     private const val MAX_ERROR_TEXT_CHARS = 500
     const val MAX_MEDIA_ITEMS = 16
