@@ -134,7 +134,7 @@ Changes included in this audit:
 - Up to six recent messages are carried into the new system prompt as a short quoted history reference; the current user request is excluded from that history reference.
 - Skill-reference instructions are capped at 800 total characters per turn.
 - Memory references are capped at four entries and 300 total characters per turn.
-- Serialized tool results are capped at 2,400 characters.
+- Serialized tool results are capped at 4,000 characters.
 - History reference is capped at 600 characters.
 - Added tests for threshold handling, prompt-history ordering/exclusion/escaping and gateway token-count exposure.
 
