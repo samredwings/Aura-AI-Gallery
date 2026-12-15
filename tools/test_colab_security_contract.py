@@ -47,6 +47,10 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertTrue(protected.isdisjoint(requirements), requirements)
         self.assertNotIn("--upgrade", pip_line)
 
+    def test_colab_preinstalled_api_packages_are_import_checked(self):
+        self.assertIn("import fastapi, uvicorn", self.setup)
+        self.assertIn("import multipart", self.setup)
+
     def test_numpy_repair_can_discover_installed_version_without_import(self):
         self.assertIn("from importlib.metadata import version", self.setup)
         self.assertIn("print(version('numpy'))", self.setup)

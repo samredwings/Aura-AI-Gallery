@@ -6,10 +6,10 @@ Aura AI Gallery includes an optional, user-owned Google Colab GPU bridge for dev
 
 1. Open **Aura Agent → Google Colab GPU → Open Google Colab Notebook**.
 2. In Colab, select **Runtime → Change runtime type → GPU** and save.
-3. Run the setup cell. It installs the API dependencies and checks that a CUDA GPU is available.
+3. Run the setup cell. It pins the diffusion packages, import-checks the required API packages already present in Colab, and checks CUDA availability.
 
-The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It relies on the Colab image for FastAPI, Starlette, Uvicorn, `python-multipart`, Pillow, NumPy, OpenCV, PyTorch and CUDA, so the full API dependency set is not yet reproducible across changing Colab images. The notebook repairs NumPy at its installed version and removes optional `torchao`; it does not install Real-ESRGAN/BasicSR by default, so dedicated 2× AI upscale may be unavailable. Cloudflare's pinned Linux AMD64 binary is verified using Python `hashlib`.
-4. Run the server cell. It downloads/loads the SDXL Inpainting pipeline on the first edit request and starts a temporary Cloudflare quick tunnel.
+The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It relies on the Colab image for FastAPI, Starlette, Uvicorn, `python-multipart`, Pillow, NumPy, OpenCV, PyTorch and CUDA; it import-checks FastAPI, Uvicorn, `python-multipart` and the pinned diffusion packages without installing or version-pinning the Colab-provided runtime stack. The complete API dependency contract is therefore not fully reproducible across changing Colab images. The notebook repairs NumPy at its installed version and removes optional `torchao`; it does not install Real-ESRGAN/BasicSR by default, so dedicated 2× AI upscale may be unavailable. Cloudflare's pinned Linux AMD64 binary is verified using Python `hashlib`.
+4. Run the server cell. It loads the SDXL Inpainting pipeline before starting the API thread and temporary Cloudflare quick tunnel. The first model download and initialization can take several minutes before the connection details appear.
 5. Copy `AURA_COLAB_URL` and `AURA_COLAB_TOKEN` from the cell output into Aura. Tap **Connect**.
 6. Keep the Colab runtime alive while using it. Stop the runtime when finished; this revokes the temporary tunnel and token.
 
@@ -39,8 +39,14 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
   - Optional `negative_prompt`, `steps` (10–35), `guidance_scale` (1–15), `strength` (0.1–1), `seed` (-1 for random)
   - Prompt limit: 2,000 characters. Input images are limited to 4096 pixels per edge and 16.7 megapixels total.
   - Android client defaults: 25 steps, guidance scale 7.5 and strength 0.95.
-  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout and 120 s read timeout. The notebook emits a JPEG response capped at 40 MiB.
+  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout, 10 min read timeout and 12 min image-call timeout. The notebook emits a JPEG response capped at 40 MiB.
   - Accepted response content types: PNG, JPEG or `application/octet-stream`; the returned bytes must still have a valid PNG/JPEG signature.
+- `POST /v1/video/edit` — requires the same bearer token and accepts multipart fields:
+  - `video`: source video, up to 120 MiB; the complete multipart request is capped at 140 MiB.
+  - `operation`: `text_remove`, `text_replace`, `light_fix`, `restore`, `enhance`, or `upscale`.
+  - `start_ms` and `end_ms`: selected edit range. Clips are limited to 10 minutes, 2560 pixels per edge and 4.2 megapixels per frame.
+  - `anchor_ms` and `replacement_text`: tracking anchor and replacement text (up to 160 characters). Text remove/replace requires the anchor inside the selected range and a reviewed PNG `mask` up to 15 MiB.
+  - Android client call timeout: 20 min; downloaded video response cap: 500 MiB.
 
 ## Privacy and operational notes
 
