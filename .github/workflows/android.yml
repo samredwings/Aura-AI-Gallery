@@ -52,6 +52,11 @@ jobs:
           bash tools/check-kotlin-integrity.sh
       - name: Verify tag-derived release version policy
         run: bash tools/test-release-version.sh
+      - name: Validate Colab notebook and bridge contracts
+        run: |
+          python3 -m json.tool tools/colab/aura_colab_bridge.ipynb >/dev/null
+          python3 tools/test_colab_security_contract.py
+          python3 tools/test_colab_video_tracking.py
       - name: Compile, lint, and test
         run: ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint
       - name: Verify Compose visual baselines
