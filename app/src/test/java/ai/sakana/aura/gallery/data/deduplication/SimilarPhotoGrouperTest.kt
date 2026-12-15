@@ -44,6 +44,19 @@ class SimilarPhotoGrouperTest {
         assertTrue(groups.isEmpty())
     }
 
+    @Test fun duplicateHashMembersCanBridgeAspectCompatibleGroups() {
+        val square = HashedMedia(item(1, 1000, 1000), base)
+        val middle = HashedMedia(item(2, 1180, 1000), base)
+        val wide = HashedMedia(item(3, 1400, 1000), flip(base, 0))
+
+        assertTrue(SimilarPhotoGrouper.canCompare(square.item, middle.item))
+        assertTrue(SimilarPhotoGrouper.canCompare(middle.item, wide.item))
+        assertFalse(SimilarPhotoGrouper.canCompare(square.item, wide.item))
+        val groups = SimilarPhotoGrouper.group(listOf(square, middle, wide))
+        assertEquals(1, groups.size)
+        assertEquals(3, groups.single().count)
+    }
+
     @Test fun veryDifferentAspectRatiosAreNotCompared() {
         assertFalse(SimilarPhotoGrouper.canCompare(item(1, 4000, 3000), item(2, 3000, 4000)))
         assertTrue(SimilarPhotoGrouper.canCompare(item(1, 4000, 3000), item(2, 2000, 1500))) // resized copy

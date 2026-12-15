@@ -68,23 +68,32 @@ object SimilarPhotoGrouper {
         for (indices in partitions) {
             val identicalHashGroups = indices.groupBy { usable[it].hash }
             for (sameHashIndices in identicalHashGroups.values) {
-                for (leftIndex in 0 until sameHashIndices.lastIndex) {
-                    val left = sameHashIndices[leftIndex]
-                    for (rightIndex in leftIndex + 1 until sameHashIndices.size) {
-                        val right = sameHashIndices[rightIndex]
-                        if (canCompare(usable[left].item, usable[right].item)) sets.union(left, right)
-                    }
+                // For one hash, aspect-ratio compatibility is an interval graph. Joining
+                // adjacent valid ratios preserves its connected components in O(n log n).
+                val ratioSorted = sameHashIndices
+                    .filter { usable[it].item.width > 0 && usable[it].item.height > 0 }
+                    .sortedBy { usable[it].item.width.toDouble() / usable[it].item.height }
+                for (position in 0 until ratioSorted.lastIndex) {
+                    val left = ratioSorted[position]
+                    val right = ratioSorted[position + 1]
+                    if (canCompare(usable[left].item, usable[right].item)) sets.union(left, right)
                 }
             }
 
-            val uniqueIndices = identicalHashGroups.values.map { it.first() }
-            if (uniqueIndices.size < 2) continue
-            val uniqueHashes = uniqueIndices.map { usable[it].hash }
+            val uniqueHashes = identicalHashGroups.keys.toList()
+            if (uniqueHashes.size < 2) continue
             for ((left, right) in DHashLshCandidateGenerator.candidates(uniqueHashes, threshold)) {
-                val a = usable[uniqueIndices[left]]
-                val b = usable[uniqueIndices[right]]
-                if (HammingDistance.distance(a.hash, b.hash) <= threshold && canCompare(a.item, b.item)) {
-                    sets.union(uniqueIndices[left], uniqueIndices[right])
+                val leftMembers = identicalHashGroups.getValue(uniqueHashes[left])
+                val rightMembers = identicalHashGroups.getValue(uniqueHashes[right])
+                if (HammingDistance.distance(uniqueHashes[left], uniqueHashes[right]) > threshold) continue
+                // Check each item pair, not just representatives: aspect-ratio compatibility
+                // can differ among items sharing the same perceptual hash.
+                for (leftMember in leftMembers) {
+                    for (rightMember in rightMembers) {
+                        if (canCompare(usable[leftMember].item, usable[rightMember].item)) {
+                            sets.union(leftMember, rightMember)
+                        }
+                    }
                 }
             }
         }

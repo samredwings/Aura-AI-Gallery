@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,7 +18,10 @@ internal data class DuplicateDeleteResult(
     val deletedCount: Int = 0,
     val cancelled: Boolean = false,
     val requiresLegacyWritePermission: Boolean = false,
-)
+    val failedCount: Int = 0,
+) {
+    val isComplete: Boolean get() = !cancelled && !requiresLegacyWritePermission && failedCount == 0
+}
 
 internal object DuplicateDeletePlatformPolicy {
     const val MAX_DELETE_URIS_PER_REQUEST = 2_000
@@ -54,31 +58,39 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> deleteWithBulkSystemApproval(uris, requestSystemApproval)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
                 var deleted = 0
+                var failed = 0
                 for (uri in uris) {
                     when (deleteOneWithRecoverableApproval(uri, requestSystemApproval)) {
                         DeleteOneResult.DELETED -> deleted++
-                        DeleteOneResult.CANCELLED -> return@withContext DuplicateDeleteResult(deletedCount = deleted, cancelled = true)
+                        DeleteOneResult.CANCELLED -> return@withContext DuplicateDeleteResult(deletedCount = deleted, cancelled = true, failedCount = failed)
                         DeleteOneResult.NOT_FOUND -> Unit
+                        DeleteOneResult.FAILED -> failed++
                     }
                 }
-                DuplicateDeleteResult(deletedCount = deleted)
+                DuplicateDeleteResult(deletedCount = deleted, failedCount = failed)
             }
             else -> {
                 var deleted = 0
+                var failed = 0
                 for (uri in uris) {
                     try {
-                        deleted += context.contentResolver.delete(uri, null, null).coerceAtLeast(0)
-                    } catch (_: SecurityException) {
-                        // Continue the batch when one URI has stale or revoked access.
-                    } catch (_: IllegalArgumentException) {
-                        // A malformed/stale provider row must not discard earlier successes.
+                        val count = context.contentResolver.delete(uri, null, null)
+                        if (count > 0) deleted += count else failed++
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed++
                     }
                 }
-                DuplicateDeleteResult(deletedCount = deleted)
+                DuplicateDeleteResult(deletedCount = deleted, failedCount = failed)
             }
         }
     }
 
+    /**
+     * Android 11+ deletion counts are estimates: provider updates may not be visible immediately
+     * after system approval. Callers should refresh MediaStore for the authoritative state.
+     */
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun deleteWithBulkSystemApproval(
         uris: List<Uri>,
@@ -102,11 +114,30 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
         requestSystemApproval: suspend (IntentSender) -> Boolean,
     ): DeleteOneResult {
         return try {
-            if (context.contentResolver.delete(uri, null, null) > 0) DeleteOneResult.DELETED else DeleteOneResult.NOT_FOUND
+            deleteOnce(uri)
         } catch (recoverable: RecoverableSecurityException) {
-            val approved = requestSystemApproval(recoverable.userAction.actionIntent.intentSender)
-            if (!approved) return DeleteOneResult.CANCELLED
-            if (context.contentResolver.delete(uri, null, null) > 0) DeleteOneResult.DELETED else DeleteOneResult.NOT_FOUND
+            if (!requestSystemApproval(recoverable.userAction.actionIntent.intentSender)) {
+                return DeleteOneResult.CANCELLED
+            }
+            try {
+                deleteOnce(uri)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                DeleteOneResult.FAILED
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            DeleteOneResult.FAILED
+        }
+    }
+
+    private fun deleteOnce(uri: Uri): DeleteOneResult =
+        if (context.contentResolver.delete(uri, null, null) > 0) {
+            DeleteOneResult.DELETED
+        } else {
+            DeleteOneResult.NOT_FOUND
         }
     }
 
@@ -114,5 +145,5 @@ internal class MediaStoreDuplicateDeleteManager(private val context: Context) {
         context.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.moveToFirst() }
     }.getOrNull()
 
-    private enum class DeleteOneResult { DELETED, NOT_FOUND, CANCELLED }
+    private enum class DeleteOneResult { DELETED, NOT_FOUND, CANCELLED, FAILED }
 }
