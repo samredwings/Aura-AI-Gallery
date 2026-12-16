@@ -311,6 +311,20 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 | 2026-12-08 | Hardened continuation-shot access with a shared permission-snapshot policy, Agent-visible group bounds and save-time URI revalidation. AI Set writes now await Room commit; the review dialog shows progress and retains selection after failure. Android partial-media grants now filter by permitted collection, hide cached rows during allow-list refresh, invalidate stale rows when access is narrowed and fail closed if a selected-only collection cannot be revalidated. Colab connect/health requests are cancellable on background/disconnect with stale-generation suppression. Split health/upload/inference timeouts and disabled automatic POST retries. Full debug unit suite passed 308/308, API 35 connected instrumentation passed 39/39 on each of two emulator instances (78 executions), the debug APK installed/launched without a fatal startup exception, lint reported 0 errors/76 warnings, and debug/minified release APKs plus Android-test compilation passed. Release remains unsigned without signing credentials; live Colab, physical-device and Compose interaction acceptance remain open. See `docs/releases/2026-12-08-hardening.md`. |
 | 2026-12-04 | Fixed Local Agent streaming when `actions` precedes `message`, with bounded JSON scanning and split-chunk regression tests. Transparent image exports now use PNG while opaque exports remain JPEG; the MediaStore instrumentation test verifies alpha preservation and uses unique timestamped source names. Debug/release unit tests, `:app:check`, lint, debug/release APK builds and instrumentation-test compilation passed locally. Cached Qwen/LaMa model files are now SHA-256-verified before runtime use, with hashing moved to IO and successful file fingerprints cached. Device instrumentation execution was unavailable in the sandbox; GitHub Actions run #296 passed the streaming/export commit, while run #298 was pending for the cached-model integrity commit. |
 
+## 16 December 2026 — Android AI runtime architecture
+
+- [x] Inspect the live `main` branch and reconcile the AI runtime proposal with the existing Android architecture.
+- [x] Record the distinct roles of LiteRT-LM, LiteRT CompiledModel, NCNN, ONNX/LaMa, Colab and the proposed LiteLLM gateway.
+- [x] Confirm that NCNN runtime packaging/JNI probing exists but its model catalog is empty and no user-facing NCNN inference session is exposed.
+- [x] Define Android-first implementation waves, capability contracts, remote-consent rules, licensing gates and device-quality acceptance in `docs/ANDROID_AI_RUNTIME_ARCHITECTURE.md`.
+- [ ] Implement and test the provider-neutral image/video job contract and offline/remote routing policy.
+- [ ] Prototype one licensed LiteRT CompiledModel vision task and compare it against the current baseline on physical Android devices.
+- [ ] Implement the first NCNN model session and one end-to-end local feature only after model conversion, license and golden-vector review.
+- [ ] Build the Aura-owned backend contract for optional LiteLLM routing; validate image editing against a real provider/model before exposing it.
+- [ ] Add video provider integration only after a concrete video-edit endpoint, asynchronous job lifecycle and temporal-quality tests are verified.
+
+**Scope note:** LiteLLM is not embedded in the Android app and does not itself edit media. It is an optional remote AI gateway. LiteRT is an on-device inference runtime, not an editor; task-specific models and media pipelines remain necessary. See [Android AI Runtime Architecture](docs/ANDROID_AI_RUNTIME_ARCHITECTURE.md).
+
 ## Status vocabulary
 
 - **Not started:** no implementation exists in active main.

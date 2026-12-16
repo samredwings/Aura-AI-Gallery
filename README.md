@@ -41,6 +41,10 @@ Initial scene recognition samples at most three evenly spaced frames per eligibl
 
 These capabilities do not mean that every acceptance gate is closed. Scene/person clustering accuracy, AI Erase and video-edit quality on labelled real samples, Colab GPU integration, the full export/revert workflow, API 33/34/36 interactive permission acceptance and representative physical-device performance remain open. The December 13 emulator scroll run failed its 95% frame-time gate and is not treated as physical-device evidence. Cloud backup is intentionally parked; local encrypted database backup is available, cloud provider flags remain disabled, and local gallery/recognition must not depend on accounts.
 
+## Android AI runtime direction
+
+Aura's Android-first runtime decisions are documented in [Android AI Runtime Architecture](docs/ANDROID_AI_RUNTIME_ARCHITECTURE.md). LiteRT-LM remains the local chat runtime; LiteRT CompiledModel is a candidate for supported on-device vision models; NCNN is already packaged but still needs a real model-session feature; ONNX/LaMa remains the current local inpainting path. LiteLLM is an optional server-side gateway for supported cloud APIs, not an Android editing runtime. Image/video operations are capability- and provider-specific, and remote processing requires explicit consent.
+
 ## Build and verify
 
 Use JDK 17 and the checked-in Gradle wrapper from the repository root:

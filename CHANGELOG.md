@@ -1,3 +1,9 @@
+## 2026-12-16
+
+- Added an Android-first AI runtime architecture decision distinguishing LiteRT-LM chat, LiteRT vision inference, the existing NCNN runtime foundation, ONNX/LaMa editing and optional server-side LiteLLM routing.
+- Documented the actual main-branch gap: NCNN is packaged and probed but has no registered models or user-facing inference session; LiteRT CompiledModel vision and an Aura-owned LiteLLM gateway are not yet implemented.
+- Added staged implementation, privacy, model-license, remote-consent and Android device-acceptance gates.
+
 # Changelog
 
 ## Angelic Gray UI Makeover & Adaptive Icon Pack (2026-12-12)
