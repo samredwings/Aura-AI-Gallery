@@ -167,3 +167,8 @@ This is an architecture decision, not a claim that all listed waves are complete
 - [Aura NCNN upgrade blueprint](NCNN_UPGRADE_BLUEPRINT.md)
 - [Aura model/device compatibility](MODEL_DEVICE_COMPATIBILITY.md)
 - [Aura multi-provider image engine proposal](PROPOSED_MULTI_PROVIDER_IMAGE_ENGINE.md)
+
+
+### Wave B implementation checkpoint — provider routing policy
+
+The first Android-independent routing slice is implemented in `domain/provider/AiProviderRoutingRules`. It uses granular image/video operation identifiers, explicit local/remote provider kinds, configured-state checks and request-scoped remote consent. Offline-only mode never chooses a remote provider; Auto prefers a configured local provider; remote fallback and remote-only execution require consent for the current job. The pure policy has focused JVM tests for these cases. This is a routing foundation, not yet a provider job manager or an editor integration.

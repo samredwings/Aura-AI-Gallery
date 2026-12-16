@@ -1,3 +1,9 @@
+## 2026-12-16 — provider routing foundation
+
+- Added a pure Android-domain AI provider routing policy with granular image/video capabilities, configured-state checks, local-first Auto routing, offline-only enforcement and per-job remote consent.
+- Added focused JVM tests for local preference, remote consent, offline isolation, unsupported video capabilities and unconfigured providers.
+- Extended the runtime architecture and roadmap to distinguish the routing foundation from the still-pending job lifecycle and editor integration.
+
 ## 2026-12-16
 
 - Added an Android-first AI runtime architecture decision distinguishing LiteRT-LM chat, LiteRT vision inference, the existing NCNN runtime foundation, ONNX/LaMa editing and optional server-side LiteLLM routing.

@@ -317,7 +317,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 - [x] Record the distinct roles of LiteRT-LM, LiteRT CompiledModel, NCNN, ONNX/LaMa, Colab and the proposed LiteLLM gateway.
 - [x] Confirm that NCNN runtime packaging/JNI probing exists but its model catalog is empty and no user-facing NCNN inference session is exposed.
 - [x] Define Android-first implementation waves, capability contracts, remote-consent rules, licensing gates and device-quality acceptance in `docs/ANDROID_AI_RUNTIME_ARCHITECTURE.md`.
-- [ ] Implement and test the provider-neutral image/video job contract and offline/remote routing policy.
+- [x] Implement and test the pure provider capability/routing policy with granular image/video operations, local-first Auto routing, strict offline-only routing and per-job remote consent.\n- [ ] Implement the provider-neutral image/video job lifecycle, cancellation, progress and result-import contract.
 - [ ] Prototype one licensed LiteRT CompiledModel vision task and compare it against the current baseline on physical Android devices.
 - [ ] Implement the first NCNN model session and one end-to-end local feature only after model conversion, license and golden-vector review.
 - [ ] Build the Aura-owned backend contract for optional LiteLLM routing; validate image editing against a real provider/model before exposing it.
