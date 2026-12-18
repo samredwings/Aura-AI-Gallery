@@ -516,7 +516,7 @@ The plan is documented, but no source repair is marked complete by this document
 
 | Issue / wave | Status at plan creation |
 |---|---|
-| Baseline pinning and documentation reconciliation | In progress — plan document created; roadmap link pending |
+| Baseline pinning and documentation reconciliation | Done — plan committed and linked from ROADMAP |
 | MEDIA-01 bitmap ownership | Open |
 | MEDIA-02 video metadata fallback | Open |
 | AGENT-01 native structured tool-call pipeline | Open |
