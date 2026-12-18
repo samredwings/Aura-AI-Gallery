@@ -1,17 +1,17 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 15 December 2026
+**Last reconciled:** 18 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
-This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. See the [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md) and [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for the implementation-to-release gap list.
+This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. See the [full reliability repair plan](docs/REPAIR_PLAN_2026-12-18.md), [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md) and [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for current repair order, historical audit evidence and implementation-to-release gaps.
 
 ## Current repository and CI status
 
-- Routine work is reviewed in one task branch and merged to `main`; commits for the same task stay on that branch rather than creating a branch per commit.
-- Current main checkpoint used for this reconciliation: [`496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f`](https://github.com/samredwings/Aura-AI-Gallery/commit/496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f), the merge commit for PR #22.
-- Main-push Android workflow run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for `496a0ff` was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on PR head `e02a9fe`, not on the merge commit. Do not describe current `main` as remotely verified until a completed run matches its SHA.
-- The current workflow validates Room schema v15, current schema v17 and the authentic v7 baseline, rejects schema drift, runs API 35 Room migration instrumentation and the serialized API 34/36 matrix, and builds/verifies universal and ARM64 debug APKs. The latest main-push result remains cancelled; the current PR run is the next acceptance gate.
+- Repair work is committed directly to `main`; do not create a new branch for each commit. Keep each repair wave scoped, tested and documented.
+- Current main checkpoint: [`fa002793c1fff6d28ce6720686a8a21b95a4ba24`](https://github.com/samredwings/Aura-AI-Gallery/commit/fa002793c1fff6d28ce6720686a8a21b95a4ba24) (18 December 2026 audit baseline).
+- Android verification run [#619](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49780487527) completed successfully for that exact main SHA. Re-run and verify CI against every subsequent repair commit; a pass on an older SHA does not verify newer source.
+- The current workflow validates Room schema/migrations, compiles and tests the Android app, runs the configured API 34/36 instrumentation matrix and builds/verifies universal and ARM64 debug APKs. A green CI run does not replace physical-device, memory, thermal, permission, model-quality or media workflow acceptance.
 - Build configuration remains JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20, compile/target SDK 36 and Room v17. Debug APK artifacts are configured for pull-request runs and main pushes with 14-day retention.
 - A green CI run verifies the exact commit's configured automated checks. It does not establish interactive permission acceptance on physical devices, real-device frame/memory/thermal performance, labelled recognition/editing quality, live Colab provider behavior or signed store-ready publication. The minified release APK in the verify job is an unsigned packaging/R8 check; the tag-triggered signed-release workflow needs protected signing secrets and a real tagged-release run.
 
