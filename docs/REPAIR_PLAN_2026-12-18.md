@@ -512,7 +512,7 @@ The following projects were reviewed as design references, not as drop-in depend
 
 ## 9. Status ledger
 
-Status snapshot: 2026-12-19 (UTC). Wave 1 source repairs for bitmap ownership and video duration fallback are implemented and pass local Android quality gates. Wave 2 native structured tool-call integration is implemented and pushed with focused tests; full Android gates, remote CI and physical-model/device acceptance remain pending.
+Status snapshot: 2026-12-19 (UTC). Wave 1 source repairs for bitmap ownership and video duration fallback are implemented and pass local Android quality gates. Wave 2 native structured tool-call integration is implemented and pushed with focused tests. Wave 3 model import deduplication and manifest provenance are implemented locally; full Android gates, remote CI and physical-model/device acceptance remain pending.
 
 | Issue / wave | Current status (2026-12-19) |
 |---|---|
@@ -520,8 +520,8 @@ Status snapshot: 2026-12-19 (UTC). Wave 1 source repairs for bitmap ownership an
 | MEDIA-01 bitmap ownership | Implemented — 4 focused Robolectric tests and full local Android checks pass; GitHub CI and repeated physical-device acceptance pending |
 | MEDIA-02 video metadata fallback | Implemented — MediaStore → MediaMetadataRetriever → MediaExtractor video-track duration fallback; 4 resolver tests and full local Android checks pass; device verification pending |
 | AGENT-01 native structured tool-call pipeline | Code implemented and pushed — 14 native tool schemas; structured calls preserved from synchronous/streaming turns; allowlist/argument bounds applied; approved results returned as native ToolResponse messages. Focused tests pass; full Android gates, remote CI and physical-model/device acceptance pending |
-| MODEL-01 import deduplication | Open |
-| MODEL-02 model manifest/capability qualification | Open |
+| MODEL-01 import deduplication | Implemented locally — same-content imports compare the incoming SHA-256 with both stored identity and the actual installed file hash; duplicate copies are discarded without replacing the installed model. Focused tests pass; full Android gates and remote CI pending |
+| MODEL-02 model manifest/capability qualification | Implemented locally — versioned manifest records source filename, installed filename, byte count, SHA-256, import timestamp and LiteRT-LM runtime version. Tool-calling capability is explicitly UNVERIFIED until a real model/device probe passes; focused tests pass |
 | AGENT-02 lifecycle/retention | Open |
 | GALLERY-01 MediaStore trash/restore verification | Open |
 | PERF-01 / PERF-02 performance and memory validation | Open |
