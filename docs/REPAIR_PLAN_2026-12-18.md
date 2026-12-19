@@ -512,13 +512,13 @@ The following projects were reviewed as design references, not as drop-in depend
 
 ## 9. Status ledger
 
-Status snapshot: 2026-12-19 (UTC). Wave 1 is in progress. The bitmap-ownership code change and focused regression coverage are implemented in the working tree and pass local Gradle verification. GitHub Actions for the new source commit and repeated physical-device recognition are still required; video metadata fallback remains open.
+Status snapshot: 2026-12-19 (UTC). Wave 1 source repairs for bitmap ownership and video duration fallback are implemented and pass local Android quality gates. GitHub Actions for the source commits and repeated physical-device recognition are still required.
 
 | Issue / wave | Current status (2026-12-19) |
 |---|---|
 | Baseline pinning and documentation reconciliation | Done — plan committed and linked from ROADMAP |
-| MEDIA-01 bitmap ownership | Local fix and 4 focused Robolectric tests pass; GitHub CI and repeated physical-device acceptance pending |
-| MEDIA-02 video metadata fallback | Open — no implementation changes yet |
+| MEDIA-01 bitmap ownership | Implemented — 4 focused Robolectric tests and full local Android checks pass; GitHub CI and repeated physical-device acceptance pending |
+| MEDIA-02 video metadata fallback | Implemented — MediaStore → MediaMetadataRetriever → MediaExtractor video-track duration fallback; 4 resolver tests and full local Android checks pass; device verification pending |
 | AGENT-01 native structured tool-call pipeline | Open |
 | MODEL-01 import deduplication | Open |
 | MODEL-02 model manifest/capability qualification | Open |
