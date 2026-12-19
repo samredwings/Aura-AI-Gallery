@@ -16,6 +16,8 @@ import ai.sakana.aura.gallery.data.agent.ColabHealthPolicy
 import ai.sakana.aura.gallery.data.agent.ColabEndpointRules
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
+import ai.sakana.aura.gallery.data.agent.AgentModelUnloadPolicy
+import ai.sakana.aura.gallery.data.agent.AgentModelUnloadReason
 import ai.sakana.aura.gallery.data.agent.AgentModelDownloadWorker
 import ai.sakana.aura.gallery.data.agent.AgentConversationGateway
 import ai.sakana.aura.gallery.data.agent.AgentConversationOrchestrator
@@ -147,7 +149,7 @@ class LocalAgentViewModel @Inject constructor(
     )
     private var activeTurnJob: Job? = null
     private var modelIdleUnloadJob: Job? = null
-    @Volatile private var unloadAfterCurrentTurn = false
+    @Volatile private var unloadAfterCurrentTurnReason: AgentModelUnloadReason? = null
     private var colabHealthMonitorJob: Job? = null
     @Volatile private var colabHealthCheckJob: Job? = null
     @Volatile private var colabConnectJob: Job? = null
@@ -170,8 +172,8 @@ class LocalAgentViewModel @Inject constructor(
         @Suppress("DEPRECATION")
         override fun onTrimMemory(level: Int) {
             if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-                unloadAfterCurrentTurn = true
-                if (!_state.value.isGeneratingResponse) requestModelUnload("App moved to the background.")
+                Timber.i("AURA_MODEL_LIFECYCLE event=trim_memory level=%d generating=%s", level, _state.value.isGeneratingResponse)
+                requestModelUnload(AgentModelUnloadReason.APP_BACKGROUND)
             }
             if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL && _state.value.isGeneratingResponse) {
                 activeTurnJob?.cancel()
@@ -180,9 +182,9 @@ class LocalAgentViewModel @Inject constructor(
 
         @Deprecated("Android no longer dispatches this callback on recent API levels; retained for older devices.")
         override fun onLowMemory() {
-            unloadAfterCurrentTurn = true
+            Timber.w("AURA_MODEL_LIFECYCLE event=low_memory generating=%s", _state.value.isGeneratingResponse)
             activeTurnJob?.cancel()
-            requestModelUnload("Android reported critical memory pressure.")
+            requestModelUnload(AgentModelUnloadReason.MEMORY_PRESSURE)
         }
 
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
@@ -269,7 +271,7 @@ class LocalAgentViewModel @Inject constructor(
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
             _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3 0.6B…") }
-            unloadAfterCurrentTurn = false
+            unloadAfterCurrentTurnReason = null
             modelManager.selectBuiltInModel()
             refreshSelectedModelInfo()
             val compatibility = modelManager.compatibility(AgentModelCatalog.LOCAL_LLM.id)
@@ -869,7 +871,7 @@ class LocalAgentViewModel @Inject constructor(
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
             _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3 0.6B…") }
-            unloadAfterCurrentTurn = false
+            unloadAfterCurrentTurnReason = null
             modelManager.selectBuiltInModel()
             refreshSelectedModelInfo()
             val file = modelManager.selectedModelFile()
@@ -885,7 +887,7 @@ class LocalAgentViewModel @Inject constructor(
                 modelIdleUnloadJob?.cancel()
                 conversationGateway.close()
                 _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Removing custom model…") }
-                unloadAfterCurrentTurn = false
+                unloadAfterCurrentTurnReason = null
                 modelManager.removeCustomModel()
                 refreshSelectedModelInfo()
                 val file = modelManager.selectedModelFile()
@@ -903,7 +905,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     fun suspendModelForNavigation() {
-        requestModelUnload("Agent screen closed.")
+        requestModelUnload(AgentModelUnloadReason.NAVIGATION)
     }
 
     fun unloadModel() {
@@ -912,14 +914,16 @@ class LocalAgentViewModel @Inject constructor(
             return
         }
         modelScope.launch {
+            Timber.i("AURA_MODEL_LIFECYCLE event=unload_requested reason=%s", AgentModelUnloadReason.MANUAL.name)
             modelIdleUnloadJob?.cancel()
             if (conversationGateway.isReady) conversationGateway.close()
+            unloadAfterCurrentTurnReason = null
             _state.update { current ->
                 current.copy(
                     isModelReady = false,
                     isLoadingModel = false,
                     llmDownload = if (current.llmDownload.status == "Ready") AgentDownloadState("Downloaded", 100) else current.llmDownload,
-                    modelRuntimeStatus = "Unloaded · memory released",
+                    modelRuntimeStatus = "Unloaded · ${AgentModelUnloadReason.MANUAL.statusLabel}",
                 )
             }
         }
@@ -934,39 +938,41 @@ class LocalAgentViewModel @Inject constructor(
     private fun scheduleIdleUnload() {
         modelIdleUnloadJob?.cancel()
         if (!conversationGateway.isReady) return
-        val seconds = agentPreferencesStore.idleUnloadSeconds()
-        if (seconds == 0 && !unloadAfterCurrentTurn) return
-        val delayMillis = if (unloadAfterCurrentTurn) 500L else seconds * 1_000L
+        val reason = unloadAfterCurrentTurnReason ?: AgentModelUnloadReason.IDLE_TIMEOUT
+        val delayMillis = AgentModelUnloadPolicy.delayMillis(reason, agentPreferencesStore.idleUnloadSeconds()) ?: return
+        Timber.i("AURA_MODEL_LIFECYCLE event=unload_scheduled reason=%s delay_ms=%d", reason.name, delayMillis)
         modelIdleUnloadJob = modelScope.launch {
             kotlinx.coroutines.delay(delayMillis)
             if (!_state.value.isGeneratingResponse && conversationGateway.isReady) {
+                Timber.i("AURA_MODEL_LIFECYCLE event=unload_completed reason=%s", reason.name)
                 conversationGateway.close()
                 _state.update { current ->
                     current.copy(
                         isModelReady = false,
                         llmDownload = if (current.llmDownload.status == "Ready") AgentDownloadState("Downloaded", 100) else current.llmDownload,
-                        modelRuntimeStatus = "Unloaded · idle memory cleanup",
+                        modelRuntimeStatus = "Unloaded · ${reason.statusLabel}",
                     )
                 }
             }
-            unloadAfterCurrentTurn = false
+            unloadAfterCurrentTurnReason = null
         }
     }
 
-    private fun requestModelUnload(reason: String) {
+    private fun requestModelUnload(reason: AgentModelUnloadReason) {
         modelScope.launch {
+            Timber.i("AURA_MODEL_LIFECYCLE event=unload_requested reason=%s generating=%s", reason.name, _state.value.isGeneratingResponse)
             if (_state.value.isGeneratingResponse) {
-                unloadAfterCurrentTurn = true
+                unloadAfterCurrentTurnReason = reason
                 return@launch
             }
             modelIdleUnloadJob?.cancel()
             if (conversationGateway.isReady) conversationGateway.close()
-            unloadAfterCurrentTurn = false
+            unloadAfterCurrentTurnReason = null
             _state.update { current ->
                 current.copy(
                     isModelReady = false,
                     llmDownload = if (current.llmDownload.status == "Ready") AgentDownloadState("Downloaded", 100) else current.llmDownload,
-                    modelRuntimeStatus = "Unloaded · $reason",
+                    modelRuntimeStatus = "Unloaded · ${reason.statusLabel}",
                 )
             }
         }
@@ -1373,9 +1379,3 @@ class LocalAgentViewModel @Inject constructor(
             } finally {
                 modelScope.cancel()
                 modelDispatcher.close()
-                executor.shutdown()
-            }
-        }
-        super.onCleared()
-    }
-}
