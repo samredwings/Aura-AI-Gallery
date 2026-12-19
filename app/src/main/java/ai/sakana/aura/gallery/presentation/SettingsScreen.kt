@@ -464,6 +464,16 @@ private fun AuraAgentSettingsSection(
                 state.selectedModelName + " · " + if (state.selectedModelSizeBytes > 0L) Formatter.formatShortFileSize(LocalContext.current, state.selectedModelSizeBytes) else if (state.selectedModelIsCustom) "missing file" else AgentModelCatalog.LOCAL_LLM.approximateSizeLabel,
                 color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp,
             )
+            state.selectedModelManifest?.let { manifest ->
+                Text(
+                    "SOURCE · ${manifest.sourceDisplayName} · SHA-256 ${manifest.sha256.take(16)}…",
+                    color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp,
+                )
+                Text(
+                    "LiteRT-LM ${manifest.runtimeVersion} · tool calling ${manifest.toolCallingCapability.name.lowercase().replace('_', ' ')}",
+                    color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp,
+                )
+            }
             Text(
                 state.modelRuntimeStatus ?: if (state.isModelReady) "Loaded · CPU · local only" else "Model weights stay on this device after import.",
                 color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
