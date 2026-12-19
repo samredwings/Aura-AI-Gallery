@@ -32,6 +32,7 @@ data class AgentModelSelectionInfo(
     val displayName: String,
     val isCustom: Boolean,
     val sizeBytes: Long,
+    val manifest: AgentCustomModelManifest? = null,
 )
 
 @Singleton
@@ -99,6 +100,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
                 displayName = selectedCustomModelName(),
                 isCustom = true,
                 sizeBytes = custom.takeIf(File::isFile)?.length() ?: 0L,
+                manifest = selectedCustomModelManifest(),
             )
         }
         val spec = AgentModelCatalog.LOCAL_LLM
@@ -172,19 +174,37 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
             if (metadata.sizeBytes >= 0L && copiedBytes != metadata.sizeBytes) {
                 throw IOException("The selected model changed or ended early while Aura was importing it.")
             }
-            moveAtomically(temporary, destination)
             val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            val existingSha256 = modelPreferences.getString(KEY_CUSTOM_SHA256, null)
+            val duplicateImport = AgentModelImportPolicy.isDuplicateImport(destination, existingSha256, sha256)
+            if (duplicateImport) {
+                if (!temporary.delete()) throw IOException("Aura couldn't discard the duplicate temporary model import.")
+                Timber.i("Skipped rewriting an already-installed custom model with matching SHA-256")
+            } else {
+                moveAtomically(temporary, destination)
+            }
             val displayName = name.substringAfterLast('/').removeSuffixIgnoreCase(".litertlm").take(90).ifBlank { "Custom LiteRT-LM" }
+            val importedAt = if (duplicateImport) selectedCustomModelManifest()?.importedAtEpochMillis ?: System.currentTimeMillis() else System.currentTimeMillis()
+            val manifest = AgentCustomModelManifest(
+                sourceDisplayName = name.substringAfterLast('/').take(180),
+                installedFileName = CUSTOM_MODEL_FILE,
+                byteCount = copiedBytes,
+                sha256 = sha256,
+                importedAtEpochMillis = importedAt,
+                runtimeVersion = AgentModelCatalog.LITERT_LM_RUNTIME_VERSION,
+                toolCallingCapability = AgentCustomModelManifest.ToolCallingCapability.UNVERIFIED,
+            )
             modelPreferences.edit()
                 .putBoolean(KEY_CUSTOM_SELECTED, true)
                 .putString(KEY_CUSTOM_NAME, displayName)
                 .putLong(KEY_CUSTOM_SIZE, copiedBytes)
                 .putString(KEY_CUSTOM_SHA256, sha256)
+                .putString(KEY_CUSTOM_MANIFEST, AgentCustomModelManifestCodec.encode(manifest))
                 .apply()
             verifiedFiles.clear()
             verifiedFiles[CUSTOM_MODEL_ID] = VerifiedModelFile(destination.absolutePath, copiedBytes, destination.lastModified())
             Timber.i("Imported custom local LLM: name=%s bytes=%d sha256=%s", displayName, copiedBytes, sha256)
-            AgentModelSelectionInfo(displayName, true, copiedBytes)
+            AgentModelSelectionInfo(displayName, true, copiedBytes, manifest)
         } catch (error: Throwable) {
             temporary.delete()
             throw error
@@ -199,6 +219,9 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
 
     fun isCustomModelSelected(): Boolean = modelPreferences.getBoolean(KEY_CUSTOM_SELECTED, false)
 
+    fun selectedCustomModelManifest(): AgentCustomModelManifest? =
+        AgentCustomModelManifestCodec.decode(modelPreferences.getString(KEY_CUSTOM_MANIFEST, null))
+
     suspend fun removeCustomModel() = withContext(Dispatchers.IO) {
         val file = customModelFile()
         if (file.exists() && !file.delete()) throw IOException("Aura couldn't remove the imported model file.")
@@ -208,6 +231,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
             .remove(KEY_CUSTOM_NAME)
             .remove(KEY_CUSTOM_SIZE)
             .remove(KEY_CUSTOM_SHA256)
+            .remove(KEY_CUSTOM_MANIFEST)
             .apply()
         Unit
     }
@@ -278,6 +302,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
         const val KEY_CUSTOM_NAME = "custom_name"
         const val KEY_CUSTOM_SIZE = "custom_size"
         const val KEY_CUSTOM_SHA256 = "custom_sha256"
+        const val KEY_CUSTOM_MANIFEST = "custom_manifest_v1"
         const val CUSTOM_MODEL_ID = "custom-litertlm"
         const val CUSTOM_MODEL_DIRECTORY = "ai-models/custom"
         const val CUSTOM_MODEL_FILE = "custom-model.litertlm"
