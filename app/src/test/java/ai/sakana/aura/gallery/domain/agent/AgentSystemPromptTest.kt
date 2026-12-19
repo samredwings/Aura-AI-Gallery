@@ -6,11 +6,14 @@ import org.junit.Test
 
 class AgentSystemPromptTest {
     @Test
-    fun basePromptDefinesJsonFirstOutputAndOnlyNamedTools() {
+    fun basePromptPrefersNativeFunctionCallsAndKeepsJsonAsCompatibilityFallback() {
         val prompt = AgentSystemPrompt.build()
 
+        assertTrue(prompt.contains("call the matching named tool using a structured function call"))
+        assertTrue(prompt.contains("Do not encode a native tool call inside JSON text"))
+        assertTrue(prompt.contains("explicit user approval before executing it"))
+        assertTrue(prompt.contains("Compatibility fallback only"))
         assertTrue(prompt.contains("message property FIRST"))
-        assertTrue(prompt.contains("""{"message":"brief natural language answer"""))
         assertTrue(prompt.contains("Allowed tools: navigate(screen); search_media(query, media_type)"))
         assertTrue(prompt.contains("Use an empty actions array when no tool is needed"))
     }
