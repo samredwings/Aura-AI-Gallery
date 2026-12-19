@@ -15,6 +15,8 @@ data class AgentModelSpec(
 )
 
 object AgentModelCatalog {
+    const val LITERT_LM_RUNTIME_VERSION = "0.19.1"
+
     val LOCAL_LLM = AgentModelSpec(
         id = "qwen3-0.6b",
         displayName = "Qwen3 0.6B",
