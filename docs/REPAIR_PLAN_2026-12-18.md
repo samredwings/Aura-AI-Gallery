@@ -512,13 +512,13 @@ The following projects were reviewed as design references, not as drop-in depend
 
 ## 9. Status ledger
 
-The plan is documented, but no source repair is marked complete by this document.
+Status snapshot: 2026-12-19 (UTC). Wave 1 is in progress. The bitmap-ownership code change and focused regression coverage are implemented in the working tree and pass local Gradle verification. GitHub Actions for the new source commit and repeated physical-device recognition are still required; video metadata fallback remains open.
 
-| Issue / wave | Status at plan creation |
+| Issue / wave | Current status (2026-12-19) |
 |---|---|
 | Baseline pinning and documentation reconciliation | Done — plan committed and linked from ROADMAP |
-| MEDIA-01 bitmap ownership | Open |
-| MEDIA-02 video metadata fallback | Open |
+| MEDIA-01 bitmap ownership | Local fix and 4 focused Robolectric tests pass; GitHub CI and repeated physical-device acceptance pending |
+| MEDIA-02 video metadata fallback | Open — no implementation changes yet |
 | AGENT-01 native structured tool-call pipeline | Open |
 | MODEL-01 import deduplication | Open |
 | MODEL-02 model manifest/capability qualification | Open |
