@@ -130,8 +130,9 @@ class AgentConversationOrchestratorTest {
         )
 
         assertEquals("I found one matching photo.", response.message)
-        assertTrue(received!!.single().second.contains("could not validate") || received!!.single().second.contains("one photo"))
-        assertTrue(received!!.single().second.startsWith("{"))
+        val safeResult = requireNotNull(received).single().second
+        assertTrue(safeResult.contains("one photo"))
+        assertTrue(safeResult.startsWith("{"))
     }
 
     @Test
