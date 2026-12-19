@@ -17,6 +17,37 @@ class AgentResponseParserTest {
     }
 
     @Test
+    fun converts_native_tool_calls_into_bounded_reviewable_actions() {
+        val response = AgentResponseParser.withNativeToolCalls(
+            AgentResponse(message = "I found your photos.", actions = emptyList()),
+            listOf(
+                AgentNativeToolCall("search_media", mapOf("query" to "summer", "media_type" to "photo")),
+                AgentNativeToolCall("run_shell", mapOf("command" to "unsafe")),
+                AgentNativeToolCall("move_media_to_trash", mapOf("query" to "selected", "nested" to mapOf("x" to "y"))),
+                AgentNativeToolCall("save_continuation_set", mapOf("group_index" to com.google.gson.JsonPrimitive(3))),
+            ),
+        )
+
+        assertEquals("I found your photos.", response.message)
+        assertEquals(3, response.actions.size)
+        assertEquals("search_media", response.actions[0].tool)
+        assertEquals("summer", response.actions[0].arguments["query"])
+        assertEquals("move_media_to_trash", response.actions[1].tool)
+        assertFalse(response.actions[1].arguments.containsKey("nested"))
+        assertEquals("3", response.actions[2].arguments["group_index"])
+    }
+
+    @Test
+    fun native_tool_calls_obey_the_shared_action_limit_and_argument_bounds() {
+        val calls = (1..8).map {
+            AgentNativeToolCall("navigate", mapOf("screen" to "screen-$it", "unsafe key" to "x", "oversized" to "x".repeat(300)))
+        }
+        val actions = AgentResponseParser.withNativeToolCalls(AgentResponse("", emptyList()), calls).actions
+        assertEquals(AgentResponseParser.MAX_ACTIONS, actions.size)
+        assertTrue(actions.all { it.arguments.keys == setOf("screen") })
+    }
+
+    @Test
     fun rejects_unknown_tools_and_invalid_json() {
         assertTrue(AgentResponseParser.parse("""{"message":"No","actions":[{"tool":"run_shell","arguments":{"cmd":"rm -rf /"}}]}""").actions.isEmpty())
         assertFalse(AgentResponseParser.parse("not json").message.isBlank())
