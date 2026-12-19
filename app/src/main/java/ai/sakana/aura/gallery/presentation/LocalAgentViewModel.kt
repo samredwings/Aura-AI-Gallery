@@ -1379,3 +1379,9 @@ class LocalAgentViewModel @Inject constructor(
             } finally {
                 modelScope.cancel()
                 modelDispatcher.close()
+                executor.shutdown()
+            }
+        }
+        super.onCleared()
+    }
+}
