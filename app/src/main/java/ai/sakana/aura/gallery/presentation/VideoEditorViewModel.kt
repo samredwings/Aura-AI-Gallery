@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
+import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.domain.editing.VideoEditOperation
 import ai.sakana.aura.gallery.domain.editing.VideoEditRequestRules
@@ -49,10 +50,12 @@ class VideoEditorViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val colabBridgeClient: ColabBridgeClient,
     private val credentialStore: ColabBridgeCredentialStore,
+    private val operationJobStore: OperationJobStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(VideoEditorUiState())
     internal val state: StateFlow<VideoEditorUiState> = _state.asStateFlow()
     private var processingJob: Job? = null
+    private var activeOperationJobId: String? = null
 
     fun refreshConfiguration() {
         val credentials = credentialStore.load()
@@ -107,6 +110,8 @@ class VideoEditorViewModel @Inject constructor(
             return
         }
 
+        val operationJobId = operationJobStore.start("VIDEO_EDIT:${operation.wireValue}", item.contentUri, "Preparing the selected video")
+        activeOperationJobId = operationJobId
         _state.update {
             it.copy(isProcessing = true, error = null, savedVideoUri = null, message = "Preparing the selected video…")
         }
@@ -115,6 +120,7 @@ class VideoEditorViewModel @Inject constructor(
             var maskFile: File? = null
             var outputFile: File? = null
             var publishedUri: Uri? = null
+            operationJobStore.markRunning(operationJobId, "Uploading and processing video")
             try {
                 sourceFile = File.createTempFile("aura-video-source-", ".mp4", context.cacheDir)
                 copyUriToFile(Uri.parse(item.contentUri), sourceFile, ColabBridgeClient.MAX_VIDEO_UPLOAD_BYTES)
@@ -151,6 +157,7 @@ class VideoEditorViewModel @Inject constructor(
                 val savedUri = saveVideoCopy(outputFile, operation) { createdUri -> publishedUri = createdUri }
                 publishedUri = savedUri
                 currentCoroutineContext().ensureActive()
+                operationJobStore.succeed(operationJobId, "Edited video saved")
                 _state.update {
                     it.copy(
                         isProcessing = false,
@@ -160,6 +167,7 @@ class VideoEditorViewModel @Inject constructor(
                     )
                 }
             } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "Video edit cancelled")
                 publishedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
                 withContext(NonCancellable + Dispatchers.Main) {
                     _state.update {
@@ -173,6 +181,7 @@ class VideoEditorViewModel @Inject constructor(
                 }
                 throw cancelled
             } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "Video edit failed")
                 Timber.e(error, "Aura video edit failed: %s", operation.wireValue)
                 publishedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
                 _state.update {
@@ -193,6 +202,7 @@ class VideoEditorViewModel @Inject constructor(
     }
 
     fun cancelProcessing() {
+        activeOperationJobId?.let { operationJobStore.cancel(it, "Video edit cancelled by user") }
         processingJob?.cancel()
     }
 
@@ -203,6 +213,8 @@ class VideoEditorViewModel @Inject constructor(
     override fun onCleared() {
         processingJob?.cancel()
         processingJob = null
+        activeOperationJobId?.let { operationJobStore.cancel(it, "Video editor closed") }
+        activeOperationJobId = null
         super.onCleared()
     }
 

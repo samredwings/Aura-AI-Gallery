@@ -26,6 +26,7 @@ import ai.sakana.aura.gallery.data.export.MediaVersionRestoreMetadata
 import ai.sakana.aura.gallery.data.export.ExportOperationGate
 import ai.sakana.aura.gallery.data.export.ToneEditVersionMetadata
 import ai.sakana.aura.gallery.domain.editing.EditParams
+import ai.sakana.aura.gallery.domain.editing.NormalizedCropRect
 import ai.sakana.aura.gallery.domain.repository.EditHistoryRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -289,6 +290,9 @@ class GalleryViewModel @Inject constructor(
                             itemCountAfter = itemCountAfter,
                         )
                         hasCompletedMediaStoreScan = true
+                        // Schedule the incremental duplicate hash worker after each successful
+                        // MediaStore reconciliation. Unique KEEP work coalesces repeated refreshes.
+                        DedupWorker.schedule(applicationContext)
                         Timber.i("Gallery refresh completed")
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -744,6 +748,7 @@ class GalleryViewModel @Inject constructor(
         params: EditParams,
         rotationDegrees: Int = 0,
         cropAspectRatio: Float? = null,
+        cropNormalizedRect: NormalizedCropRect? = null,
         onSaved: (String) -> Unit = {},
     ) {
         if (_exportProgress.value?.isExporting == true || !exportOperationGate.tryAcquire()) return
@@ -754,6 +759,7 @@ class GalleryViewModel @Inject constructor(
                 val options = ExportOptions.from(settings, presetName = "Custom edit", params = params).copy(
                     rotationDegrees = rotationDegrees,
                     cropAspectRatio = cropAspectRatio,
+                    cropNormalizedRect = cropNormalizedRect,
                 )
                 val exportedUri = MediaEditorExporter.saveToneEdit(
                     context = applicationContext,
@@ -776,6 +782,7 @@ class GalleryViewModel @Inject constructor(
                             rotationDegrees = rotationDegrees,
                             cropAspectRatio = cropAspectRatio,
                             createdAtEpochMillis = System.currentTimeMillis(),
+                            cropNormalizedRect = cropNormalizedRect,
                         ),
                     )
                 } catch (versionError: Exception) {

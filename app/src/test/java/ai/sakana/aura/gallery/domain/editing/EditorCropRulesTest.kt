@@ -33,4 +33,18 @@ class EditorCropRulesTest {
         assertEquals(270, EditorCropRules.normalizeRotation(-90))
         assertEquals(0, EditorCropRules.normalizeRotation(720))
     }
+
+    @Test fun freeformSelectionMapsNormalizedEdgesToExactSourcePixels() {
+        assertEquals(CropBounds(400, 300, 2400, 1200), EditorCropRules.freeformCrop(4000, 3000, NormalizedCropRect(0.1f, 0.1f, 0.7f, 0.5f)))
+    }
+
+    @Test fun freeformSelectionClampsToTheSourceWithoutExceedingItsEdges() {
+        assertEquals(CropBounds(0, 0, 4000, 3000), EditorCropRules.freeformCrop(4000, 3000, NormalizedCropRect(-1f, -1f, 2f, 2f)))
+    }
+
+    @Test fun rejectsNonFiniteOrDegenerateFreeformSelections() {
+        assertNull(EditorCropRules.freeformCrop(4000, 3000, NormalizedCropRect(Float.NaN, 0f, 1f, 1f)))
+        assertNull(EditorCropRules.freeformCrop(4000, 3000, NormalizedCropRect(0.4f, 0.4f, 0.41f, 0.41f)))
+    }
+
 }

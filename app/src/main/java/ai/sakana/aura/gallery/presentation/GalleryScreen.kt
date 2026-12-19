@@ -1018,13 +1018,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onBranchPreset = { preset, name -> viewModel.branchEditPreset(preset.id, name) },
                 onDeletePreset = viewModel::deleteEditPreset,
                 onResetHistory = { viewModel.resetEditHistory(editing!!.contentUri) },
-                onSaveCopy = { matrix, params, rotation, cropRatio ->
+                onSaveCopy = { matrix, params, rotation, cropRatio, freeformRect ->
                     viewModel.exportEditedCopy(
                         item = editing!!,
                         matrixValues = matrix.values,
                         params = params,
                         rotationDegrees = rotation,
                         cropAspectRatio = cropRatio,
+                        cropNormalizedRect = freeformRect,
                         onSaved = { uri -> openSavedVersion(uri, "Photo edit") },
                     )
                 },

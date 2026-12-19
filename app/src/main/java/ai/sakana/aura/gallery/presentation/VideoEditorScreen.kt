@@ -46,12 +46,20 @@ import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.editing.VideoEditOperation
 import ai.sakana.aura.gallery.domain.editing.VideoEditRequestRules
+import ai.sakana.aura.gallery.domain.editing.VideoMaskCoordinateMapper
+import ai.sakana.aura.gallery.domain.editing.NormalizedVideoPoint
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 
-private data class VideoPreviewInfo(val durationMillis: Long, val frame: Bitmap)
+private data class VideoPreviewInfo(
+    val durationMillis: Long,
+    val frame: Bitmap,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val rotationDegrees: Int,
+)
 
 @Composable
 internal fun VideoEditorScreen(
@@ -67,6 +75,9 @@ internal fun VideoEditorScreen(
     var startMillis by remember(item.contentUri) { mutableStateOf(0L) }
     var endMillis by remember(item.contentUri) { mutableStateOf(item.durationMillis) }
     var previewFrame by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
+    var sourceWidth by remember(item.contentUri) { mutableStateOf(0) }
+    var sourceHeight by remember(item.contentUri) { mutableStateOf(0) }
+    var sourceRotationDegrees by remember(item.contentUri) { mutableStateOf(0) }
     var selectedOperation by remember(item.contentUri) { mutableStateOf(VideoEditOperation.TEXT_REMOVE) }
     var replacementText by remember(item.contentUri) { mutableStateOf("") }
     var strokes by remember(item.contentUri) { mutableStateOf<List<List<Offset>>>(emptyList()) }
@@ -76,10 +87,12 @@ internal fun VideoEditorScreen(
 
     LaunchedEffect(item.contentUri) { viewModel.refreshConfiguration() }
     LaunchedEffect(item.contentUri, playheadMillis) {
-        val previous = previewFrame
         val result = loadVideoFrame(context, item.contentUri.toUri(), playheadMillis)
         result.onSuccess { loaded ->
             durationMillis = loaded.durationMillis
+            sourceWidth = loaded.sourceWidth
+            sourceHeight = loaded.sourceHeight
+            sourceRotationDegrees = loaded.rotationDegrees
             if (endMillis == 0L) endMillis = loaded.durationMillis
             previewFrame = loaded.frame
             frameError = null
@@ -97,6 +110,16 @@ internal fun VideoEditorScreen(
             viewModel.cancelProcessing()
         }
     }
+    val sourceSizeSupported = VideoMaskCoordinateMapper.isSupportedSourceSize(sourceWidth, sourceHeight)
+    val requestValidationError = VideoEditRequestRules.validate(
+        durationMillis = durationMillis,
+        startMillis = startMillis,
+        endMillis = endMillis,
+        operation = selectedOperation,
+        hasMask = strokes.isNotEmpty() || activeStroke.isNotEmpty(),
+        replacementText = replacementText,
+        anchorMillis = playheadMillis,
+    )
     BackHandler { viewModel.cancelProcessing(); onBack() }
 
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
@@ -223,6 +246,12 @@ internal fun VideoEditorScreen(
                 }
             }
             Text(selectedOperation.description, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
+            if (sourceWidth > 0 && !sourceSizeSupported) {
+                Text("This source is ${sourceWidth}×${sourceHeight}. Colab supports source frames up to 2560 px per edge and 4.2 MP; choose a smaller video.", color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp)
+            }
+            requestValidationError?.let { validation ->
+                Text(validation, color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+            }
 
             if (selectedOperation.requiresMask) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -264,10 +293,12 @@ internal fun VideoEditorScreen(
             } else {
                 Button(
                     onClick = {
-                        val mask = if (selectedOperation.requiresMask) createMaskBitmap(previewFrame, strokes, brushWidthFraction) else null
+                        val mask = if (selectedOperation.requiresMask) createMaskBitmap(
+                            sourceWidth, sourceHeight, sourceRotationDegrees, strokes, brushWidthFraction,
+                        ) else null
                         viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, playheadMillis, replacementText, mask)
                     },
-                    enabled = previewFrame != null && durationMillis > 0L,
+                    enabled = previewFrame != null && durationMillis > 0L && sourceSizeSupported && requestValidationError == null,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
                     shape = RoundedCornerShape(10.dp),
@@ -286,9 +317,14 @@ private suspend fun loadVideoFrame(context: Context, uri: Uri, timeMillis: Long)
         retriever.setDataSource(context, uri)
         val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             ?: throw IllegalStateException("Video duration could not be read.")
+        val sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+            ?: throw IllegalStateException("Video frame width could not be read.")
+        val sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+            ?: throw IllegalStateException("Video frame height could not be read.")
+        val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
         val frame = getPreviewFrame(retriever, timeMillis)
             ?: throw IllegalStateException("This video did not provide a preview frame.")
-        Result.success(VideoPreviewInfo(duration, frame))
+        Result.success(VideoPreviewInfo(duration, frame, sourceWidth, sourceHeight, rotation))
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (error: Exception) {
@@ -312,9 +348,15 @@ private fun getPreviewFrame(retriever: MediaMetadataRetriever, timeMillis: Long)
     }
 }
 
-private fun createMaskBitmap(frame: Bitmap?, strokes: List<List<Offset>>, brushWidthFraction: Float): Bitmap? {
-    if (frame == null || strokes.isEmpty()) return null
-    val mask = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
+internal fun createMaskBitmap(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    previewRotationDegrees: Int,
+    strokes: List<List<Offset>>,
+    brushWidthFraction: Float,
+): Bitmap? {
+    if (sourceWidth <= 0 || sourceHeight <= 0 || strokes.isEmpty()) return null
+    val mask = Bitmap.createBitmap(sourceWidth, sourceHeight, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(mask)
     canvas.drawColor(android.graphics.Color.BLACK)
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
@@ -322,21 +364,33 @@ private fun createMaskBitmap(frame: Bitmap?, strokes: List<List<Offset>>, brushW
         style = AndroidPaint.Style.STROKE
         strokeCap = AndroidPaint.Cap.ROUND
         strokeJoin = AndroidPaint.Join.ROUND
-        strokeWidth = minOf(frame.width, frame.height) * brushWidthFraction.coerceIn(0.006f, 0.045f)
+        strokeWidth = minOf(sourceWidth, sourceHeight) * brushWidthFraction.coerceIn(0.006f, 0.045f)
     }
     strokes.forEach { points ->
         if (points.size == 1) {
             val dotPaint = AndroidPaint(paint).apply { style = AndroidPaint.Style.FILL }
-            canvas.drawCircle(points.first().x * frame.width, points.first().y * frame.height, paint.strokeWidth / 2f, dotPaint)
+            val point = mapVideoPoint(points.first(), previewRotationDegrees)
+            canvas.drawCircle(point.x * sourceWidth, point.y * sourceHeight, paint.strokeWidth / 2f, dotPaint)
         } else {
             val path = AndroidPath().apply {
-                moveTo(points.first().x * frame.width, points.first().y * frame.height)
-                points.drop(1).forEach { point -> lineTo(point.x * frame.width, point.y * frame.height) }
+                val first = mapVideoPoint(points.first(), previewRotationDegrees)
+                moveTo(first.x * sourceWidth, first.y * sourceHeight)
+                points.drop(1).forEach { point ->
+                    val mapped = mapVideoPoint(point, previewRotationDegrees)
+                    lineTo(mapped.x * sourceWidth, mapped.y * sourceHeight)
+                }
             }
             canvas.drawPath(path, paint)
         }
     }
     return mask
+}
+
+private fun mapVideoPoint(point: Offset, rotationDegrees: Int): Offset {
+    val encoded = VideoMaskCoordinateMapper.toEncodedFrame(
+        NormalizedVideoPoint(point.x, point.y), rotationDegrees,
+    )
+    return Offset(encoded.x, encoded.y)
 }
 
 private fun formatVideoTime(milliseconds: Long): String {

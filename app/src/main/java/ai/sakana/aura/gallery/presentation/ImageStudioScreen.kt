@@ -1,5 +1,7 @@
 package ai.sakana.aura.gallery.presentation
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,6 +67,8 @@ fun ImageStudioScreen(
     onOpenGallery: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    var isVideoMode by rememberSaveable { mutableStateOf(false) }
+    var sourceImageUri by rememberSaveable { mutableStateOf<String?>(null) }
     var modelId by rememberSaveable { mutableStateOf("stabilityai/stable-diffusion-3-medium-diffusers") }
     var prompt by rememberSaveable { mutableStateOf("") }
     var negativePrompt by rememberSaveable { mutableStateOf("") }
@@ -71,8 +76,12 @@ fun ImageStudioScreen(
     var resolution by rememberSaveable { mutableIntStateOf(768) }
     var steps by rememberSaveable { mutableIntStateOf(28) }
     var guidance by rememberSaveable { mutableFloatStateOf(3.5f) }
+    var frames by rememberSaveable { mutableIntStateOf(49) }
     var showConsent by rememberSaveable { mutableStateOf(false) }
     var showTokenEntry by rememberSaveable { mutableStateOf(false) }
+    val sourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        sourceImageUri = uri?.toString()
+    }
 
     LaunchedEffect(state.savedUri) {
         if (state.savedUri != null) onSaved()
@@ -90,7 +99,7 @@ fun ImageStudioScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text("IMAGE STUDIO", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("TEXT-TO-IMAGE · HUGGING FACE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
+                Text(if (isVideoMode) "IMAGE-TO-VIDEO · FAL INFERENCE" else "TEXT-TO-IMAGE · HUGGING FACE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
             }
             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.AuraA, modifier = Modifier.size(22.dp))
         }
@@ -99,6 +108,24 @@ fun ImageStudioScreen(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !isVideoMode,
+                    onClick = {
+                        isVideoMode = false
+                        modelId = "stabilityai/stable-diffusion-3-medium-diffusers"
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                ) { Text("TEXT → IMAGE", fontSize = 10.sp) }
+                SegmentedButton(
+                    selected = isVideoMode,
+                    onClick = {
+                        isVideoMode = true
+                        modelId = "Wan-AI/Wan2.2-I2V-A14B"
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                ) { Text("IMAGE → VIDEO", fontSize = 10.sp) }
+            }
             Card(
                 colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface2),
                 shape = RoundedCornerShape(14.dp),
@@ -110,7 +137,11 @@ fun ImageStudioScreen(
                         Text("CLOUD PRIVACY", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
                     }
                     Text(
-                        "This integration uses Hugging Face hf-inference text-to-image. Select a model listed for that provider. It sends only your prompt and generation settings—no gallery photo or mask. Generated output is saved separately; originals are never overwritten.",
+                        if (isVideoMode) {
+                            "Image-to-video sends only the photo you explicitly select, your motion prompt and generation settings to the Hugging Face Inference Providers Fal queue. The source image is prepared as a JPEG without location metadata. Provider credits or charges may apply. The generated MP4 is saved as a separate gallery video."
+                        } else {
+                            "This integration uses Hugging Face text-to-image. It sends only your prompt and generation settings—no gallery photo or mask. Generated output is saved separately; originals are never overwritten."
+                        },
                         color = AuraTokens.PaperMuted,
                         fontFamily = Manrope,
                         fontSize = 11.sp,
@@ -157,6 +188,27 @@ fun ImageStudioScreen(
                 }
             }
 
+            if (isVideoMode) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("SOURCE IMAGE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    OutlinedButton(
+                        onClick = { sourceImagePicker.launch("image/*") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isGenerating,
+                    ) {
+                        Text(if (sourceImageUri == null) "CHOOSE SOURCE PHOTO" else "CHANGE SOURCE PHOTO", fontFamily = JetBrainsMono, fontSize = 9.sp)
+                    }
+                    sourceImageUri?.let { uri ->
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = "Selected image-to-video source",
+                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                            contentScale = ContentScale.Fit,
+                        )
+                        Text("Only this selected photo is uploaded after you confirm generation.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                    }
+                }
+            }
             OutlinedTextField(
                 value = modelId,
                 onValueChange = { modelId = it.take(200) },
@@ -168,8 +220,8 @@ fun ImageStudioScreen(
                 value = prompt,
                 onValueChange = { prompt = it.take(2_000) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Describe the image") },
-                placeholder = { Text("A cinematic scene at golden hour…") },
+                label = { Text(if (isVideoMode) "Describe the motion" else "Describe the image") },
+                placeholder = { Text(if (isVideoMode) "A slow cinematic camera move, natural subject motion…" else "A cinematic scene at golden hour…") },
                 minLines = 4,
                 maxLines = 7,
             )
@@ -182,7 +234,7 @@ fun ImageStudioScreen(
                 maxLines = 4,
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (!isVideoMode) Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("OUTPUT SIZE · ${resolution} × $resolution", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf(512, 768, 1024).forEachIndexed { index, value ->
@@ -194,13 +246,27 @@ fun ImageStudioScreen(
                     }
                 }
             }
+            if (isVideoMode) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("VIDEO LENGTH · $frames FRAMES", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Slider(value = frames.toFloat(), onValueChange = { frames = it.toInt().coerceIn(17, 81) }, valueRange = 17f..81f, steps = 15)
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("INFERENCE STEPS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     Spacer(Modifier.weight(1f))
                     Text("$steps", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 9.sp)
                 }
-                Slider(value = steps.toFloat(), onValueChange = { steps = it.toInt().coerceIn(10, 50) }, valueRange = 10f..50f, steps = 7)
+                Slider(
+                    value = steps.toFloat(),
+                    onValueChange = { steps = it.toInt().coerceIn(10, if (isVideoMode) 40 else 50) },
+                    valueRange = 10f..(if (isVideoMode) 40f else 50f),
+                    steps = if (isVideoMode) 5 else 7,
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +279,7 @@ fun ImageStudioScreen(
 
             Button(
                 onClick = { showConsent = true },
-                enabled = state.isTokenConfigured && !state.isGenerating && prompt.isNotBlank(),
+                enabled = state.isTokenConfigured && !state.isGenerating && prompt.isNotBlank() && (!isVideoMode || sourceImageUri != null),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.AuraA, contentColor = AuraTokens.InkOnAccent),
             ) {
@@ -224,7 +290,7 @@ fun ImageStudioScreen(
                 } else {
                     Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("GENERATE WITH HUGGING FACE", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                    Text(if (isVideoMode) "GENERATE VIDEO FROM SELECTED PHOTO" else "GENERATE WITH HUGGING FACE", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp)
                 }
             }
 
@@ -243,14 +309,20 @@ fun ImageStudioScreen(
             if (state.savedUri != null) {
                 Card(colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface1), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AsyncImage(
-                            model = state.savedUri,
-                            contentDescription = "Generated image",
-                            modifier = Modifier.fillMaxWidth().height(260.dp),
-                            contentScale = ContentScale.Fit,
-                        )
+                        if (state.savedIsVideo) {
+                            Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Movie, contentDescription = null, tint = AuraTokens.AuraA, modifier = Modifier.size(44.dp))
+                            }
+                        } else {
+                            AsyncImage(
+                                model = state.savedUri,
+                                contentDescription = "Generated image",
+                                modifier = Modifier.fillMaxWidth().height(260.dp),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("SAVED AS A NEW GALLERY IMAGE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                            Text(if (state.savedIsVideo) "SAVED AS A NEW GALLERY VIDEO" else "SAVED AS A NEW GALLERY IMAGE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp, modifier = Modifier.weight(1f))
                             TextButton(onClick = onOpenGallery) { Text("OPEN GALLERY", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp) }
                         }
                     }
@@ -264,28 +336,46 @@ fun ImageStudioScreen(
         AlertDialog(
             onDismissRequest = { showConsent = false },
             icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = AuraTokens.AuraA) },
-            title = { Text("Send prompt to Hugging Face?") },
+            title = { Text(if (isVideoMode) "Upload selected photo and generate video?" else "Send prompt to Hugging Face?") },
             text = {
                 Text(
-                    "Aura will send the prompt, negative prompt and generation settings to the Hugging Face Inference provider. No existing gallery image is uploaded in this operation. The provider may apply account quotas or charges.",
+                    if (isVideoMode) {
+                        "Aura will upload only the photo you selected, together with your motion prompt and video settings, to the Hugging Face Fal inference provider. The generated video is saved as a separate MP4; the source photo is never modified. Inference credits or charges may apply."
+                    } else {
+                        "Aura will send the prompt, negative prompt and generation settings to the Hugging Face Inference provider. No existing gallery image is uploaded in this operation. The provider may apply account quotas or charges."
+                    },
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showConsent = false
-                        viewModel.generate(
-                            ImageStudioRequest(
-                                modelId = modelId,
-                                prompt = prompt,
-                                negativePrompt = negativePrompt,
-                                width = resolution,
-                                height = resolution,
-                                steps = steps,
-                                guidanceScale = guidance,
-                                seed = null,
-                            ),
-                        )
+                        if (isVideoMode) {
+                            viewModel.generateVideo(
+                                sourceImageUri = requireNotNull(sourceImageUri),
+                                request = ImageToVideoRequest(
+                                    modelId = modelId,
+                                    prompt = prompt,
+                                    negativePrompt = negativePrompt,
+                                    frames = frames,
+                                    steps = steps.coerceAtMost(40),
+                                    guidanceScale = guidance.coerceIn(1f, 12f),
+                                ),
+                            )
+                        } else {
+                            viewModel.generate(
+                                ImageStudioRequest(
+                                    modelId = modelId,
+                                    prompt = prompt,
+                                    negativePrompt = negativePrompt,
+                                    width = resolution,
+                                    height = resolution,
+                                    steps = steps,
+                                    guidanceScale = guidance,
+                                    seed = null,
+                                ),
+                            )
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.AuraA, contentColor = AuraTokens.InkOnAccent),
                 ) { Text("SEND & GENERATE") }

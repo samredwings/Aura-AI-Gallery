@@ -88,6 +88,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentEditorModelActionPolicy
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.editing.EditorCropRules
+import ai.sakana.aura.gallery.domain.editing.NormalizedCropRect
 import ai.sakana.aura.gallery.domain.editing.EditorCropPreviewRules
 import ai.sakana.aura.gallery.ui.edit.EditHistoryPanel
 import ai.sakana.aura.gallery.domain.recognition.AiSet
@@ -113,7 +114,7 @@ internal fun AuraEditorScreen(
     onBranchPreset: (EditHistoryEntity, String) -> Unit,
     onDeletePreset: (EditHistoryEntity) -> Unit,
     onResetHistory: () -> Unit,
-    onSaveCopy: (ColorMatrix, EditParams, Int, Float?) -> Unit,
+    onSaveCopy: (ColorMatrix, EditParams, Int, Float?, NormalizedCropRect?) -> Unit,
     agentState: LocalAgentUiState,
     onAgentSendMessage: (String) -> Unit,
     onAgentStopResponse: () -> Unit,
@@ -133,6 +134,14 @@ internal fun AuraEditorScreen(
     var editorMode by rememberSaveable(item.contentUri) { mutableStateOf(EditorMode.ADJUST) }
     var rotationDegrees by rememberSaveable(item.contentUri) { mutableIntStateOf(0) }
     var cropAspectRatio by rememberSaveable(item.contentUri) { mutableStateOf<Float?>(null) }
+    var freeformCropEnabled by rememberSaveable(item.contentUri) { mutableStateOf(false) }
+    var freeformLeft by rememberSaveable(item.contentUri) { mutableFloatStateOf(0.08f) }
+    var freeformTop by rememberSaveable(item.contentUri) { mutableFloatStateOf(0.08f) }
+    var freeformRight by rememberSaveable(item.contentUri) { mutableFloatStateOf(0.92f) }
+    var freeformBottom by rememberSaveable(item.contentUri) { mutableFloatStateOf(0.92f) }
+    val freeformCropRect = remember(freeformLeft, freeformTop, freeformRight, freeformBottom) {
+        NormalizedCropRect(freeformLeft, freeformTop, freeformRight, freeformBottom)
+    }
     var selectedAiTool by rememberSaveable(item.contentUri) { mutableStateOf("") }
     var activeToneTool by rememberSaveable(item.contentUri) { mutableStateOf(ToneTool.BRIGHTNESS) }
     var showPresetsPanel by rememberSaveable(item.contentUri) { mutableStateOf(false) }
@@ -183,13 +192,26 @@ internal fun AuraEditorScreen(
                 contentScale = ContentScale.Fit,
                 colorFilter = if (compareOriginal) null else ColorFilter.colorMatrix(matrix),
             )
-            if (editorMode == EditorMode.CROP && !compareOriginal && cropAspectRatio != null) {
+            if (editorMode == EditorMode.CROP && !compareOriginal) {
                 val previewSourceSize = EditorCropPreviewRules.rotatedSourceSize(
                     sourceWidth = item.width,
                     sourceHeight = item.height,
                     rotationDegrees = rotationDegrees,
                 )
-                if (previewSourceSize != null) {
+                if (previewSourceSize != null && freeformCropEnabled) {
+                    FreeformCropPreviewOverlay(
+                        sourceWidth = previewSourceSize.width,
+                        sourceHeight = previewSourceSize.height,
+                        selection = freeformCropRect,
+                        onSelectionChange = { rect ->
+                            freeformLeft = rect.left
+                            freeformTop = rect.top
+                            freeformRight = rect.right
+                            freeformBottom = rect.bottom
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (previewSourceSize != null && cropAspectRatio != null) {
                     CropPreviewOverlay(
                         sourceWidth = previewSourceSize.width,
                         sourceHeight = previewSourceSize.height,
@@ -333,12 +355,23 @@ internal fun AuraEditorScreen(
                                 listOf("Original" to null, "1:1" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f)).forEach { (label, ratio) ->
                                     Box(Modifier.weight(1f)) {
                                         HairlineButton(
-                                            text = if (cropAspectRatio == ratio) "✓ $label" else label,
-                                            onClick = { cropAspectRatio = ratio },
+                                            text = if (!freeformCropEnabled && cropAspectRatio == ratio) "✓ $label" else label,
+                                            onClick = { freeformCropEnabled = false; cropAspectRatio = ratio },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                 }
+                            }
+                            HairlineButton(
+                                if (freeformCropEnabled) "✓ FREEFORM · DRAG THE CORNERS" else "FREEFORM CROP",
+                                {
+                                    freeformCropEnabled = true
+                                    cropAspectRatio = null
+                                },
+                                Modifier.fillMaxWidth(),
+                            )
+                            if (freeformCropEnabled) {
+                                Text("Drag any bright corner on the preview to choose the exact crop. The selection is exported in source-photo coordinates.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -350,7 +383,7 @@ internal fun AuraEditorScreen(
                                 }
                             }
                             Text(
-                                "${rotationDegrees}° rotation · ${cropAspectRatio?.let { String.format(Locale.US, "%.2f:1", it) } ?: "original frame"}",
+                                "${rotationDegrees}° rotation · ${if (freeformCropEnabled) "freeform selection" else cropAspectRatio?.let { String.format(Locale.US, "%.2f:1", it) } ?: "original frame"}",
                                 color = AuraTokens.PaperFaint,
                                 fontFamily = JetBrainsMono,
                                 fontSize = 9.sp,
@@ -407,7 +440,7 @@ internal fun AuraEditorScreen(
                 Box(Modifier.weight(1f)) {
                     HairlineButton(
                         if (isExporting) "Saving version…" else "Save as latest version",
-                        { onSaveCopy(matrix, params, rotationDegrees, cropAspectRatio) },
+                        { onSaveCopy(matrix, params, rotationDegrees, if (freeformCropEnabled) null else cropAspectRatio, freeformCropRect.takeIf { freeformCropEnabled }) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isExporting,
                     )
@@ -422,6 +455,71 @@ internal fun AuraEditorScreen(
             text = { Text("The installed LaMa model fills a user-selected region inside an existing photo. Extending the canvas requires a separate generative image model, which is not included in this build. No image has been changed.") },
             confirmButton = { TextButton(onClick = { showAiEditInfo = false }) { Text("OK") } },
         )
+    }
+}
+
+@Composable
+private fun FreeformCropPreviewOverlay(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    selection: NormalizedCropRect,
+    onSelectionChange: (NormalizedCropRect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier.pointerInput(sourceWidth, sourceHeight, selection) {
+            var activeCorner = -1
+            detectDragGestures(
+                onDragStart = { position ->
+                    val image = EditorCropPreviewRules.imageFrame(size.width.toFloat(), size.height.toFloat(), sourceWidth, sourceHeight)
+                    if (image != null) {
+                        val corners = listOf(
+                            Offset(image.left + selection.left * (image.right - image.left), image.top + selection.top * (image.bottom - image.top)),
+                            Offset(image.left + selection.right * (image.right - image.left), image.top + selection.top * (image.bottom - image.top)),
+                            Offset(image.left + selection.left * (image.right - image.left), image.top + selection.bottom * (image.bottom - image.top)),
+                            Offset(image.left + selection.right * (image.right - image.left), image.top + selection.bottom * (image.bottom - image.top)),
+                        )
+                        activeCorner = corners.indices.minByOrNull { index -> (corners[index] - position).getDistance() } ?: -1
+                    }
+                },
+                onDrag = { change, _ ->
+                    val image = EditorCropPreviewRules.imageFrame(size.width.toFloat(), size.height.toFloat(), sourceWidth, sourceHeight) ?: return@detectDragGestures
+                    if (activeCorner !in 0..3) return@detectDragGestures
+                    change.consume()
+                    val x = ((change.position.x - image.left) / (image.right - image.left)).coerceIn(0f, 1f)
+                    val y = ((change.position.y - image.top) / (image.bottom - image.top)).coerceIn(0f, 1f)
+                    val minimum = 0.02f
+                    val next = when (activeCorner) {
+                        0 -> selection.copy(left = x.coerceAtMost(selection.right - minimum), top = y.coerceAtMost(selection.bottom - minimum))
+                        1 -> selection.copy(right = x.coerceAtLeast(selection.left + minimum), top = y.coerceAtMost(selection.bottom - minimum))
+                        2 -> selection.copy(left = x.coerceAtMost(selection.right - minimum), bottom = y.coerceAtLeast(selection.top + minimum))
+                        else -> selection.copy(right = x.coerceAtLeast(selection.left + minimum), bottom = y.coerceAtLeast(selection.top + minimum))
+                    }
+                    onSelectionChange(next)
+                },
+                onDragEnd = { activeCorner = -1 },
+                onDragCancel = { activeCorner = -1 },
+            )
+        },
+    ) {
+        val image = EditorCropPreviewRules.imageFrame(size.width.toFloat(), size.height.toFloat(), sourceWidth, sourceHeight) ?: return@Canvas
+        val width = image.right - image.left
+        val height = image.bottom - image.top
+        val left = image.left + selection.left * width
+        val top = image.top + selection.top * height
+        val right = image.left + selection.right * width
+        val bottom = image.top + selection.bottom * height
+        val shade = Color.Black.copy(alpha = 0.62f)
+        drawRect(shade, topLeft = Offset(image.left, image.top), size = androidx.compose.ui.geometry.Size(width, (top - image.top).coerceAtLeast(0f)))
+        drawRect(shade, topLeft = Offset(image.left, bottom), size = androidx.compose.ui.geometry.Size(width, (image.bottom - bottom).coerceAtLeast(0f)))
+        drawRect(shade, topLeft = Offset(image.left, top), size = androidx.compose.ui.geometry.Size((left - image.left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
+        drawRect(shade, topLeft = Offset(right, top), size = androidx.compose.ui.geometry.Size((image.right - right).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
+        drawRect(Color.White, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(right - left, bottom - top), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+        val radius = 7.dp.toPx()
+        listOf(Offset(left, top), Offset(right, top), Offset(left, bottom), Offset(right, bottom)).forEach { point ->
+            drawCircle(Color.White, radius, point)
+            drawCircle(Color.Black, radius, point, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        }
     }
 }
 

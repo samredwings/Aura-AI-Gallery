@@ -273,6 +273,18 @@ class ColabBridgeClient @Inject constructor(
                 if (response.code == 401 || response.code == 403) {
                     throw IOException("Colab authentication failed. Reconnect the bridge.")
                 }
+                if (response.code == 413) {
+                    throw IOException(
+                        "Colab rejected this video request (HTTP 413). Check the 120 MiB source limit, " +
+                            "2560 px / 4.2 MP frame limit, 10-minute duration limit and 15 MiB mask limit." +
+                            readErrorBody(response).asSuffix(),
+                    )
+                }
+                if (response.code == 422) {
+                    throw IOException(
+                        "Colab could not validate the video edit (HTTP 422)." + readErrorBody(response).asSuffix(),
+                    )
+                }
                 if (!response.isSuccessful) {
                     throw IOException("Colab video processing failed with HTTP ${response.code}." + readErrorBody(response).asSuffix())
                 }

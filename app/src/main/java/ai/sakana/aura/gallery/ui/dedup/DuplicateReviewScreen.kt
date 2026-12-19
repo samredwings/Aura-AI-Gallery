@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +53,9 @@ import ai.sakana.aura.gallery.data.local.MediaItemEntity
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
-import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import java.text.DateFormat
 import java.util.Date
 
@@ -163,7 +166,7 @@ fun DuplicateReviewScreen(
                 }
             }
             DuplicateTab.SIMILAR -> when {
-                !state.hasScannedSimilar && !state.isScanning -> EmptyNote("No scan has run yet. Tap SCAN to find resized, recompressed or lightly edited versions of the same photo. Review each group before removing anything.")
+                !state.hasScannedSimilar && !state.isScanning -> EmptyNote("Aura precomputes perceptual hashes in the background after a successful gallery refresh while the device is charging. Tap SCAN to assemble the latest similar-photo groups; nothing is moved or deleted automatically.")
                 state.hasScannedSimilar && !state.isScanning && state.similarGroups.isEmpty() -> EmptyNote("No similar photos found.")
                 state.similarGroups.isNotEmpty() -> {
                     Text(
@@ -202,9 +205,9 @@ private fun CopyGroupCard(
     groupKey: String,
     onDeleteCopies: (List<String>) -> Unit,
 ) {
-    var keepUri by remember(groupKey) { mutableStateOf(recommendedKeepUri) }
+    var keepUris by remember(groupKey) { mutableStateOf(setOf(recommendedKeepUri)) }
     var confirming by remember(groupKey) { mutableStateOf(false) }
-    val toDelete = members.filter { it.item.contentUri != keepUri }.map { it.item.contentUri }
+    val toDelete = members.filter { it.item.contentUri !in keepUris }.map { it.item.contentUri }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).background(AuraTokens.Surface1).padding(12.dp)) {
         Text(title, color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 1.sp)
@@ -213,14 +216,27 @@ private fun CopyGroupCard(
             items(members, key = { it.item.contentUri }) { member ->
                 CopyTile(
                     item = member.item,
-                    isKept = member.item.contentUri == keepUri,
+                    isKept = member.item.contentUri in keepUris,
                     isRecommended = member.item.contentUri == recommendedKeepUri,
                     distanceLabel = if (showDistance) distanceLabel(member.distanceToKeep, member.item.contentUri == recommendedKeepUri) else null,
-                    onSelect = { keepUri = member.item.contentUri },
+                    onSelect = {
+                        keepUris = if (member.item.contentUri in keepUris) {
+                            // Never allow a selection state that would delete every member.
+                            if (keepUris.size > 1) keepUris - member.item.contentUri else keepUris
+                        } else {
+                            keepUris + member.item.contentUri
+                        }
+                    },
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
+        Text(
+            "KEEP ${keepUris.size} · REMOVE ${toDelete.size}",
+            color = AuraTokens.PaperMuted,
+            fontFamily = JetBrainsMono,
+            fontSize = 9.sp,
+        )
         TextButton(onClick = { confirming = true }, enabled = toDelete.isNotEmpty()) {
             Text("DELETE " + toDelete.size + " OTHER COPIES", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 10.sp, letterSpacing = 0.7.sp)
         }
@@ -254,10 +270,39 @@ private fun distanceLabel(distance: Int, isReference: Boolean): String {
 @Composable
 private fun CopyTile(item: MediaItemEntity, isKept: Boolean, isRecommended: Boolean, distanceLabel: String?, onSelect: () -> Unit) {
     val context = LocalContext.current
+    var retryCount by remember(item.contentUri) { mutableStateOf(0) }
+    val request = remember(item.contentUri, retryCount) {
+        ImageRequest.Builder(context)
+            .data(item.contentUri.toUri())
+            .memoryCacheKey("duplicate-review:${item.contentUri}:$retryCount")
+            .diskCacheKey("duplicate-review:${item.contentUri}:$retryCount")
+            .crossfade(false)
+            .build()
+    }
     val border = if (isKept) BorderStroke(2.dp, AuraTokens.Safelight) else BorderStroke(1.dp, AuraTokens.Hairline)
     Column(Modifier.width(150.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).border(border).clickable(onClick = onSelect).background(AuraTokens.Surface2)) {
-        Box(Modifier.fillMaxWidth().height(120.dp).background(AuraTokens.Void)) {
-            AsyncImage(item.contentUri.toUri(), contentDescription = item.displayName ?: "Duplicate copy", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxWidth().height(120.dp).background(AuraTokens.Void), contentAlignment = Alignment.Center) {
+            SubcomposeAsyncImage(
+                model = request,
+                contentDescription = item.displayName ?: "Duplicate copy",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                loading = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LinearProgressIndicator(modifier = Modifier.width(52.dp), color = AuraTokens.Safelight, trackColor = AuraTokens.Surface3)
+                        Text("LOADING", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                    }
+                },
+                error = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = AuraTokens.PaperMuted, modifier = Modifier.size(24.dp))
+                        Text("PREVIEW UNAVAILABLE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                        TextButton(onClick = { retryCount++ }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                            Text("RETRY", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                    }
+                },
+            )
         }
         Column(Modifier.padding(8.dp)) {
             Text(if (isKept) "KEEP" else "REMOVE", color = if (isKept) AuraTokens.Safelight else AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)

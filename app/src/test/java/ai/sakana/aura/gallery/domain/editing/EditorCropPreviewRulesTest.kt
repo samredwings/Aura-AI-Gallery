@@ -39,4 +39,24 @@ class EditorCropPreviewRulesTest {
         assertNull(EditorCropPreviewRules.frame(1000f, 500f, 0, 2000, 1f))
         assertNull(EditorCropPreviewRules.frame(1000f, 500f, 4000, 2000, Float.NaN))
     }
+
+    @Test fun `freeform preview maps a square image to the centered area of a wide viewport`() {
+        assertEquals(
+            CropPreviewFrame(left = 350f, top = 0f, right = 1250f, bottom = 900f),
+            EditorCropPreviewRules.imageFrame(1600f, 900f, 1000, 1000),
+        )
+    }
+
+    @Test fun `freeform preview letterboxes a tall image inside a wide viewport`() {
+        assertEquals(
+            CropPreviewFrame(left = 359.375f, top = 0f, right = 640.625f, bottom = 500f),
+            EditorCropPreviewRules.imageFrame(1000f, 500f, 900, 1600),
+        )
+    }
+
+    @Test fun `freeform preview rejects invalid image and viewport geometry`() {
+        assertNull(EditorCropPreviewRules.imageFrame(0f, 500f, 4000, 2000))
+        assertNull(EditorCropPreviewRules.imageFrame(1000f, 500f, 0, 2000))
+    }
+
 }

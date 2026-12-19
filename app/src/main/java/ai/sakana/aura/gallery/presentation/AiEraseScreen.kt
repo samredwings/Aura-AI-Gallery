@@ -166,10 +166,14 @@ internal fun AiEraseScreen(
 
     DisposableEffect(bitmap) {
         val ownedPreview = bitmap
-        onDispose {
-            ownedPreview?.let(viewModel::disposePreviewBitmap)
-        }
+        onDispose { ownedPreview?.let(viewModel::disposePreviewBitmap) }
     }
+    DisposableEffect(eraseState.reviewBitmap) {
+        val ownedResult = eraseState.reviewBitmap
+        onDispose { ownedResult?.let(viewModel::disposeReviewBitmap) }
+    }
+    val controlsLocked = eraseState.isProcessing || eraseState.reviewBitmap != null
+    var showOriginalDuringReview by remember(item.contentUri) { mutableStateOf(false) }
 
     LaunchedEffect(item.contentUri) {
         bitmap = null
@@ -250,8 +254,8 @@ internal fun AiEraseScreen(
                     ) {
                         Image(bitmap = source.asImageBitmap(), contentDescription = item.displayName, modifier = Modifier.fillMaxSize())
                         Canvas(
-                            Modifier.fillMaxSize().pointerInput(source) {
-                                detectDragGestures(
+                            Modifier.fillMaxSize().pointerInput(source, controlsLocked) {
+                                if (!controlsLocked) detectDragGestures(
                                     onDragStart = { start ->
                                         activeStroke = listOf(androidx.compose.ui.geometry.Offset(start.x / size.width, start.y / size.height))
                                     },
@@ -284,14 +288,14 @@ internal fun AiEraseScreen(
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { strokes = emptyList(); activeStroke = emptyList(); textRegions = emptyList(); viewModel.clearResult() }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { strokes = emptyList(); activeStroke = emptyList(); textRegions = emptyList(); viewModel.clearResult() }, enabled = !controlsLocked, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Outlined.DeleteSweep, null, modifier = Modifier.padding(end = 4.dp))
                             Text("Clear mask", fontSize = 10.sp)
                         }
-                        OutlinedButton(onClick = { if (strokes.isNotEmpty()) strokes = strokes.dropLast(1) }, enabled = strokes.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Undo", fontSize = 10.sp) }
+                        OutlinedButton(onClick = { if (strokes.isNotEmpty()) strokes = strokes.dropLast(1) }, enabled = strokes.isNotEmpty() && !controlsLocked, modifier = Modifier.weight(1f)) { Text("Undo", fontSize = 10.sp) }
                         OutlinedButton(
                             onClick = { isDetectingText = true; viewModel.detectText(source) { found -> textRegions = found; isDetectingText = false } },
-                            enabled = !isDetectingText,
+                            enabled = !isDetectingText && !controlsLocked,
                             modifier = Modifier.weight(1.2f),
                         ) {
                             if (isDetectingText) CircularProgressIndicator(Modifier.height(14.dp), strokeWidth = 2.dp)
@@ -306,7 +310,7 @@ internal fun AiEraseScreen(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { selectedEngine = AiEraseEngine.ON_DEVICE },
-                    enabled = !eraseState.isProcessing,
+                    enabled = !controlsLocked,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (selectedEngine == AiEraseEngine.ON_DEVICE) AuraTokens.Surface3 else AuraTokens.Void,
@@ -315,7 +319,7 @@ internal fun AiEraseScreen(
                 ) { Text("ON-DEVICE", fontSize = 9.sp) }
                 OutlinedButton(
                     onClick = { selectedEngine = AiEraseEngine.COLAB_GPU },
-                    enabled = !eraseState.isProcessing,
+                    enabled = !controlsLocked,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (selectedEngine == AiEraseEngine.COLAB_GPU) AuraTokens.Surface3 else AuraTokens.Void,
@@ -364,6 +368,33 @@ internal fun AiEraseScreen(
                 Text(storageError, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, modifier = Modifier.padding(vertical = 4.dp))
             }
             eraseState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+            eraseState.reviewBitmap?.let { resultBitmap ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(AuraTokens.Surface1).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("REVIEW RESULT · ORIGINAL NOT SAVED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                    Image(
+                        bitmap = (if (showOriginalDuringReview) bitmap else resultBitmap)?.asImageBitmap()
+                            ?: resultBitmap.asImageBitmap(),
+                        contentDescription = if (showOriginalDuringReview) "Original photo" else "AI erase result preview",
+                        modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(6.dp)),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showOriginalDuringReview = !showOriginalDuringReview }, enabled = !eraseState.isProcessing, modifier = Modifier.weight(1f)) {
+                            Text(if (showOriginalDuringReview) "SHOW RESULT" else "COMPARE ORIGINAL", fontSize = 9.sp)
+                        }
+                        OutlinedButton(onClick = viewModel::discardResult, enabled = !eraseState.isProcessing, modifier = Modifier.weight(1f)) {
+                            Text("DISCARD / REFINE", fontSize = 9.sp)
+                        }
+                    }
+                    Button(onClick = viewModel::acceptResult, enabled = !eraseState.isProcessing, modifier = Modifier.fillMaxWidth()) {
+                        Text("SAVE REVIEWED VERSION", fontFamily = JetBrainsMono, fontSize = 9.sp)
+                    }
+                    Text("Nothing is written to your gallery until you save this reviewed result.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                }
+            }
             if (eraseState.isProcessing) {
                 Text(
                     "Aura is processing the reviewed mask. Cancel stops the upload or Colab request; the original photo remains unchanged.",
@@ -413,7 +444,7 @@ internal fun AiEraseScreen(
                 val mask = createMask(source, strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() }), textRegions)
                 viewModel.applyErase(item.contentUri, source, mask, requestPrompt, selectedEngine)
             },
-            enabled = canRunSelectedEngine && bitmap != null && hasMask && !eraseState.isProcessing,
+            enabled = canRunSelectedEngine && bitmap != null && hasMask && !controlsLocked,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp).height(48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void, disabledContainerColor = AuraTokens.Surface3, disabledContentColor = AuraTokens.PaperFaint),
         ) {
@@ -421,10 +452,11 @@ internal fun AiEraseScreen(
             else Icon(Icons.Outlined.AutoFixHigh, null, modifier = Modifier.padding(end = 8.dp))
             Text(
                 when {
+                    eraseState.reviewBitmap != null -> "REVIEW THE RESULT ABOVE"
                     eraseState.isProcessing && selectedEngine == AiEraseEngine.COLAB_GPU -> "SENDING TO COLAB GPU…"
                     eraseState.isProcessing -> "ERASING LOCALLY…"
-                    selectedEngine == AiEraseEngine.COLAB_GPU -> "SEND TO COLAB GPU & SAVE NEW VERSION"
-                    else -> "ERASE & SAVE NEW VERSION"
+                    selectedEngine == AiEraseEngine.COLAB_GPU -> "SEND TO COLAB GPU & REVIEW"
+                    else -> "ERASE & REVIEW RESULT"
                 },
                 fontFamily = JetBrainsMono,
                 fontSize = 9.sp,

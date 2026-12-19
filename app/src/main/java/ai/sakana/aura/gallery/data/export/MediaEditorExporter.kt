@@ -8,6 +8,7 @@ import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.editing.EditorCropRules
+import ai.sakana.aura.gallery.domain.editing.NormalizedCropRect
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -53,6 +54,7 @@ data class ExportOptions(
     val params: EditParams = EditParams(),
     val rotationDegrees: Int = 0,
     val cropAspectRatio: Float? = null,
+    val cropNormalizedRect: NormalizedCropRect? = null,
     val stripLocationMetadata: Boolean = true,
 ) {
     companion object {
@@ -108,7 +110,7 @@ object MediaEditorExporter {
         var edited: Bitmap? = null
         try {
             val rotation = EditorCropRules.normalizeRotation(options.rotationDegrees)
-            val pixelsWereTransformed = rotation != 0 || options.cropAspectRatio != null
+            val pixelsWereTransformed = rotation != 0 || options.cropAspectRatio != null || options.cropNormalizedRect != null
             val sourceOrientation = if (pixelsWereTransformed) {
                 resolver.openInputStream(source)?.use { exif ->
                     ExifInterface(exif).getAttributeInt(
@@ -137,7 +139,12 @@ object MediaEditorExporter {
                     true,
                 ).also(intermediates::add)
             }
-            options.cropAspectRatio?.let { ratio ->
+            options.cropNormalizedRect?.let { selection ->
+                val crop = EditorCropRules.freeformCrop(working.width, working.height, selection)
+                    ?: error("The freeform crop selection is invalid or too small.")
+                working = Bitmap.createBitmap(working, crop.left, crop.top, crop.width, crop.height)
+                    .also(intermediates::add)
+            } ?: options.cropAspectRatio?.let { ratio ->
                 val crop = EditorCropRules.centerCrop(working.width, working.height, ratio)
                     ?: error("The selected crop ratio is invalid.")
                 working = Bitmap.createBitmap(working, crop.left, crop.top, crop.width, crop.height)
@@ -181,7 +188,7 @@ object MediaEditorExporter {
             resolver.openFileDescriptor(destination, "rw")?.use { pfd ->
                 val target = ExifInterface(pfd.fileDescriptor)
                 if (original != null) {
-                    val pixelsWereTransformed = EditorCropRules.normalizeRotation(options.rotationDegrees) != 0 || options.cropAspectRatio != null
+                    val pixelsWereTransformed = EditorCropRules.normalizeRotation(options.rotationDegrees) != 0 || options.cropAspectRatio != null || options.cropNormalizedRect != null
                     ExifTagPolicy.copy(
                         read = { tag -> if (pixelsWereTransformed && tag == ExifInterface.TAG_ORIENTATION) null else original.getAttribute(tag) },
                         write = { tag, value -> target.setAttribute(tag, value) },

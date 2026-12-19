@@ -32,6 +32,7 @@ import ai.sakana.aura.gallery.data.local.AgentMessageDao
 import ai.sakana.aura.gallery.data.local.AgentMessageEntity
 import ai.sakana.aura.gallery.data.local.AgentPendingActionDao
 import ai.sakana.aura.gallery.data.local.AgentPendingActionEntity
+import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy
@@ -138,6 +139,7 @@ class LocalAgentViewModel @Inject constructor(
     private val messageDao: AgentMessageDao,
     private val pendingActionDao: AgentPendingActionDao,
     private val colabBridgeClient: ColabBridgeClient,
+    private val operationJobStore: OperationJobStore,
     conversationRuntime: AgentConversationRuntime,
 ) : ViewModel() {
     private val conversationGateway = AgentConversationGateway(conversationRuntime)
@@ -148,6 +150,7 @@ class LocalAgentViewModel @Inject constructor(
         sendPrompt = ::sendModelMessage,
     )
     private var activeTurnJob: Job? = null
+    private var activeOperationJobId: String? = null
     private var modelIdleUnloadJob: Job? = null
     @Volatile private var unloadAfterCurrentTurnReason: AgentModelUnloadReason? = null
     private var colabHealthMonitorJob: Job? = null
@@ -530,11 +533,18 @@ class LocalAgentViewModel @Inject constructor(
             AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, media.displayName, media.width, media.height)
         } ?: trimmed
         val deterministicAction = AgentLocalCommandRouter.resolve(trimmed)
+        val operationJobId = operationJobStore.start(
+            operation = "AGENT_TURN",
+            sourceContentUri = mediaContext?.contentUri,
+            message = "Preparing Aura Agent response",
+        )
+        activeOperationJobId = operationJobId
         if (deterministicAction != null) {
             _state.update { current ->
                 current.copy(pendingActions = emptyList(), isThinking = true, isGeneratingResponse = false, streamingMessage = null, modelError = null)
             }
             activeTurnJob = modelScope.launch {
+                operationJobStore.markRunning(operationJobId, "Preparing a gallery action")
                 try {
                     chatHistoryReady.await()
                     bundledSkillsReady.await()
@@ -555,6 +565,7 @@ class LocalAgentViewModel @Inject constructor(
                         ),
                     )
                     persistPendingActions(actions)
+                    operationJobStore.awaitingReview(operationJobId, "Gallery action ready for approval")
                     _state.update { current ->
                         current.copy(
                             pendingActions = actions,
@@ -565,8 +576,10 @@ class LocalAgentViewModel @Inject constructor(
                         )
                     }
                 } catch (cancelled: CancellationException) {
+                    operationJobStore.cancel(operationJobId, "Aura Agent action preparation cancelled")
                     throw cancelled
                 } catch (error: Exception) {
+                    operationJobStore.fail(operationJobId, error.message ?: "Aura Agent action preparation failed")
                     Timber.e(error, "Local Aura navigation command failed")
                     _state.update { current ->
                         current.copy(isThinking = false, isGeneratingResponse = false, modelError = error.message ?: "The navigation command failed.")
@@ -582,6 +595,7 @@ class LocalAgentViewModel @Inject constructor(
             current.copy(pendingActions = emptyList(), isThinking = true, isGeneratingResponse = true, streamingMessage = null, modelError = null)
         }
         activeTurnJob = modelScope.launch {
+            operationJobStore.markRunning(operationJobId, "Generating an on-device response")
             try {
                 chatHistoryReady.await()
                 bundledSkillsReady.await()
@@ -608,13 +622,17 @@ class LocalAgentViewModel @Inject constructor(
                     PendingAgentAction(UUID.randomUUID().toString(), action.tool, action.arguments, trimmed)
                 }
                 persistPendingActions(actions)
+                if (actions.isNotEmpty()) operationJobStore.awaitingReview(operationJobId, "Proposed gallery actions need approval")
+                else operationJobStore.succeed(operationJobId, "Aura Agent response completed")
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
                     current.copy(pendingActions = actions, isProcessingPendingActions = false, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
                 }
             } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "Aura Agent response cancelled")
                 throw cancelled
             } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "Aura Agent request failed")
                 Timber.e(error, "Local Aura agent request failed")
                 appendChatMessage(AgentChatEntry(false, error.message ?: "The local model could not answer this request."))
                 _state.update { current ->
@@ -629,8 +647,11 @@ class LocalAgentViewModel @Inject constructor(
 
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
         if (results.isEmpty()) return
+        val operationJobId = activeOperationJobId?.takeUnless { operationJobStore.get(it)?.status?.isTerminal == true }
+            ?: operationJobStore.start("AGENT_ACTION", message = "Continuing approved Aura actions").also { activeOperationJobId = it }
         _state.update { it.copy(isThinking = true, isGeneratingResponse = true, streamingMessage = null, pendingActions = emptyList()) }
         activeTurnJob = modelScope.launch {
+            operationJobStore.markRunning(operationJobId, "Returning approved action results to Aura")
             try {
                 chatHistoryReady.await()
                 bundledSkillsReady.await()
@@ -653,13 +674,17 @@ class LocalAgentViewModel @Inject constructor(
                     PendingAgentAction(UUID.randomUUID().toString(), action.tool, action.arguments, originalPrompt)
                 }
                 persistPendingActions(actions)
+                if (actions.isNotEmpty()) operationJobStore.awaitingReview(operationJobId, "Further gallery actions need approval")
+                else operationJobStore.succeed(operationJobId, "Approved Aura actions completed")
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
                     current.copy(pendingActions = actions, isProcessingPendingActions = false, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
                 }
             } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "Aura Agent action continuation cancelled")
                 throw cancelled
             } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "Aura Agent action continuation failed")
                 Timber.e(error, "Local Aura tool-result continuation failed")
                 appendChatMessage(AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result."))
                 _state.update { current ->
@@ -735,8 +760,11 @@ class LocalAgentViewModel @Inject constructor(
     /** Consumes a proposal only after the user taps Approve. Restored rows never execute themselves. */
     fun approvePendingActions(onApproved: (List<PendingAgentAction>) -> Unit) {
         if (_state.value.pendingActions.isEmpty() || _state.value.isProcessingPendingActions) return
+        val operationJobId = activeOperationJobId?.takeUnless { operationJobStore.get(it)?.status?.isTerminal == true }
+            ?: operationJobStore.start("AGENT_ACTION", message = "Executing user-approved Aura actions").also { activeOperationJobId = it }
         _state.update { it.copy(isProcessingPendingActions = true, modelError = null) }
         modelScope.launch {
+            operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions")
             try {
                 chatHistoryReady.await()
                 val approved = pendingActionDao.takePendingActions().mapNotNull { row ->
@@ -753,11 +781,13 @@ class LocalAgentViewModel @Inject constructor(
                         modelError = if (approved.isEmpty()) "These actions are no longer available. Ask Aura to prepare them again." else null,
                     )
                 }
-                if (approved.isNotEmpty()) onApproved(approved)
+                if (approved.isNotEmpty()) onApproved(approved) else operationJobStore.fail(operationJobId, "No valid approved Aura actions remained")
             } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "Aura action approval cancelled")
                 _state.update { it.copy(isProcessingPendingActions = false) }
                 throw cancelled
             } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "Unable to consume approved Aura actions")
                 Timber.e(error, "Unable to consume approved Aura actions")
                 _state.update { current ->
                     current.copy(isProcessingPendingActions = false, modelError = error.message ?: "Aura couldn't approve these actions. They remain queued for review.")
@@ -769,6 +799,8 @@ class LocalAgentViewModel @Inject constructor(
     /** Explicitly discards an unapproved proposal without running any of its tools. */
     fun dismissPendingActions() {
         if (_state.value.isProcessingPendingActions || _state.value.pendingActions.isEmpty()) return
+        activeOperationJobId?.let { operationJobStore.cancel(it, "Proposed Aura actions discarded by user") }
+        activeOperationJobId = null
         _state.update { it.copy(isProcessingPendingActions = true) }
         modelScope.launch {
             try {
@@ -793,6 +825,8 @@ class LocalAgentViewModel @Inject constructor(
     fun stopGeneration() {
         val job = activeTurnJob ?: return
         activeTurnJob = null
+        activeOperationJobId?.let { operationJobStore.cancel(it, "Aura Agent generation stopped") }
+        activeOperationJobId = null
         conversationGateway.cancel()
         job.cancel()
         _state.update { current ->

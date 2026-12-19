@@ -18,6 +18,7 @@ import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.agent.AiEraseProcessor
+import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.data.export.ExportImageFormatPolicy
 import ai.sakana.aura.gallery.data.local.MediaVersionDao
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
@@ -56,6 +57,7 @@ data class AiEraseUiState(
     val isProcessing: Boolean = false,
     val error: String? = null,
     val savedVersionUri: String? = null,
+    val reviewBitmap: Bitmap? = null,
     val colabConfigured: Boolean = false,
     val colabStorageError: String? = null,
 )
@@ -68,6 +70,7 @@ class AiEraseViewModel @Inject constructor(
     private val colabBridgeClient: ColabBridgeClient,
     private val mediaVersionDao: MediaVersionDao,
     private val colabCredentialStore: ColabBridgeCredentialStore,
+    private val operationJobStore: OperationJobStore,
 ) : ViewModel() {
     private val previewBitmapLeases = BitmapLeaseRegistry<Bitmap> { bitmap ->
         if (!bitmap.isRecycled) bitmap.recycle()
@@ -85,6 +88,11 @@ class AiEraseViewModel @Inject constructor(
     )
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
     private var eraseJob: Job? = null
+    private var pendingReviewSourceUri: String? = null
+    private var pendingReviewPrompt: String = ""
+    private var pendingReviewModelId: String? = null
+    private var pendingReviewEngine: AiEraseEngine? = null
+    private var pendingReviewJobId: String? = null
 
     init {
         // A running ViewModel job is not durable across process death. SavedStateHandle lets
@@ -100,6 +108,12 @@ class AiEraseViewModel @Inject constructor(
                 colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
             )
         }
+    }
+
+    internal fun disposeReviewBitmap(bitmap: Bitmap) {
+        // A Compose Image may retain the native bitmap after the review card leaves composition.
+        previewBitmapLeases.markRendererOwned(bitmap)
+        previewBitmapLeases.disposeWhenUnused(bitmap)
     }
 
     internal fun disposePreviewBitmap(bitmap: Bitmap) {
@@ -161,7 +175,7 @@ class AiEraseViewModel @Inject constructor(
         prompt: String,
         engine: AiEraseEngine,
     ) {
-        if (_state.value.isProcessing) {
+        if (_state.value.isProcessing || _state.value.reviewBitmap != null) {
             if (!mask.isRecycled) mask.recycle()
             return
         }
@@ -187,11 +201,18 @@ class AiEraseViewModel @Inject constructor(
             }
             return
         }
+        val operationJobId = operationJobStore.start(
+            operation = "AI_ERASE",
+            sourceContentUri = sourceUri,
+            message = "Preparing the reviewed mask",
+        )
+        pendingReviewJobId = operationJobId
         savedStateHandle[KEY_OPERATION_STARTED_AT] = System.currentTimeMillis()
-        _state.update { it.copy(isProcessing = true, error = null, savedVersionUri = null) }
+        _state.update { it.copy(isProcessing = true, error = null, savedVersionUri = null, reviewBitmap = null) }
         previewBitmapLeases.retain(original)
         val processingJob = viewModelScope.launch(Dispatchers.IO) {
             var output: Bitmap? = null
+            operationJobStore.markRunning(operationJobId, "Running AI inpainting")
             try {
                 val (editedBitmap, modelId) = when (engine) {
                     AiEraseEngine.ON_DEVICE -> {
@@ -227,37 +248,30 @@ class AiEraseViewModel @Inject constructor(
                         decodeColabResult(response, original.width, original.height) to COLAB_MODEL_ID
                     }
                 }
-                output = editedBitmap
                 currentCoroutineContext().ensureActive()
-                val savedUri = saveNewCopy(editedBitmap, engine)
-                try {
-                    mediaVersionDao.insertVersion(
-                        MediaVersionEntity(
-                            sourceContentUri = sourceUri,
-                            versionContentUri = savedUri.toString(),
-                            operation = if (AiEraseRequestRules.shouldAutoDetectText(prompt)) "TEXT_ERASE" else "AI_ERASE",
-                            prompt = prompt.take(2_000),
-                            modelId = modelId,
-                            createdAtEpochMillis = System.currentTimeMillis(),
-                        ),
-                    )
-                } catch (error: Exception) {
-                    runCatching { context.contentResolver.delete(savedUri, null, null) }
-                    throw error
-                }
+                pendingReviewSourceUri = sourceUri
+                pendingReviewPrompt = prompt.take(2_000)
+                pendingReviewModelId = modelId
+                pendingReviewEngine = engine
+                operationJobStore.awaitingReview(operationJobId)
                 withContext(Dispatchers.Main) {
                     savedStateHandle[KEY_OPERATION_STARTED_AT] = null
                     _state.update {
                         it.copy(
                             isProcessing = false,
                             error = null,
-                            savedVersionUri = savedUri.toString(),
+                            savedVersionUri = null,
+                            reviewBitmap = editedBitmap,
                             colabConfigured = colabCredentialStore.load() != null,
                             colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
                         )
                     }
                 }
+                // Ownership transfers to the review state. The Compose preview is responsible for
+                // marking it renderer-owned before it disappears; never recycle it in this job.
+                output = null
             } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "AI Erase cancelled before saving")
                 withContext(NonCancellable + Dispatchers.Main) {
                     savedStateHandle[KEY_OPERATION_STARTED_AT] = null
                     _state.update {
@@ -270,6 +284,7 @@ class AiEraseViewModel @Inject constructor(
                 }
                 throw cancelled
             } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "AI erase failed")
                 Timber.e(error, "AI erase failed using %s", engine.name)
                 withContext(Dispatchers.Main) {
                     savedStateHandle[KEY_OPERATION_STARTED_AT] = null
@@ -296,14 +311,98 @@ class AiEraseViewModel @Inject constructor(
         }
     }
 
+
+    /** Saves a generated result only after the user has reviewed and accepted it. */
+    fun acceptResult() {
+        val bitmap = _state.value.reviewBitmap ?: return
+        val sourceUri = pendingReviewSourceUri ?: return
+        val modelId = pendingReviewModelId ?: return
+        val engine = pendingReviewEngine ?: return
+        if (_state.value.isProcessing || eraseJob?.isActive == true) return
+        val jobId = pendingReviewJobId?.takeUnless { operationJobStore.get(it)?.status?.isTerminal == true }
+            ?: operationJobStore.start("AI_ERASE_SAVE", sourceUri, "Saving reviewed erase result").also { pendingReviewJobId = it }
+        _state.update { it.copy(isProcessing = true, error = null) }
+        val saveJob = viewModelScope.launch(Dispatchers.IO) {
+            var savedUri: Uri? = null
+            operationJobStore.markRunning(jobId, "Saving reviewed AI Erase result")
+            try {
+                savedUri = saveNewCopy(bitmap, engine)
+                try {
+                    mediaVersionDao.insertVersion(
+                        MediaVersionEntity(
+                            sourceContentUri = sourceUri,
+                            versionContentUri = savedUri.toString(),
+                            operation = if (AiEraseRequestRules.shouldAutoDetectText(pendingReviewPrompt)) "TEXT_ERASE" else "AI_ERASE",
+                            prompt = pendingReviewPrompt,
+                            modelId = modelId,
+                            createdAtEpochMillis = System.currentTimeMillis(),
+                        ),
+                    )
+                } catch (error: Exception) {
+                    runCatching { context.contentResolver.delete(requireNotNull(savedUri), null, null) }
+                    savedUri = null
+                    throw error
+                }
+                val completedUri = requireNotNull(savedUri).toString()
+                withContext(Dispatchers.Main) {
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            error = null,
+                            savedVersionUri = completedUri,
+                            reviewBitmap = null,
+                            colabConfigured = colabCredentialStore.load() != null,
+                            colabStorageError = colabCredentialStore.initializationError ?: colabCredentialStore.readError,
+                        )
+                    }
+                    pendingReviewSourceUri = null
+                    pendingReviewPrompt = ""
+                    pendingReviewModelId = null
+                    pendingReviewEngine = null
+                    pendingReviewJobId = null
+                }
+                operationJobStore.succeed(jobId, "Reviewed AI Erase result saved")
+            } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(jobId, "Saving reviewed result cancelled")
+                savedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+                withContext(NonCancellable + Dispatchers.Main) {
+                    _state.update { it.copy(isProcessing = false, error = "Saving was cancelled. Review the result and try again.") }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                operationJobStore.fail(jobId, error.message ?: "Unable to save reviewed AI erase output")
+                Timber.e(error, "Unable to save reviewed AI erase output")
+                withContext(Dispatchers.Main) {
+                    _state.update { it.copy(isProcessing = false, error = error.message ?: "Aura couldn't save the reviewed result. The result is still available to review.") }
+                }
+            }
+        }
+        eraseJob = saveJob
+        saveJob.invokeOnCompletion { if (eraseJob === saveJob) eraseJob = null }
+    }
+
+    /** Discards an unaccepted result and returns to mask editing without changing the source. */
+    fun discardResult() {
+        if (_state.value.isProcessing) return
+        _state.update { it.copy(reviewBitmap = null, error = null, savedVersionUri = null) }
+        pendingReviewSourceUri = null
+        pendingReviewPrompt = ""
+        pendingReviewModelId = null
+        pendingReviewEngine = null
+        pendingReviewJobId?.let { operationJobStore.cancel(it, "AI Erase result discarded by user") }
+        pendingReviewJobId = null
+    }
+
     /** Cancels both local work and the underlying Colab HTTP call. */
     fun cancelProcessing() {
         eraseJob?.cancel()
+        pendingReviewJobId?.let { operationJobStore.cancel(it, "AI Erase cancelled") }
     }
 
     override fun onCleared() {
         eraseJob?.cancel()
         eraseJob = null
+        _state.value.reviewBitmap?.let(::disposeReviewBitmap)
         super.onCleared()
     }
 

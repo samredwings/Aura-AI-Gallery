@@ -16,6 +16,29 @@ object EditorCropPreviewRules {
         }
     }
 
+    fun imageFrame(
+        containerWidth: Float,
+        containerHeight: Float,
+        sourceWidth: Int,
+        sourceHeight: Int,
+    ): CropPreviewFrame? {
+        if (containerWidth <= 0f || containerHeight <= 0f || sourceWidth <= 0 || sourceHeight <= 0) return null
+        val sourceRatio = sourceWidth.toFloat() / sourceHeight
+        val containerRatio = containerWidth / containerHeight
+        val imageWidth: Float
+        val imageHeight: Float
+        if (sourceRatio > containerRatio) {
+            imageWidth = containerWidth
+            imageHeight = containerWidth / sourceRatio
+        } else {
+            imageHeight = containerHeight
+            imageWidth = containerHeight * sourceRatio
+        }
+        val left = (containerWidth - imageWidth) / 2f
+        val top = (containerHeight - imageHeight) / 2f
+        return CropPreviewFrame(left, top, left + imageWidth, top + imageHeight)
+    }
+
     fun frame(
         containerWidth: Float,
         containerHeight: Float,
