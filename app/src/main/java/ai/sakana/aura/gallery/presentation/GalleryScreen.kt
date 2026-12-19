@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.provider.Settings
+import android.provider.MediaStore
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,6 +70,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import ai.sakana.aura.gallery.ui.dedup.DuplicateReviewScreen
 import ai.sakana.aura.gallery.platform.MediaAccessLevel
+import ai.sakana.aura.gallery.data.mediastore.MediaStoreTrashPolicy
 import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
 import java.util.Locale
 import timber.log.Timber
@@ -81,7 +83,8 @@ private val MediaItemRouteSaver: Saver<MediaItem?, Any> = mapSaver(
             "size" to it.sizeBytes, "taken" to it.dateTakenEpochMillis, "width" to it.width,
             "height" to it.height, "favorite" to it.isFavorite, "type" to it.mediaType,
             "bucket" to it.bucketName, "path" to it.relativePath, "duration" to it.durationMillis,
-            "trashed" to it.isTrashed, "trashedAt" to it.trashedAtEpochMillis,
+            "trashed" to it.isTrashed, "auraTrashed" to it.isAuraTrashed,
+            "systemTrashed" to it.isSystemTrashed, "trashedAt" to it.trashedAtEpochMillis,
             "modified" to it.dateModifiedEpochMillis, "source" to it.sourceType,
         )
     } ?: emptyMap() },
@@ -102,6 +105,8 @@ private val MediaItemRouteSaver: Saver<MediaItem?, Any> = mapSaver(
             relativePath = saved["path"] as? String ?: "",
             durationMillis = saved["duration"] as? Long ?: 0L,
             isTrashed = saved["trashed"] as? Boolean ?: false,
+            isAuraTrashed = saved["auraTrashed"] as? Boolean ?: false,
+            isSystemTrashed = saved["systemTrashed"] as? Boolean,
             trashedAtEpochMillis = saved["trashedAt"] as? Long ?: 0L,
             dateModifiedEpochMillis = saved["modified"] as? Long ?: 0L,
             sourceType = saved["source"] as? String ?: "MEDIA_STORE",
@@ -157,6 +162,28 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 deleteApprovalLauncher.launch(IntentSenderRequest.Builder(sender).build())
             } catch (_: Exception) {
                 pendingDeleteApproval.value = null
+                completion.complete(false)
+            }
+        }
+        completion.await()
+    }
+    val pendingMediaStoreApproval = remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    val mediaStoreApprovalLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        pendingMediaStoreApproval.value?.complete(result.resultCode == Activity.RESULT_OK)
+        pendingMediaStoreApproval.value = null
+        // Android owns the resulting state, even if process recreation lost the in-memory waiter.
+        coroutineScope.launch { viewModel.refresh() }
+    }
+    val requestMediaStoreApproval: suspend (IntentSender) -> Boolean = { sender ->
+        val completion = CompletableDeferred<Boolean>()
+        withContext(Dispatchers.Main.immediate) {
+            pendingMediaStoreApproval.value = completion
+            try {
+                mediaStoreApprovalLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            } catch (_: Exception) {
+                pendingMediaStoreApproval.value = null
                 completion.complete(false)
             }
         }
@@ -301,11 +328,86 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         viewing?.takeUnless { it.isTrashed }?.let { viewModel.observeMediaVersions(it.contentUri) } ?: flowOf(emptyList())
     }
     val viewerVersions by viewerVersionsFlow.collectAsState(initial = emptyList())
-    var pendingTrashUris by remember { mutableStateOf<List<String>?>(null) }
+    var pendingTrashItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
     var pendingAgentNavigationScreen by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val requestSystemTrashState: suspend (List<MediaItem>, Boolean) -> Set<String> = { requestedItems, shouldTrash ->
+        val systemUris = requestedItems.distinctBy(MediaItem::contentUri)
+            .filter { item ->
+                if (shouldTrash) {
+                    MediaStoreTrashPolicy.isSystemTrashEligible(item.sourceType, item.contentUri, Build.VERSION.SDK_INT)
+                } else {
+                    item.isSystemTrashed == true &&
+                        MediaStoreTrashPolicy.isSystemTrashEligible(item.sourceType, item.contentUri, Build.VERSION.SDK_INT)
+                }
+            }
+            .map(MediaItem::contentUri)
+        val approvedUris = linkedSetOf<String>()
+        for (batch in systemUris.chunked(MediaStoreTrashPolicy.MAX_SYSTEM_TRASH_BATCH_SIZE)) {
+            val approved = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val request = MediaStore.createTrashRequest(
+                        context.contentResolver,
+                        batch.map(Uri::parse),
+                        shouldTrash,
+                    )
+                    requestMediaStoreApproval(request.intentSender)
+                } else {
+                    false
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: "Android couldn't start the media recovery request.",
+                    Toast.LENGTH_LONG,
+                ).show()
+                false
+            }
+            if (!approved) break
+            approvedUris += batch
+        }
+        approvedUris
+    }
+    val moveItemsToTrash: suspend (List<MediaItem>) -> Unit = { requestedItems ->
+        val selection = MediaStoreTrashPolicy.classify(requestedItems, Build.VERSION.SDK_INT)
+        val systemApproved = requestSystemTrashState(requestedItems, true)
+        requestedItems.distinctBy(MediaItem::contentUri).forEach { item ->
+            when (item.contentUri) {
+                in selection.auraOnlyContentUris -> viewModel.moveToTrash(item.contentUri)
+                in systemApproved -> viewModel.moveToTrash(item.contentUri, systemTrashApproved = true)
+            }
+        }
+        val deniedCount = selection.systemManagedContentUris.count { it !in systemApproved }
+        if (deniedCount > 0) {
+            Toast.makeText(
+                context,
+                "$deniedCount item(s) stayed in the library because Android trash approval wasn't granted.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    val restoreItemsFromTrash: suspend (List<MediaItem>) -> Unit = { requestedItems ->
+        val distinctItems = requestedItems.distinctBy(MediaItem::contentUri)
+        val systemApproved = requestSystemTrashState(distinctItems.filter { it.isSystemTrashed == true }, false)
+        val deniedCount = distinctItems.count { it.isSystemTrashed == true && it.contentUri !in systemApproved }
+        distinctItems.forEach { item ->
+            if (item.isSystemTrashed != true || item.contentUri in systemApproved) {
+                viewModel.restoreFromTrash(item.contentUri)
+            }
+        }
+        if (deniedCount > 0) {
+            Toast.makeText(
+                context,
+                "$deniedCount item(s) remain in Recently Deleted because Android restore approval wasn't granted.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
     fun openAgent(media: MediaItem? = null) {
         agentReturnDestination = destination.takeUnless { it == Destination.AGENT } ?: Destination.PHOTOS
@@ -341,7 +443,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
 
     fun requestAgentNavigation(screen: String): String {
         val hasBlockingOverlay = viewing != null || editing != null || videoEditing != null ||
-            aiErasing != null || activeAlbum != null || showRecentlyDeleted || pendingTrashUris != null
+            aiErasing != null || activeAlbum != null || showRecentlyDeleted || pendingTrashItems != null
         if (hasBlockingOverlay) {
             pendingAgentNavigationScreen = screen
             return "Navigation to $screen needs your confirmation because a media viewer, album or editor is open. Nothing was closed or changed yet."
@@ -549,7 +651,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 viewing = null
                 editing = null
                 aiErasing = null
-                pendingTrashUris = null
+                pendingTrashItems = null
                 pendingWebSearchQuery = null
                 webSearchError = null
                 continuationShotSuggestions = emptyList()
@@ -721,14 +823,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         val matches = if (query.equals("selected", true)) visibleItems.filter { it.contentUri in selected }
                             else AgentMediaSearch.matchingMedia(query, "all", visibleItems)
                         if (matches.isEmpty()) error("No matching photos or videos were found. Nothing was moved.")
-                        pendingTrashUris = matches.map(MediaItem::contentUri).distinct()
+                        pendingTrashItems = matches.distinctBy(MediaItem::contentUri)
                         "Found ${matches.size} matching item(s). Review the Recently Deleted confirmation in Aura to move them into the recoverable bin. Permanent deletion is not available."
                     }
                     "restore_from_trash" -> {
                         val matches = AgentMediaSearch.matchingMedia(args["query"].orEmpty(), "all", visibleTrashedItems)
                         if (matches.isEmpty()) error("No matching items were found in Recently Deleted.")
-                        matches.forEach { viewModel.restoreFromTrash(it.contentUri) }
-                        "Requested restore for ${matches.size} item(s) from Recently Deleted."
+                        coroutineScope.launch { restoreItemsFromTrash(matches) }
+                        "Requested Android-approved restore for ${matches.size} item(s) from Recently Deleted."
                     }
                     "open_settings" -> { destination = Destination.SETTINGS; "Opened Aura Settings." }
                     "search_web" -> {
@@ -810,20 +912,32 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )
     }
 
-    if (pendingTrashUris != null) {
+    if (pendingTrashItems != null) {
+        val pendingItems = pendingTrashItems.orEmpty()
+        val systemTrashCount = MediaStoreTrashPolicy.classify(pendingItems, Build.VERSION.SDK_INT)
+            .systemManagedContentUris.size
         AlertDialog(
-            onDismissRequest = { pendingTrashUris = null },
+            onDismissRequest = { pendingTrashItems = null },
             title = { Text("Move to Recently Deleted?") },
-            text = { Text("This removes the item from Aura’s main library. The original file stays in its device folder and can be restored here.") },
+            text = {
+                Text(
+                    if (systemTrashCount > 0) {
+                        "Android will ask for approval to move $systemTrashCount shared-media item(s) to system trash. Photo Picker items and unsupported Android versions are hidden only inside Aura."
+                    } else {
+                        "This hides the selected item(s) from Aura only. The original files remain in their device folders and other apps may still show them."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingTrashUris.orEmpty().forEach(viewModel::moveToTrash)
-                    pendingTrashUris = null
+                    val itemsToMove = pendingTrashItems.orEmpty()
+                    pendingTrashItems = null
                     selected = emptySet()
                     viewing = null
-                }) { Text("Move to Recently Deleted") }
+                    coroutineScope.launch { moveItemsToTrash(itemsToMove) }
+                }) { Text("Continue") }
             },
-            dismissButton = { TextButton(onClick = { pendingTrashUris = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingTrashItems = null }) { Text("Cancel") } },
         )
     }
 
@@ -847,7 +961,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     aiErasing = null
                     activeAlbum = null
                     showRecentlyDeleted = false
-                    pendingTrashUris = null
+                    pendingTrashItems = null
                     val result = applyAgentNavigation(target)
                     agentViewModel.addSystemMessage("Navigation confirmed. $result")
                 }) { Text("LEAVE AND OPEN") }
@@ -954,7 +1068,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onFavorite = { viewModel.toggleFavorite(activeItem.contentUri) },
                 onEdit = { editing = activeItem },
                 onEditVideo = { videoEditing = activeItem; viewing = null },
-                onDelete = { pendingTrashUris = listOf(activeItem.contentUri) },
+                onDelete = { pendingTrashItems = listOf(activeItem) },
                 onAskAura = {
                     agentContextMedia = activeItem.takeUnless(MediaItem::isVideo)
                     destination = Destination.AGENT
@@ -991,7 +1105,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             RecentlyDeletedScreen(
             items = visibleTrashedItems,
             onBack = { showRecentlyDeleted = false },
-            onRestore = viewModel::restoreFromTrash,
+            onRestore = { item -> coroutineScope.launch { restoreItemsFromTrash(listOf(item)) } },
             onOpen = { viewing = it },
             )
         }
@@ -1038,7 +1152,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         it.forEach { item -> if (!item.isFavorite) viewModel.toggleFavorite(item.contentUri) }
                         selected = emptySet()
                     },
-                    onDeleteSelected = { pendingTrashUris = it.map(MediaItem::contentUri) },
+                    onDeleteSelected = { pendingTrashItems = it },
                     onChooseMedia = chooseMedia,
                     onRequestAccess = requestAccess,
                     onDismissError = viewModel::clearError,

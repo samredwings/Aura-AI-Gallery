@@ -10,6 +10,6 @@ interface MediaRepository {
     suspend fun importPickedMedia(uris: List<Uri>)
     suspend fun toggleFavorite(contentUri: String)
     fun observeTrashedMedia(): Flow<List<MediaItem>>
-    suspend fun moveToTrash(contentUri: String)
+    suspend fun moveToTrash(contentUri: String, systemTrashApproved: Boolean = false)
     suspend fun restoreFromTrash(contentUri: String)
 }

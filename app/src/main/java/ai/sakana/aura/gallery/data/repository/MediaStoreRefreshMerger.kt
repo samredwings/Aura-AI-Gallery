@@ -10,8 +10,9 @@ internal object MediaStoreRefreshMerger {
     fun merge(
         freshItems: List<MediaItemEntity>,
         existingByUri: Map<String, MediaItemEntity>,
+        nowEpochMillis: Long = System.currentTimeMillis(),
     ): List<MediaItemEntity> = freshItems.map { fresh ->
-        mergeOne(fresh, existingByUri[fresh.contentUri])
+        mergeOne(fresh, existingByUri[fresh.contentUri], nowEpochMillis)
     }
 
     /**
@@ -22,25 +23,39 @@ internal object MediaStoreRefreshMerger {
     fun changedItems(
         freshItems: List<MediaItemEntity>,
         existingByUri: Map<String, MediaItemEntity>,
+        nowEpochMillis: Long = System.currentTimeMillis(),
     ): List<MediaItemEntity> = buildList {
         freshItems.forEach { fresh ->
             val existing = existingByUri[fresh.contentUri]
-            val merged = mergeOne(fresh, existing)
+            val merged = mergeOne(fresh, existing, nowEpochMillis)
             if (existing != merged) add(merged)
         }
     }
 
-    private fun mergeOne(fresh: MediaItemEntity, existing: MediaItemEntity?): MediaItemEntity {
+    private fun mergeOne(
+        fresh: MediaItemEntity,
+        existing: MediaItemEntity?,
+        nowEpochMillis: Long,
+    ): MediaItemEntity {
         val contentUnchanged = existing?.let {
             it.sizeBytes == fresh.sizeBytes &&
                 it.dateModifiedEpochMillis == fresh.dateModifiedEpochMillis
         } == true
+        val trashState = MediaStoreTrashStateResolver.resolve(
+            existingAuraTrashed = existing?.isAuraTrashed ?: false,
+            existingSystemTrashed = existing?.isSystemTrashed,
+            existingTrashedAtEpochMillis = existing?.trashedAtEpochMillis ?: 0L,
+            freshSystemTrashed = fresh.isSystemTrashed,
+            nowEpochMillis = nowEpochMillis,
+        )
         return fresh.copy(
             id = existing?.id ?: 0L,
             isFavorite = existing?.isFavorite ?: false,
             isAvailable = true,
-            isTrashed = existing?.isTrashed ?: false,
-            trashedAtEpochMillis = existing?.trashedAtEpochMillis ?: 0L,
+            isTrashed = trashState.isTrashed,
+            isAuraTrashed = trashState.isAuraTrashed,
+            isSystemTrashed = trashState.isSystemTrashed,
+            trashedAtEpochMillis = trashState.trashedAtEpochMillis,
             sha256Hash = existing?.takeIf { contentUnchanged }?.sha256Hash,
             perceptualHash = existing?.takeIf { contentUnchanged }?.perceptualHash,
         )

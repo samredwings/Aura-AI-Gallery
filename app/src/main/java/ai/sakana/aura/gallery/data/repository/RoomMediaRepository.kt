@@ -103,7 +103,11 @@ class RoomMediaRepository @Inject constructor(
                     dao.markMediaStoreUnavailable(mediaType)
                 }
 
-                val changed = MediaStoreRefreshMerger.changedItems(plan.itemsToUpsert, existingMediaStoreByUri)
+                val changed = MediaStoreRefreshMerger.changedItems(
+                    plan.itemsToUpsert,
+                    existingMediaStoreByUri,
+                    nowEpochMillis = System.currentTimeMillis(),
+                )
                 if (changed.isNotEmpty()) dao.upsertAll(changed)
                 MediaStoreRefreshMerger.countNew(plan.itemsToUpsert, existingMediaStoreByUri)
             }
@@ -150,9 +154,16 @@ class RoomMediaRepository @Inject constructor(
                 }
             }
 
-    override suspend fun moveToTrash(contentUri: String) =
+    override suspend fun moveToTrash(contentUri: String, systemTrashApproved: Boolean) =
         withRoomErrorReporting("move media to recently deleted") {
-            withContext(Dispatchers.IO) { dao.moveToTrash(contentUri, System.currentTimeMillis()) }
+            withContext(Dispatchers.IO) {
+                val trashedAt = System.currentTimeMillis()
+                if (systemTrashApproved) {
+                    dao.moveToSystemTrash(contentUri, trashedAt)
+                } else {
+                    dao.moveToAuraTrash(contentUri, trashedAt)
+                }
+            }
         }
 
     override suspend fun restoreFromTrash(contentUri: String) =

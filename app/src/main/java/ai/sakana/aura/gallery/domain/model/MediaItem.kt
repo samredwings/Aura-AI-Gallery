@@ -15,6 +15,8 @@ data class MediaItem(
     val relativePath: String = "",
     val durationMillis: Long = 0L,
     val isTrashed: Boolean = false,
+    val isAuraTrashed: Boolean = false,
+    val isSystemTrashed: Boolean? = null,
     val trashedAtEpochMillis: Long = 0L,
     val dateModifiedEpochMillis: Long = 0L,
     /** MEDIA_STORE rows require current collection access; PICKER rows keep their explicit URI grant. */

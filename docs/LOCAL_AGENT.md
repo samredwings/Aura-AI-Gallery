@@ -105,7 +105,7 @@ This is targeted inpainting, not general prompt-driven image generation. The Edi
 
 ## 3. Chat, skills and media-version persistence
 
-The current Room database is version 17. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
+The current Room database is version 18. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
@@ -113,7 +113,7 @@ The current Room database is version 17. Local Agent tool proposals are stored i
 
 Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds Generation Intelligence persistence; 12→13 adds pending Agent actions; 13→14 adds character references; 14→15 adds message attachment references and a draft edit-job table; 15→16 adds Agent memories; 16→17 removes the unused edit-job table while preserving attachments and memories. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
-The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/17.json.
+The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/18.json.
 
 ## 4. Implementation map
 

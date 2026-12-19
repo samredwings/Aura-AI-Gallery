@@ -33,6 +33,46 @@ class MediaStoreRefreshMergerTest {
     }
 
     @Test
+    fun providerSystemTrashIsMergedIntoRecentlyDeletedState() {
+        val fresh = mediaItem().copy(isSystemTrashed = true)
+
+        val result = MediaStoreRefreshMerger.merge(
+            freshItems = listOf(fresh),
+            existingByUri = emptyMap(),
+            nowEpochMillis = 9_000L,
+        ).single()
+
+        assertTrue(result.isTrashed)
+        assertEquals(false, result.isAuraTrashed)
+        assertEquals(true, result.isSystemTrashed)
+        assertEquals(9_000L, result.trashedAtEpochMillis)
+    }
+
+    @Test
+    fun providerRestoreClearsSystemTrashButKeepsAnIndependentAuraTombstone() {
+        val fresh = mediaItem().copy(isSystemTrashed = false)
+        val existing = refreshState(
+            trashed = true,
+            trashedAt = 3_000L,
+            sizeBytes = fresh.sizeBytes,
+            modifiedAt = fresh.dateModifiedEpochMillis,
+            sha256 = null,
+            perceptualHash = null,
+        ).copy(isAuraTrashed = true, isSystemTrashed = true)
+
+        val result = MediaStoreRefreshMerger.merge(
+            freshItems = listOf(fresh),
+            existingByUri = mapOf(fresh.contentUri to existing),
+            nowEpochMillis = 9_000L,
+        ).single()
+
+        assertTrue(result.isTrashed)
+        assertTrue(result.isAuraTrashed)
+        assertEquals(false, result.isSystemTrashed)
+        assertEquals(3_000L, result.trashedAtEpochMillis)
+    }
+
+    @Test
     fun contentHashCacheIsInvalidatedWhenFileSizeChanges() {
         val fresh = mediaItem(sizeBytes = 1_001L, modifiedAt = 2_000L)
         val existing = refreshState(
@@ -121,6 +161,7 @@ class MediaStoreRefreshMergerTest {
         id = id,
         isFavorite = favorite,
         isTrashed = trashed,
+        isAuraTrashed = trashed,
         trashedAtEpochMillis = trashedAt,
         sha256Hash = sha256,
         perceptualHash = perceptualHash,

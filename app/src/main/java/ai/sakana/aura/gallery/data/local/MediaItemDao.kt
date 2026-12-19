@@ -57,9 +57,12 @@ interface MediaItemDao {
     @Query("UPDATE media_items SET isFavorite = CASE WHEN isFavorite = 1 THEN 0 ELSE 1 END WHERE contentUri = :contentUri")
     suspend fun toggleFavorite(contentUri: String)
 
-    @Query("UPDATE media_items SET isTrashed = 1, trashedAtEpochMillis = :trashedAt WHERE contentUri = :contentUri")
-    suspend fun moveToTrash(contentUri: String, trashedAt: Long)
+    @Query("UPDATE media_items SET isTrashed = 1, isAuraTrashed = 1, trashedAtEpochMillis = :trashedAt WHERE contentUri = :contentUri")
+    suspend fun moveToAuraTrash(contentUri: String, trashedAt: Long)
 
-    @Query("UPDATE media_items SET isTrashed = 0, trashedAtEpochMillis = 0 WHERE contentUri = :contentUri")
+    @Query("UPDATE media_items SET isTrashed = 1, isSystemTrashed = 1, trashedAtEpochMillis = :trashedAt WHERE contentUri = :contentUri")
+    suspend fun moveToSystemTrash(contentUri: String, trashedAt: Long)
+
+    @Query("UPDATE media_items SET isTrashed = 0, isAuraTrashed = 0, isSystemTrashed = 0, trashedAtEpochMillis = 0 WHERE contentUri = :contentUri")
     suspend fun restoreFromTrash(contentUri: String)
 }

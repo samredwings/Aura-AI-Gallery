@@ -48,7 +48,7 @@ class MediaItemDaoTest {
 
         assertEquals(1, dao.countAvailableNotTrashed())
 
-        dao.moveToTrash(available.contentUri, trashedAt = 9_000L)
+        dao.moveToAuraTrash(available.contentUri, trashedAt = 9_000L)
 
         assertEquals(0, dao.countAvailableNotTrashed())
     }
@@ -131,7 +131,7 @@ class MediaItemDaoTest {
         val media = mediaItem()
         dao.upsertAll(listOf(media))
 
-        dao.moveToTrash(media.contentUri, trashedAt = 5_000L)
+        dao.moveToAuraTrash(media.contentUri, trashedAt = 5_000L)
 
         assertTrue(dao.observeAvailable().first().isEmpty())
         assertTrue(dao.observeTrashed().first().single().isTrashed)

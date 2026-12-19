@@ -343,6 +343,14 @@ Required tests:
 - API-level policy paths for legacy and modern Android versions;
 - original URI and file bytes remain intact for reversible trash.
 
+Implementation progress (2026-12-19):
+- API 30+ shared MediaStore items now use `MediaStore.createTrashRequest` and `StartIntentSenderForResult`; Room is updated only after Android returns approval. Restore uses the same system approval path with `isTrashed = false`.
+- Android versions below API 30 and non-MediaStore/Photo Picker URIs use explicitly labelled Aura-only recovery. Recently Deleted shows whether each row is Android system trash or Aura-only; it no longer implies that Aura-only items have been moved into the device trash.
+- MediaStore scans request `QUERY_ARG_MATCH_TRASHED = MATCH_INCLUDE` and read `IS_TRASHED`, allowing the Room refresh to reconcile external trash/restore state rather than losing system-trashed rows.
+- Room schema v18 stores Aura-owned and nullable system-owned trash state separately. Migration 17→18 maps existing `isTrashed` rows to Aura-only recovery and preserves their timestamps.
+- Unit coverage added for API eligibility, legacy query policy, Aura/system state merge and de-duplication. A v17→v18 migration instrumentation test is added. Local emulator execution is unavailable in this workspace; API 34/36 migration CI and real Android consent-dialog behavior remain verification gates.
+- The implementation does not permanently delete media. Denied/cancelled Android approval leaves system-managed items in the main library or Recently Deleted, as appropriate. Process recreation is reconciled from MediaStore on the next refresh; interactive process-death behavior still requires device acceptance.
+
 Exit criteria:
 - Aura UI state matches MediaStore state.
 - A trashed item disappears from the normal library and appears in Recently Deleted.
@@ -512,7 +520,7 @@ The following projects were reviewed as design references, not as drop-in depend
 
 ## 9. Status ledger
 
-Status snapshot: 2026-12-19 (UTC). Wave 1 source repairs for bitmap ownership and video duration fallback are implemented and pass local Android quality gates. Wave 2 native structured tool-call integration is implemented and pushed with focused tests. Wave 3 model import deduplication and manifest provenance are implemented and pushed; full Android quality gates pass locally. Remote CI and physical-model/device capability acceptance remain pending.
+Status snapshot: 2026-12-19 (UTC). Wave 5 system-trash integration is implemented locally, with emulator and physical-device acceptance still outstanding. Wave 1 source repairs for bitmap ownership and video duration fallback are implemented and pass local Android quality gates. Wave 2 native structured tool-call integration is implemented and pushed with focused tests. Wave 3 model import deduplication and manifest provenance are implemented and pushed; full Android quality gates pass locally. Remote CI and physical-model/device capability acceptance remain pending.
 
 | Issue / wave | Current status (2026-12-19) |
 |---|---|
@@ -523,7 +531,7 @@ Status snapshot: 2026-12-19 (UTC). Wave 1 source repairs for bitmap ownership an
 | MODEL-01 import deduplication | Implemented and pushed — same-content imports compare incoming SHA-256 with stored identity and actual installed file hash; duplicate copies are discarded without replacing the installed model. Manifest/import tests and full Android quality gates pass locally. |
 | MODEL-02 model manifest/capability qualification | Manifest implemented and pushed — versioned record includes source filename, installed filename, byte count, SHA-256, import timestamp and LiteRT-LM runtime version. Tool-calling capability is explicitly UNVERIFIED until a real model/device probe passes; manifest tests and full Android quality gates pass locally. |
 | AGENT-02 lifecycle/retention | Implemented and pushed — unload causes are explicit/reason-coded; idle preference applies only to ordinary idle cleanup; background/memory-pressure overrides are logged and covered by policy tests. Full local Android gates pass on JDK 21; physical-device lifecycle acceptance pending |
-| GALLERY-01 MediaStore trash/restore verification | Open |
+| GALLERY-01 MediaStore trash/restore verification | Implemented in source — API 30+ trash/restore uses Android user approval; legacy/Picker items are explicitly Aura-only; Room v18 separates state and scans include provider trash. Policy/query/merge tests pass locally and v17→v18 migration instrumentation is added. API34/36 CI, interactive consent, process recreation and physical-device acceptance remain open. |
 | PERF-01 / PERF-02 performance and memory validation | Open |
 | DIAG-01 diagnostic observability | Open |
 | Physical-device and release acceptance | Open |

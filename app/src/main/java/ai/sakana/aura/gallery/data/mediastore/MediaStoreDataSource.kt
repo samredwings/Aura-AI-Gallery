@@ -49,18 +49,24 @@ class MediaStoreDataSource @Inject constructor(
             add(MediaStore.MediaColumns.HEIGHT)
             add(bucketColumn)
             add(folderColumn)
+            if (Build.VERSION.SDK_INT >= 30) add(MediaStore.MediaColumns.IS_TRASHED)
             if (mediaType == "VIDEO") add(MediaStore.Video.Media.DURATION)
         }.toTypedArray()
         val result = mutableListOf<MediaItemEntity>()
 
         return try {
-            val cursor = context.contentResolver.query(
-                collection,
-                projection,
-                null,
-                null,
-                MediaStore.MediaColumns.DATE_ADDED + " DESC",
-            ) ?: return CollectionScan(emptyList(), completed = false)
+            val queryArgs = MediaStoreQueryPolicy.buildQueryArgs(Build.VERSION.SDK_INT)
+            val cursor = if (queryArgs != null) {
+                context.contentResolver.query(collection, projection, queryArgs, null)
+            } else {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    null,
+                    null,
+                    MediaStore.MediaColumns.DATE_ADDED + " DESC",
+                )
+            } ?: return CollectionScan(emptyList(), completed = false)
 
             cursor.use {
                 val idIndex = it.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
@@ -74,6 +80,11 @@ class MediaStoreDataSource @Inject constructor(
                 val heightIndex = it.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
                 val bucketIndex = it.getColumnIndex(bucketColumn)
                 val folderIndex = it.getColumnIndex(folderColumn)
+                val systemTrashedIndex = if (Build.VERSION.SDK_INT >= 30) {
+                    it.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+                } else {
+                    -1
+                }
                 val durationIndex = if (mediaType == "VIDEO") {
                     it.getColumnIndex(MediaStore.Video.Media.DURATION)
                 } else {
@@ -98,6 +109,8 @@ class MediaStoreDataSource @Inject constructor(
                         ?: relativePath.trimEnd('/').substringAfterLast('/').ifBlank { "Other" }
                     val contentUri = ContentUris.withAppendedId(collection, mediaStoreId)
                     val modifiedSeconds = if (modifiedIndex >= 0 && !it.isNull(modifiedIndex)) it.getLong(modifiedIndex) else 0L
+                    val systemTrashed = systemTrashedIndex.takeIf { index -> index >= 0 && !it.isNull(index) }
+                        ?.let { index -> it.getInt(index) != 0 }
 
                     result += MediaItemEntity(
                         volumeName = "external",
@@ -118,6 +131,7 @@ class MediaStoreDataSource @Inject constructor(
                         relativePath = relativePath,
                         durationMillis = durationIndex.takeIf { index -> index >= 0 && !it.isNull(index) }
                             ?.let(it::getLong)?.coerceAtLeast(0L) ?: 0L,
+                        isSystemTrashed = systemTrashed,
                         dateModifiedEpochMillis = modifiedSeconds.coerceAtLeast(0L) * 1_000L,
                     )
                 }

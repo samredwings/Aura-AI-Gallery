@@ -339,11 +339,11 @@ class GalleryViewModel @Inject constructor(
         }
     }
 
-    fun moveToTrash(contentUri: String) {
+    fun moveToTrash(contentUri: String, systemTrashApproved: Boolean = false) {
         viewModelScope.launch {
             try {
-                moveToTrashUseCase.invoke(contentUri)
-                Timber.i("Media item moved to Aura trash")
+                moveToTrashUseCase.invoke(contentUri, systemTrashApproved)
+                Timber.i(if (systemTrashApproved) "Media item moved to Android system trash" else "Media item moved to Aura-only trash")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

@@ -114,6 +114,37 @@ class AuraGalleryDatabaseMigrationTest {
     }
 
     @Test
+    fun migration17To18_preservesLegacyAuraTrashAndSeparatesSystemTrashState() {
+        val uri = "content://media/external/images/media/1718"
+        helper.createDatabase(TEST_DATABASE, 17).apply {
+            insertMedia(uri)
+            execSQL("UPDATE media_items SET isTrashed = 1, trashedAtEpochMillis = 1700000000000 WHERE contentUri = '$uri'")
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            18,
+            true,
+            AuraGalleryDatabase.MIGRATION_17_18,
+        )
+        try {
+            migrated.query(
+                "SELECT isTrashed, isAuraTrashed, isSystemTrashed, trashedAtEpochMillis FROM media_items WHERE contentUri = ?",
+                arrayOf(uri),
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals(1, cursor.getInt(1))
+                assertTrue("Legacy Aura trash must not be mistaken for Android system trash", cursor.isNull(2))
+                assertEquals(1_700_000_000_000L, cursor.getLong(3))
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
     fun migration11To12_addsGenerationIntelligenceWithoutChangingExistingMedia() {
         helper.createDatabase(TEST_DATABASE, 11).apply {
             insertMedia("content://aura/migration-v11-v12")

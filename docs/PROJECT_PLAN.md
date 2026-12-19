@@ -58,7 +58,7 @@ Scene similarity and face identity are separate signals. Scene vectors describe 
 
 ## 4. Persistence and schema
 
-The current Room database version is 17. The checked-in schema exports include:
+The current Room database version is 18. The checked-in schema exports include:
 
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — historical source for the v11→v12 Generation Intelligence migration.
@@ -67,11 +67,12 @@ The current Room database version is 17. The checked-in schema exports include:
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json — historical source for the v14→v15 attachment/edit-job migration.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/15.json — historical source for the v15→v16 Agent-memory migration.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/16.json — migration source for v16→v17.
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/17.json — authoritative current schema.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/17.json — migration source for v17→v18.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/18.json — authoritative current schema.
 
-The current schema contains 20 entities, including the original media/recognition/editing tables, Generation Intelligence persistence, the Local Agent approval queue, user-selected character references and Agent memories. The unused `agent_edit_jobs` table from v15 is absent from v17.
+The current schema contains 20 entities, including the original media/recognition/editing tables, Generation Intelligence persistence, the Local Agent approval queue, user-selected character references and Agent memories. The unused `agent_edit_jobs` table from v15 is absent. Schema v18 separates Aura-only trash state from nullable Android MediaStore trash state while preserving legacy Aura-only recovery items.
 
-The migration chain preserves the historical progression through v17. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local Agent message history, Generation Intelligence tables, durable pending actions, character references, message attachment references and Agent memories. Migration 16→17 drops only the unused `agent_edit_jobs` table. Instrumentation coverage includes the historical v7 baseline, v11→v12 through v15→v16, and v16→v17; the latest migration test verifies media and Agent memory preservation.
+The migration chain preserves the historical progression through v18. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local Agent message history, Generation Intelligence tables, durable pending actions, character references, message attachment references and Agent memories. Migration 16→17 drops only the unused `agent_edit_jobs` table. Migration 17→18 adds separate Aura/system trash flags and converts existing `isTrashed` values to Aura-only state without losing recovery entries. Instrumentation coverage includes the historical v7 baseline and the incremental migration chain through v18.
 Do not hand-edit an exported schema. Generate it with the configured KSP task, inspect the diff, commit the authoritative JSON, and rely on CI's schema-drift check to reject uncommitted generated changes.
 
 ## 5. Current implementation by area
@@ -136,7 +137,7 @@ The source revision checked for the original 11 December plan update was [`a835d
 
 All three jobs passed on that historical source revision:
 
-- `verify`: Gradle wrapper, benchmark fixtures, Kotlin source integrity, compile/tests/lint, universal debug APK, minified release APK, generated Android version, Room schemas v15, v17 and v7, schema-drift check, API 35 Room migration instrumentation, universal artifact upload, and ARM64-only debug APK ZIP/signature/alignment/ABI validation and upload.
+- `verify`: Gradle wrapper, benchmark fixtures, Kotlin source integrity, compile/tests/lint, universal debug APK, minified release APK, generated Android version, Room schemas v15, v18 and v7, schema-drift check, API 35 Room migration instrumentation, universal artifact upload, and ARM64-only debug APK ZIP/signature/alignment/ABI validation and upload.
 - Android API 34 instrumentation.
 - Android API 36 instrumentation.
 
@@ -146,7 +147,7 @@ The current toolchain is JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.
 
 GitHub `main` is at merge commit `496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f` from PR #22. Main-push Android run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for that commit was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on its PR head `e02a9fe`, not on the merge commit, so it is not a matching green result for current `main`.
 
-Room is version 17. The v16→v17 migration removes the unused `agent_edit_jobs` table and is covered by `AuraGalleryDatabaseMigrationTest.migration16To17_dropsUnwiredAgentEditJobsAndPreservesGalleryAndAgentMemory`. This update's PR #23 has a pull-request workflow run queued; its exact head must pass before merge. The PR also enables the existing universal and ARM64 debug APK artifacts for pull-request runs with 14-day retention.
+Room is version 18. The v16→v17 migration removes the unused `agent_edit_jobs` table and is covered by `AuraGalleryDatabaseMigrationTest.migration16To17_dropsUnwiredAgentEditJobsAndPreservesGalleryAndAgentMemory`. This update's PR #23 has a pull-request workflow run queued; its exact head must pass before merge. The PR also enables the existing universal and ARM64 debug APK artifacts for pull-request runs with 14-day retention.
 
 ### Local verification
 

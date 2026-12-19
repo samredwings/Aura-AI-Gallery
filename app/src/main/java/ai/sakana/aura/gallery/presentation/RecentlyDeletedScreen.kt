@@ -90,7 +90,7 @@ import java.util.Locale
 import timber.log.Timber
 
 @Composable
-internal fun RecentlyDeletedScreen(items: List<MediaItem>, onBack: () -> Unit, onRestore: (String) -> Unit, onOpen: (MediaItem) -> Unit) {
+internal fun RecentlyDeletedScreen(items: List<MediaItem>, onBack: () -> Unit, onRestore: (MediaItem) -> Unit, onOpen: (MediaItem) -> Unit) {
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to albums", tint = AuraTokens.Paper) }
@@ -98,7 +98,7 @@ internal fun RecentlyDeletedScreen(items: List<MediaItem>, onBack: () -> Unit, o
         }
         InfoRule(
             title = "Aura recovery area",
-            message = "These items are hidden from Aura’s main timeline. The original files remain in their device folders; restoring them makes them visible here again.",
+            message = "Android system-trash items are managed by your device and require Android approval to restore. Aura-only items are hidden only here; their originals remain in device storage.",
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
         )
         if (items.isEmpty()) {
@@ -110,9 +110,9 @@ internal fun RecentlyDeletedScreen(items: List<MediaItem>, onBack: () -> Unit, o
                         AsyncImage(model = item.contentUri.toUri(), contentDescription = null, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).clickable { onOpen(item) }, contentScale = ContentScale.Crop)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(item.displayName ?: if (item.isVideo) "Video" else "Photo", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${item.bucketName} · ${Formatter.formatShortFileSize(LocalContext.current, item.sizeBytes)}", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                            Text("${if (item.isSystemTrashed == true) "Android system trash" else "Aura-only"} · ${item.bucketName} · ${Formatter.formatShortFileSize(LocalContext.current, item.sizeBytes)}", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, maxLines = 2)
                         }
-                        TextButton(onClick = { onRestore(item.contentUri) }) { Text("Restore") }
+                        TextButton(onClick = { onRestore(item) }) { Text("Restore") }
                     }
                 }
             }
