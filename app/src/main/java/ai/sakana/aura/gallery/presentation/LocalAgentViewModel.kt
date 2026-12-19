@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
+import ai.sakana.aura.gallery.data.agent.AgentCustomModelManifest
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.agent.ColabHealthPolicy
 import ai.sakana.aura.gallery.data.agent.ColabEndpointRules
@@ -114,6 +115,7 @@ data class LocalAgentUiState(
     val selectedModelName: String = AgentModelCatalog.LOCAL_LLM.displayName,
     val selectedModelSizeBytes: Long = 0L,
     val selectedModelIsCustom: Boolean = false,
+    val selectedModelManifest: AgentCustomModelManifest? = null,
     val isImportingModel: Boolean = false,
     val modelRuntimeStatus: String? = null,
     val colabUrl: String = "",
@@ -843,6 +845,7 @@ class LocalAgentViewModel @Inject constructor(
                         selectedModelName = selection.displayName,
                         selectedModelSizeBytes = selection.sizeBytes,
                         selectedModelIsCustom = true,
+                        selectedModelManifest = selection.manifest,
                         llmDownload = AgentDownloadState("Imported", 100),
                         modelRuntimeStatus = "Imported · checking device memory",
                         isImportingModel = false,
@@ -1219,6 +1222,7 @@ class LocalAgentViewModel @Inject constructor(
                 selectedModelName = selection.displayName,
                 selectedModelSizeBytes = selection.sizeBytes,
                 selectedModelIsCustom = selection.isCustom,
+                selectedModelManifest = selection.manifest,
             )
         }
     }
@@ -1230,6 +1234,7 @@ class LocalAgentViewModel @Inject constructor(
                 selectedModelName = selection.displayName,
                 selectedModelSizeBytes = selection.sizeBytes,
                 selectedModelIsCustom = selection.isCustom,
+                selectedModelManifest = selection.manifest,
             )
         }
     }
