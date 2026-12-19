@@ -114,6 +114,52 @@ class AgentConversationOrchestratorTest {
 
 
     @Test
+    fun nativeToolResultsAreSanitizedAndReturnedThroughTheNativeConversationPath() = runBlocking {
+        var received: List<Pair<String, String>>? = null
+        val orchestrator = AgentConversationOrchestrator(
+            sendNativeToolResponses = { results ->
+                received = results
+                AgentConversationTurn("I found one matching photo.")
+            },
+            sendPrompt = { error("Native tool response should be used") },
+        )
+
+        val response = orchestrator.continueAfterToolResults(
+            results = listOf("search_media" to """{"ok":true,"count":1,"result":"one photo"}"""),
+            originalUserPrompt = "Find my summer photo",
+        )
+
+        assertEquals("I found one matching photo.", response.message)
+        assertTrue(received!!.single().second.contains("could not validate") || received!!.single().second.contains("one photo"))
+        assertTrue(received!!.single().second.startsWith("{"))
+    }
+
+    @Test
+    fun nativeStructuredToolCallsBecomeTheSameReviewableActionsAsLegacyJson() = runBlocking {
+        val orchestrator = AgentConversationOrchestrator(
+            streamTurnPrompt = { _, onDelta ->
+                onDelta("I found your photos.")
+                AgentConversationTurn(
+                    text = "I found your photos.",
+                    toolCalls = listOf(
+                        ai.sakana.aura.gallery.domain.agent.AgentNativeToolCall(
+                            "search_media",
+                            mapOf("query" to "summer", "media_type" to "photo"),
+                        ),
+                    ),
+                )
+            },
+            sendPrompt = { error("Structured stream should be used") },
+        )
+
+        val response = orchestrator.respondToUserPrompt("Find summer photos", emptyList())
+
+        assertEquals("I found your photos.", response.message)
+        assertEquals("search_media", response.actions.single().tool)
+        assertEquals("summer", response.actions.single().arguments["query"])
+    }
+
+    @Test
     fun streamsDeltasWhileStillParsingTheCompleteValidatedResponse() = runBlocking {
         val deltas = mutableListOf<String>()
         val responseJson = """{"message":"I found three photos.","actions":[]}"""
