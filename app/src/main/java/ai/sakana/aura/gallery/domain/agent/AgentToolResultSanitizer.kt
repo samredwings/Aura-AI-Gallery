@@ -28,6 +28,12 @@ object AgentToolResultSanitizer {
     private val suggestionKeys = setOf("group_index", "count", "start_time", "end_time", "media")
     private val suggestionMediaKeys = setOf("uri", "name")
 
+    /** Returns one validated result object for LiteRT-LM's native ToolResponse content. */
+    fun sanitizeForNativeToolResponse(tool: String, rawResult: String): String {
+        val entries = JsonParser.parseString(serialize(listOf(tool to rawResult))).asJsonArray
+        return entries.single().asJsonObject.getAsJsonObject("result").toString()
+    }
+
     fun serialize(results: List<Pair<String, String>>): String {
         val entries = JsonArray()
         results.take(AgentResponseParser.MAX_ACTIONS).forEach { (tool, rawResult) ->
