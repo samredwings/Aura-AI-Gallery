@@ -176,6 +176,21 @@ class AgentConversationGatewayTest {
     }
 
     @Test
+    fun forwardsApprovedToolResponsesAndPreservesTheNativeFollowUpTurn() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val session = runtime.sessions.single()
+        session.toolResponseTurn = AgentConversationTurn("The requested search is complete.")
+        val results = listOf("search_media" to """{"ok":true,"count":1}""")
+
+        val response = gateway.sendToolResponses(results)
+
+        assertEquals(results, session.receivedToolResponses)
+        assertEquals("The requested search is complete.", response?.text)
+    }
+
+    @Test
     fun cancellingGenerationCancelsAndDiscardsTheActiveSession() {
         val runtime = FakeRuntime()
         val gateway = AgentConversationGateway(runtime)
@@ -225,7 +240,13 @@ class AgentConversationGatewayTest {
         var closed = false
         var cancelled = false
         var tokenCount: Int? = null
+        var receivedToolResponses: List<Pair<String, String>>? = null
+        var toolResponseTurn: AgentConversationTurn? = null
         override fun currentTokenCount(): Int? = tokenCount
+        override suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
+            receivedToolResponses = results
+            return toolResponseTurn
+        }
         override suspend fun sendMessage(prompt: String): String {
             check(!closed) { "Session is closed" }
             return responder(prompt)
