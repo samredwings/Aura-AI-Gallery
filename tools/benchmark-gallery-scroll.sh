@@ -6,6 +6,8 @@ ACTIVITY_NAME="ai.sakana.aura.gallery.MainActivity"
 DEFAULT_APK="app/build/outputs/apk/debug/app-debug.apk"
 APK_PATH="${1:-$DEFAULT_APK}"
 SWIPES_PER_DIRECTION="${AURA_BENCHMARK_SWIPES:-100}"
+MEASUREMENT_PASSES="${AURA_BENCHMARK_PASSES:-3}"
+WARMUP_SWIPES_PER_DIRECTION="${AURA_BENCHMARK_WARMUP_SWIPES:-20}"
 MIN_LIBRARY_ITEMS="${AURA_BENCHMARK_MIN_MEDIA_ITEMS:-1000}"
 SWIPE_DURATION_MS="${AURA_BENCHMARK_SWIPE_DURATION_MS:-450}"
 WAIT_AFTER_LAUNCH_SECONDS="${AURA_BENCHMARK_WAIT_SECONDS:-12}"
@@ -20,6 +22,10 @@ command -v adb >/dev/null 2>&1 || fail "adb was not found. Install Android Platf
 [[ -f "$APK_PATH" ]] || fail "APK not found at '$APK_PATH'. Pass the downloaded debug APK path as the first argument."
 [[ "$SWIPES_PER_DIRECTION" =~ ^[0-9]+$ ]] || fail "AURA_BENCHMARK_SWIPES must be a positive integer."
 (( SWIPES_PER_DIRECTION > 0 )) || fail "AURA_BENCHMARK_SWIPES must be greater than zero."
+[[ "$MEASUREMENT_PASSES" =~ ^[0-9]+$ ]] || fail "AURA_BENCHMARK_PASSES must be an integer."
+(( MEASUREMENT_PASSES >= 3 )) || fail "At least three measured passes are required."
+[[ "$WARMUP_SWIPES_PER_DIRECTION" =~ ^[0-9]+$ ]] || fail "AURA_BENCHMARK_WARMUP_SWIPES must be a positive integer."
+(( WARMUP_SWIPES_PER_DIRECTION > 0 )) || fail "AURA_BENCHMARK_WARMUP_SWIPES must be greater than zero."
 [[ "$MIN_LIBRARY_ITEMS" =~ ^[0-9]+$ ]] || fail "AURA_BENCHMARK_MIN_MEDIA_ITEMS must be a positive integer."
 (( MIN_LIBRARY_ITEMS > 0 )) || fail "AURA_BENCHMARK_MIN_MEDIA_ITEMS must be greater than zero."
 [[ "$SWIPE_DURATION_MS" =~ ^[0-9]+$ ]] || fail "AURA_BENCHMARK_SWIPE_DURATION_MS must be an integer."
@@ -77,28 +83,53 @@ Aura has been launched. On the phone:
   2. Set the Library filter to "All media", then wait for the full grid to finish loading.
   3. The app will report the actual number of items in each scroll sample; the benchmark enforces a minimum of ${MIN_LIBRARY_ITEMS}.
 
-The benchmark will perform ${SWIPES_PER_DIRECTION} downward swipes and then the same number upward.
-It reads the app's PERF metric=scroll_jank log entries and checks the 95% within-16-ms target.
+The benchmark first performs ${WARMUP_SWIPES_PER_DIRECTION} warm-up swipes per direction (not included in scoring),
+then records ${MEASUREMENT_PASSES} independent passes of ${SWIPES_PER_DIRECTION} swipes down and up each.
+The pass-aware analyzer requires samples in every pass and checks the combined 95% within-16-ms target.
 PROMPT
 read -r -p "Press Enter when the Library grid is ready, or Ctrl-C to cancel: " </dev/tty
 
-printf '\nRunning %s down + %s up swipes...\n' "$SWIPES_PER_DIRECTION" "$SWIPES_PER_DIRECTION"
-for direction in down up; do
-    for (( swipe = 1; swipe <= SWIPES_PER_DIRECTION; swipe++ )); do
-        if [[ "$direction" == "down" ]]; then
-            "${ADB[@]}" shell input swipe "$X" "$START_Y" "$X" "$END_Y" "$SWIPE_DURATION_MS"
-        else
-            "${ADB[@]}" shell input swipe "$X" "$END_Y" "$X" "$START_Y" "$SWIPE_DURATION_MS"
-        fi
-        sleep 0.20
-    done
-done
-sleep 2
+# Preserve cold-start and MediaStore scan diagnostics before discarding warm-up frames.
 "${ADB[@]}" logcat -d -v time > "$LOG_FILE"
+
+run_swipes() {
+    local swipe_count="$1"
+    local direction
+    local swipe
+    for direction in down up; do
+        for (( swipe = 1; swipe <= swipe_count; swipe++ )); do
+            if [[ "$direction" == "down" ]]; then
+                "${ADB[@]}" shell input swipe "$X" "$START_Y" "$X" "$END_Y" "$SWIPE_DURATION_MS"
+            else
+                "${ADB[@]}" shell input swipe "$X" "$END_Y" "$X" "$START_Y" "$SWIPE_DURATION_MS"
+            fi
+            sleep 0.20
+        done
+    done
+}
+
+printf '\nRunning warm-up: %s down + %s up swipes (excluded from scoring)...\n' \
+    "$WARMUP_SWIPES_PER_DIRECTION" "$WARMUP_SWIPES_PER_DIRECTION"
+run_swipes "$WARMUP_SWIPES_PER_DIRECTION"
+sleep 2
+"${ADB[@]}" logcat -c
+
+for (( pass = 1; pass <= MEASUREMENT_PASSES; pass++ )); do
+    printf '\nStarting measurement pass %s/%s: %s down + %s up swipes...\n' \
+        "$pass" "$MEASUREMENT_PASSES" "$SWIPES_PER_DIRECTION" "$SWIPES_PER_DIRECTION"
+    printf 'AURA_BENCHMARK_PASS pass=%s\n' "$pass" >> "$LOG_FILE"
+    run_swipes "$SWIPES_PER_DIRECTION"
+    # Let Compose report the final scroll state and stop FrameMetrics collection.
+    sleep 2
+    "${ADB[@]}" logcat -d -v time >> "$LOG_FILE"
+    "${ADB[@]}" logcat -c
+ done
+sleep 1
 
 printf '\nPerformance log entries:\n'
 grep -F 'PERF metric=' "$LOG_FILE" || true
 printf '\nFull log saved to: %s\n' "$LOG_FILE"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-awk -v minimum_media_items="$MIN_LIBRARY_ITEMS" -f "$SCRIPT_DIR/analyze-gallery-scroll.awk" "$LOG_FILE"
+awk -v minimum_media_items="$MIN_LIBRARY_ITEMS" -v minimum_passes="$MEASUREMENT_PASSES" \
+    -f "$SCRIPT_DIR/analyze-gallery-scroll.awk" "$LOG_FILE"

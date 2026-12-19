@@ -27,9 +27,9 @@ From the repository root, connect one device and run:
 
     bash tools/benchmark-gallery-scroll.sh /path/to/app-debug.apk
 
-The script installs the APK without clearing app data, opens Aura, pauses for permission/library setup, performs 100 downward and 100 upward grid swipes, saves the complete log to the system temporary directory and passes it to tools/analyze-gallery-scroll.awk.
+The script installs the APK without clearing app data, opens Aura, pauses for permission/library setup, performs a 20-down/20-up warm-up (excluded from scoring), then captures three independent measured passes of 100 downward and 100 upward grid swipes each. It preserves cold-start/scan diagnostics from the launch log, clears warm-up frame samples, and appends a pass marker plus that pass's frame metrics to the saved log.
 
-Each frame sample records the active grid item count. The script fails if the sample is missing, the minimum observed grid count is below 1,000, there are no frame samples, or fewer than 95% of sampled frames are within 16 ms.
+Each frame sample records the active grid item count. The analyzer ignores unmarked/warm-up samples, requires frame metrics in all three measured passes, fails if any sample is missing its media count, rejects a minimum observed grid count below 1,000, and requires at least 95% of all measured frames to complete within 16 ms.
 
 For multiple connected devices, select one explicitly:
 
@@ -37,7 +37,9 @@ For multiple connected devices, select one explicitly:
 
 Optional environment settings:
 
-- AURA_BENCHMARK_SWIPES=100 — swipes per direction.
+- AURA_BENCHMARK_SWIPES=100 — swipes per direction, per measured pass.
+- AURA_BENCHMARK_PASSES=3 — independent measured passes; values below three are rejected.
+- AURA_BENCHMARK_WARMUP_SWIPES=20 — warm-up swipes per direction, excluded from scoring.
 - AURA_BENCHMARK_MIN_MEDIA_ITEMS=1000 — minimum active grid size.
 - AURA_BENCHMARK_SWIPE_DURATION_MS=450 — gesture duration.
 - AURA_BENCHMARK_WAIT_SECONDS=12 — initial launch wait.
@@ -56,7 +58,7 @@ For every device/API combination, keep the full log and record:
 - Total frame sample count and percentage within 16 ms.
 - Peak heap and any crash, dropped-frame or thermal symptoms.
 
-Run at least three passes after a warm-up pass. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and interactive permission behavior is verified on API 33, 34 and 36. Local-model RAM/app-heap/ABI eligibility is a separate gate; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
+The benchmark enforces one warm-up pass followed by at least three independently marked measured passes. Do not combine debug and release results. The acceptance gate remains open until the 95% target is met on representative physical hardware and interactive permission behavior is verified on API 33, 34 and 36. Local-model RAM/app-heap/ABI eligibility is a separate gate; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md).
 
 ## Latest repeat — 13 December 2026 (emulator only)
 
