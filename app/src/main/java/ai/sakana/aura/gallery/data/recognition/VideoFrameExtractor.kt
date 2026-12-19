@@ -65,10 +65,13 @@ class VideoFrameExtractor @Inject constructor(
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, Uri.parse(item.contentUri))
-            val durationMs = item.durationMillis.takeIf { it > 0L }
-                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                ?: 0L
-            if (durationMs <= 0L) throw IOException("Video duration could not be read.")
+            val retrieverDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            val knownDuration = VideoDurationResolver.resolve(item.durationMillis, retrieverDuration, null)
+            val durationMs = knownDuration ?: VideoDurationResolver.resolve(
+                item.durationMillis,
+                retrieverDuration,
+                VideoDurationResolver.readVideoTrackDurationMicros(context, Uri.parse(item.contentUri)),
+            ) ?: throw IOException("Video duration could not be read from MediaStore, MediaMetadataRetriever, or its video track.")
             if (VideoIndexingDurationPolicy.shouldSkip(durationMs, allowLargeVideos)) {
                 throw MediaAnalysisSkippedException("Video is longer than the 10-minute initial indexing limit.")
             }
