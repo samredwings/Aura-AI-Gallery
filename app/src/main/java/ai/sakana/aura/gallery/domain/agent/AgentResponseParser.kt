@@ -1,10 +1,13 @@
 package ai.sakana.aura.gallery.domain.agent
 
 import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 
 /** Structured responses from the local LLM are parsed as data; no generated code is evaluated. */
 data class AgentAction(val tool: String, val arguments: Map<String, String>)
 data class AgentResponse(val message: String, val actions: List<AgentAction>)
+
+data class AgentNativeToolCall(val name: String, val arguments: Map<String, Any?>)
 
 object AgentResponseParser {
     private val allowedTools = setOf(
@@ -14,6 +17,34 @@ object AgentResponseParser {
     )
 
     fun isAllowedTool(tool: String): Boolean = tool in allowedTools
+
+    /** Converts SDK-native function calls into Aura's existing reviewable action contract. */
+    fun withNativeToolCalls(response: AgentResponse, toolCalls: List<AgentNativeToolCall>): AgentResponse {
+        if (toolCalls.isEmpty()) return response
+        val nativeActions = toolCalls.asSequence()
+            .take(MAX_ACTIONS)
+            .mapNotNull { call ->
+                if (!isAllowedTool(call.name)) return@mapNotNull null
+                val arguments = LinkedHashMap<String, String>()
+                call.arguments.entries.take(MAX_ARGUMENTS).forEach { (key, value) ->
+                    if (key.length !in 1..MAX_ARGUMENT_LENGTH || !key.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*"))) return@forEach
+                    val safeValue = when (value) {
+                        is String -> value.takeIf { it.length <= MAX_VALUE_LENGTH }
+                        is Number, is Boolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
+                        is JsonPrimitive -> when {
+                            value.isString -> value.asString.takeIf { it.length <= MAX_VALUE_LENGTH }
+                            value.isNumber || value.isBoolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
+                            else -> null
+                        }
+                        else -> null
+                    }
+                    if (safeValue != null) arguments[key] = safeValue
+                }
+                AgentAction(call.name, arguments)
+            }
+            .toList()
+        return response.copy(actions = (nativeActions + response.actions).distinct().take(MAX_ACTIONS))
+    }
 
     fun parse(raw: String): AgentResponse {
         val cleaned = raw.trim()
