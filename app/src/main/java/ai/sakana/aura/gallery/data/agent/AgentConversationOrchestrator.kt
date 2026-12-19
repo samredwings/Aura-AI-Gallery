@@ -11,13 +11,21 @@ import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
  */
 internal class AgentConversationOrchestrator(
     private val streamPrompt: (suspend (String, (String) -> Unit) -> String)? = null,
+    private val streamTurnPrompt: (suspend (String, (String) -> Unit) -> AgentConversationTurn)? = null,
+    private val sendNativeToolResponses: (suspend (List<Pair<String, String>>) -> AgentConversationTurn?)? = null,
     private val sendPrompt: suspend (String) -> String,
 ) {
-    private suspend fun send(prompt: String, onMessageDelta: (String) -> Unit): String {
+    private suspend fun send(prompt: String, onMessageDelta: (String) -> Unit): AgentConversationTurn {
+        val structuredStream = streamTurnPrompt
+        if (structuredStream != null) return structuredStream(prompt, onMessageDelta)
         val stream = streamPrompt
-        if (stream != null) return stream(prompt, onMessageDelta)
+        if (stream != null) return AgentConversationTurn(stream(prompt, onMessageDelta))
         return sendPrompt(prompt).also { complete -> if (complete.isNotEmpty()) onMessageDelta(complete) }
+            .let(::AgentConversationTurn)
     }
+
+    private fun parseTurn(turn: AgentConversationTurn): AgentResponse =
+        AgentResponseParser.withNativeToolCalls(AgentResponseParser.parse(turn.text), turn.toolCalls)
     suspend fun respondToUserPrompt(
         userPrompt: String,
         skills: List<Pair<String, String>>,
@@ -32,7 +40,7 @@ internal class AgentConversationOrchestrator(
             memories = memories,
             responseStyle = responseStyle,
         )
-        return AgentResponseParser.parse(send(withQwenNonThinkingMode(modelPrompt), onMessageDelta))
+        return parseTurn(send(withQwenNonThinkingMode(modelPrompt), onMessageDelta))
     }
 
     suspend fun continueAfterToolResults(
@@ -46,6 +54,14 @@ internal class AgentConversationOrchestrator(
         require(results.isNotEmpty()) { "At least one tool result is required." }
         require(originalUserPrompt.isNotBlank()) { "The original user request is required." }
         val toolResultJson = AgentToolResultSanitizer.serialize(results)
+        val nativeResults = results.map { (tool, raw) ->
+            tool to AgentToolResultSanitizer.sanitizeForNativeToolResponse(tool, raw)
+        }
+        val nativeTurn = sendNativeToolResponses?.invoke(nativeResults)
+        if (nativeTurn != null) {
+            if (nativeTurn.text.isNotEmpty()) onMessageDelta(nativeTurn.text)
+            return parseTurn(nativeTurn)
+        }
         val continuationPrompt = AgentPromptBudget.composeToolContinuation(
             toolResults = toolResultJson,
             originalUserPrompt = originalUserPrompt,
@@ -53,7 +69,7 @@ internal class AgentConversationOrchestrator(
             memories = memories,
             responseStyle = responseStyle,
         )
-        return AgentResponseParser.parse(send(withQwenNonThinkingMode(continuationPrompt), onMessageDelta))
+        return parseTurn(send(withQwenNonThinkingMode(continuationPrompt), onMessageDelta))
     }
 }
 
