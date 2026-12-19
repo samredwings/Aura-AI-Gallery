@@ -19,6 +19,7 @@ import ai.sakana.aura.gallery.data.agent.AgentModelDownloadWorker
 import ai.sakana.aura.gallery.data.agent.AgentConversationGateway
 import ai.sakana.aura.gallery.data.agent.AgentConversationOrchestrator
 import ai.sakana.aura.gallery.data.agent.AgentConversationRuntime
+import ai.sakana.aura.gallery.data.agent.AgentConversationTurn
 import ai.sakana.aura.gallery.data.agent.AgentPreferencesStore
 import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentMemoryDao
@@ -136,7 +137,12 @@ class LocalAgentViewModel @Inject constructor(
     conversationRuntime: AgentConversationRuntime,
 ) : ViewModel() {
     private val conversationGateway = AgentConversationGateway(conversationRuntime)
-    private val conversationOrchestrator = AgentConversationOrchestrator(streamPrompt = ::streamModelMessage, sendPrompt = ::sendModelMessage)
+    private val conversationOrchestrator = AgentConversationOrchestrator(
+        streamPrompt = ::streamModelMessage,
+        streamTurnPrompt = ::streamModelTurn,
+        sendNativeToolResponses = ::sendNativeToolResponses,
+        sendPrompt = ::sendModelMessage,
+    )
     private var activeTurnJob: Job? = null
     private var modelIdleUnloadJob: Job? = null
     @Volatile private var unloadAfterCurrentTurn = false
@@ -675,6 +681,36 @@ class LocalAgentViewModel @Inject constructor(
             truthfulPreview.take(1_200)
         }
         _state.update { current -> current.copy(streamingMessage = visibleText) }
+    }
+
+    private suspend fun sendNativeToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
+        if (!conversationGateway.isReady) return null
+        var retryStarted = false
+        return try {
+            conversationGateway.sendToolResponsesWithRecovery(results) { error ->
+                retryStarted = true
+                Timber.w(error, "Local model tool-response send failed; rebuilding the on-device conversation once")
+                _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
+                loadModel()
+            }
+        } finally {
+            if (retryStarted) _state.update { it.copy(isRetrying = false) }
+        }
+    }
+
+    private suspend fun streamModelTurn(prompt: String, onText: (String) -> Unit): AgentConversationTurn {
+        if (!conversationGateway.isReady) error("The local conversation is not ready.")
+        var retryStarted = false
+        return try {
+            conversationGateway.streamTurnWithRecovery(prompt, onText) { error ->
+                retryStarted = true
+                Timber.w(error, "Local model structured stream failed; rebuilding the on-device conversation once")
+                _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
+                loadModel()
+            }
+        } finally {
+            if (retryStarted) _state.update { it.copy(isRetrying = false) }
+        }
     }
 
     private suspend fun streamModelMessage(prompt: String, onText: (String) -> Unit): String {
