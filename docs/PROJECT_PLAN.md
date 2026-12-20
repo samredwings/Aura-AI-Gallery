@@ -1,6 +1,6 @@
 # Aura AI Gallery — Project Plan
 
-**Plan refreshed:** 11 December 2026
+**Plan refreshed:** 20 December 2026
 **Product:** Android phone gallery, application ID ai.sakana.aura.gallery
 **Source of truth:** the repository's main branch
 **Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
@@ -38,10 +38,16 @@ GitHub's branch inventory was checked on 11 December 2026. main is the only live
 | Coil | 3.0.4 |
 | Scene model runtime | MediaPipe Tasks Vision 1.1.1 |
 | Face model runtime | ONNX Runtime Android 1.32.0 |
-| Local text model runtime | LiteRT-LM 0.19.1 |
-| CI JDK | Temurin 17 |
+| Local text model runtime | LiteRT-LM 0.20.1 (Qwen3.5 0.8B) |
+| CI JDK | Temurin 21 (Java/Kotlin bytecode target remains 17) |
 
 Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 to read metadata carried by LiteRT-LM 0.19.1; revalidate this compatibility bridge when upgrading the toolchain.
+
+## Current delivery checkpoint — 20 December 2026
+
+Current source checkpoint: [`73fd446e8c47b9b662bbeb96d7aec14435b26fce`](https://github.com/samredwings/Aura-AI-Gallery/commit/73fd446e8c47b9b662bbeb96d7aec14435b26fce). Android verification run [#674](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50616139941) was pending for that exact SHA when this plan was refreshed. Latest audit-remediation details and remaining acceptance gates are in [IMPLEMENTATION_STATUS_2026-12-20.md](IMPLEMENTATION_STATUS_2026-12-20.md).
+
+The current local agent uses Qwen3.5 0.8B with LiteRT-LM 0.20.1. Room schema is v18. ONNX Runtime JNI wrapper names are protected from R8 renaming, and the merged telemetry initializer is removed with a process-start telemetry-disable flag. The release pipeline verifies those requirements against the minified APK and keeps mapping.txt private. Physical-device inference, outbound network capture, live provider use and signed release remain distinct acceptance gates.
 
 ## 3. Architecture and data ownership
 
@@ -141,7 +147,7 @@ All three jobs passed on that historical source revision:
 - Android API 34 instrumentation.
 - Android API 36 instrumentation.
 
-The current toolchain is JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36 and Room v17. Universal and ARM64 debug artifacts are uploaded on pull requests and main pushes with 14-day retention.
+At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. The current toolchain is JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. Universal and ARM64 debug artifacts are uploaded on pull requests and main pushes with 14-day retention.
 
 ### Latest repository checkpoint (15 December 2026)
 

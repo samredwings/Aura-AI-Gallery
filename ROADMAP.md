@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 18 December 2026
+**Last reconciled:** 20 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -9,12 +9,20 @@ This roadmap describes the current Android source, not the historic account bran
 ## Current repository and CI status
 
 - Repair work is committed directly to `main`; do not create a new branch for each commit. Keep each repair wave scoped, tested and documented.
-- Current main checkpoint: [`fa002793c1fff6d28ce6720686a8a21b95a4ba24`](https://github.com/samredwings/Aura-AI-Gallery/commit/fa002793c1fff6d28ce6720686a8a21b95a4ba24) (18 December 2026 audit baseline).
-- Android verification run [#619](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49780487527) completed successfully for that exact main SHA. Re-run and verify CI against every subsequent repair commit; a pass on an older SHA does not verify newer source.
-- The current workflow validates Room schema/migrations through v18, compiles and tests the Android app, runs the configured API 34/36 instrumentation matrix and builds/verifies universal and ARM64 debug APKs. A green CI run does not replace physical-device, memory, thermal, permission, model-quality or media workflow acceptance.
-- Build configuration remains JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20, compile/target SDK 36 and Room v18. Debug APK artifacts are configured for pull-request runs and main pushes with 14-day retention.
-- A green CI run verifies the exact commit's configured automated checks. It does not establish interactive permission acceptance on physical devices, real-device frame/memory/thermal performance, labelled recognition/editing quality, live Colab provider behavior or signed store-ready publication. The minified release APK in the verify job is an unsigned packaging/R8 check; the tag-triggered signed-release workflow needs protected signing secrets and a real tagged-release run.
+- Current code checkpoint: [`73fd446e8c47b9b662bbeb96d7aec14435b26fce`](https://github.com/samredwings/Aura-AI-Gallery/commit/73fd446e8c47b9b662bbeb96d7aec14435b26fce). Android verification run [#674](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50616139941) was queued for that exact SHA; do not treat an earlier SHA's pass as verification of later commits.
+- The workflow runs source integrity, Colab contract suites (including FFmpeg speed-ramp/PiP and inpaint-region tests), Kotlin compilation, unit tests, lint, Roborazzi visual baselines, universal debug packaging and minified release/R8 checks. Release verification checks ONNX JNI wrapper descriptors in minified DEX, confirms the ORT telemetry provider is absent, and keeps R8 mapping files as private workflow artifacts.
+- Build configuration: JDK 21 in CI, Java 17 source/target compatibility, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The built-in Local Agent model is Qwen3.5 0.8B.
+- CI is not device acceptance. Interactive permission flows, real-device frame/memory/thermal behavior, labelled recognition/edit quality, compatible-device Qwen inference, live Colab and Hugging Face provider behavior, ONNX network capture and signed store-ready publication remain open.
 
+
+## 20 December 2026 — Cross-audit remediation
+
+- Added narrow R8 keep rules for ONNX Runtime JNI wrappers and an APK-level release contract that inspects minified DEX class descriptors. Removed the ONNX telemetry Android initializer from manifest merging and set `ORT_DISABLE_TELEMETRY=1` before the application initializes ONNX Runtime. A device network capture is still required to verify actual outbound traffic.
+- Kept LiteRT-LM's native tool conversation alive while approved actions return manual ToolResponse messages. Dismissing a pending native proposal now closes that unresolved session and rebuilds the conversation from saved chat history. Regression tests cover approval-threshold and session-reset behavior.
+- Repaired Colab contracts: PiP ffprobe captures display-matrix and legacy rotation metadata; the FFmpeg 8 integration fixture creates an actual display rotation; multipart body cap is 192 MiB; AI Erase inpainting uses a padded mask crop and composites only reviewed pixels back onto the full-resolution frame; results are lossless PNG and over-limit output is rejected. The audio-mux contract scopes its check to the source-audio mux command.
+- Corrected API 26–28 legacy MediaStore write permission requests and replaced synchronous SharedPreferences commit/check in operation persistence with apply. Leaving AI Erase clears pending review state and suppresses late cancellation errors.
+- Release CI pins NDK 30.0.16248370 and CMake 3.22.1, runs Python media contract suites and retains mapping.txt as a private 14-day artifact. Process memory snapshots include Java heap, native heap and PSS.
+- These source fixes do not close physical-device performance, live provider, ONNX network-capture or signed-release acceptance.
 
 ## 13 December 2026 — Re-audit snapshot
 
@@ -39,10 +47,10 @@ This roadmap describes the current Android source, not the historic account bran
 - [x] Upload universal and ARM64 debug APK artifacts from pull requests and main pushes (14-day retention).
 - [x] Add a tag-triggered signed-release workflow; GitHub signing secrets and first tagged release remain required for publication.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
-- [x] Commit the authentic Room v7 migration baseline and current generated Room schema v17; retain v7 and the historical v11–v16 snapshots needed by migration tests.
+- [x] Commit the authentic Room v7 migration baseline and current generated Room schema v18; retain historical v7 and v11–v17 snapshots needed by migration tests.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
-The main-push verification workflow builds a minified unsigned release APK for R8 validation. A separate version-tag workflow signs and publishes a release APK when the documented GitHub signing secrets are configured.
+The main-push verification workflow builds a minified unsigned release APK for R8 validation. The ONNX release contract inspects minified DEX descriptors and merged manifest telemetry configuration. R8 mapping.txt is retained as a private workflow artifact, not a public GitHub Release asset. A separate version-tag workflow signs and publishes a release APK when the documented GitHub signing secrets are configured.
 
 ## M1 — Real gallery and media access
 
@@ -155,7 +163,7 @@ The main-push verification workflow builds a minified unsigned release APK for R
 
 **Status: Local-agent and AI Erase vertical slices are implemented; quality and production acceptance remain open.**
 
-- [x] Add Qwen3 0.6B local chat through LiteRT-LM on CPU.
+- [x] Add Qwen3.5 0.8B local chat through LiteRT-LM 0.20.1 on CPU.
 - [x] Parse model responses through a strict tool allowlist with bounded fields and payload sizes.
 - [x] Persist the latest chat history in Room; restore the latest 100 messages and cap stored history.
 - [x] Persist proposed tool actions in Room and restore unapproved proposals after process restart.
@@ -176,7 +184,7 @@ The main-push verification workflow builds a minified unsigned release APK for R
 - [x] Declare the required Android dataSync foreground-service type for WorkManager model downloads; verify both LaMa and Qwen downloads on Android 15.
 - [x] Refresh the Room-backed gallery index immediately after AI Erase publishes a derivative.
 - [x] Use on-device OCR to suggest text/watermark regions for review.
-- [x] Run Qwen3 with its documented non-thinking mode and sampling settings for responsive structured chat.
+- [x] Configure Qwen3.5 ThinkingConfig with a bounded 256-token thinking budget and the documented sampling settings for structured chat.
 - [x] Route explicit Settings commands deterministically so the app performs navigation rather than relying on small-model tool selection.
 - [x] Bound AI Erase bitmap decode size and clean temporary masks on success, failure and cancellation.
 - [x] Release AI Erase preview bitmaps on screen/image disposal while reference-counting active OCR/inpainting jobs; defer recycle until all leases release and cover lifecycle races with unit tests.
@@ -190,7 +198,7 @@ The main-push verification workflow builds a minified unsigned release APK for R
 - [ ] Validate model download and inference across supported device/memory classes.
 - [ ] Add accessibility and localization reviews.
 - [ ] Complete dependency, security, privacy, memory, performance and install/update reviews.
-- [x] Add a separately scoped Hugging Face Inference text-to-image workflow with encrypted token storage, explicit cloud consent, the documented hf-inference route/payload, bounded image response validation, non-destructive MediaStore output and prompt/model metadata; see `docs/IMAGE_STUDIO.md`.
+- [x] Add Hugging Face Inference text-to-image and Fal image-to-video workflows with encrypted token storage, explicit cloud consent, live provider-mapping validation, bounded request/result handling and non-destructive MediaStore output with source lineage; see `docs/IMAGE_STUDIO.md`.
 - [ ] Implement general prompt-driven image-to-image editing, variation and provider-backed inpainting only as a separate scope; the current Image Studio adapter is text-to-image only.
 
 ### Local model device-compatibility policy

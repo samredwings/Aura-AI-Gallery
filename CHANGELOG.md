@@ -1,5 +1,14 @@
 ## 2026-12-16 — provider routing foundation
 
+## 20 December 2026 — Cross-audit reliability fixes
+
+- Preserved ONNX Runtime JNI class names through R8, disabled the Android telemetry initializer/process telemetry flag, and added minified APK DEX/manifest verification.
+- Fixed native agent tool-result continuation across approval and rebuilt sessions safely after dismissal.
+- Fixed Colab PiP rotation metadata and test fixtures, aligned video request limits, scoped the audio-mux contract and made AI Erase inpainting crop-based with lossless PNG output.
+- Fixed legacy API 26–28 MediaStore write permissions, AI Erase review cleanup and operation-state persistence.
+- Pinned native release toolchain packages, added Python media contract suites to release CI, moved R8 mapping files to private workflow artifacts, and expanded Java/native/PSS diagnostics.
+- Added regression coverage. Physical-device, live-provider, outbound telemetry capture and signed-release acceptance remain open.
+
 - Added a pure Android-domain AI provider routing policy with granular image/video capabilities, configured-state checks, local-first Auto routing, offline-only enforcement and per-job remote consent.
 - Added focused JVM tests for local preference, remote consent, offline isolation, unsupported video capabilities and unconfigured providers.
 - Extended the runtime architecture and roadmap to distinguish the routing foundation from the still-pending job lifecycle and editor integration.

@@ -2,9 +2,24 @@
 
 **Date:** 20 December 2026
 **Working branch:** `main`
-**Base revision:** `dbd18e1473a4d0e3bbba1a19741ef73f0cfecd46`
+**Code checkpoint reconciled:** `73fd446e8c47b9b662bbeb96d7aec14435b26fce`
 
 This document records the source changes made after the 18 December reliability repair plan and the 20 December implementation cross-check. Passing source tests or an APK build does not claim a full physical-device or paid-provider acceptance test.
+
+## 20 December cross-audit remediation
+
+- **ONNX Runtime JNI/R8:** added keep rules for JNI-resolved wrapper classes. The release contract rejects renamed classes and checks required descriptors in minified APK DEX.
+- **ONNX Runtime telemetry:** removes `ai.onnxruntime.TelemetryInitializer` from the merged manifest and sets `ORT_DISABLE_TELEMETRY=1` before ORT initialization. A device network capture remains required.
+- **Local Agent native tools:** approval preserves the pending native conversation until ToolResponse is sent. Dismissal closes the unresolved session and rebuilds from persisted chat history. Approval-threshold and reset regression tests were added.
+- **AI Erase lifecycle:** navigating away clears review bitmap and pending-review metadata. Late cancellation handlers no longer restore an obsolete cancellation error.
+- **MediaStore/operation state:** API 26–28 policy requests READ and WRITE storage access for legacy writes; OperationJobStore no longer performs synchronous SharedPreferences commit/check on the caller.
+- **Colab media contracts:** PiP ffprobe requests include stream tags and display-matrix rotation; FFmpeg 8 test fixture creates real rotation metadata. Video multipart cap is 192 MiB for a 120 MiB base video plus optional 60 MiB overlay/audio. Inpainting runs on a padded mask crop and composites only reviewed pixels; response is lossless PNG, with explicit 413 when output exceeds 40 MiB.
+- **Release CI:** explicit NDK/CMake pinning, FFmpeg/Pillow contract test execution, ONNX minified APK/manifest check, and private 14-day R8 mapping artifact.
+- **Memory diagnostics:** device memory class/low-RAM profile, Java heap, native heap and process PSS are logged in app-owned diagnostics.
+
+## Verification status for code checkpoint
+
+Android verification run [#674](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50616139941) was queued for code checkpoint `73fd446e8c47b9b662bbeb96d7aec14435b26fce` when this document was reconciled. The earlier run for `693804c177b482d416cb7f3b0396a41edd166d97` passed the Colab contract stage and passed Android compile, unit tests, lint, Roborazzi and universal debug APK verification; its minified release step was still running at that time. Do not mark the current checkpoint fully green until its own run completes.
 
 ## Implemented in this change set
 
@@ -30,7 +45,7 @@ This document records the source changes made after the 18 December reliability 
 
 ## Still requires external / target-device validation
 
-- Run I2V end-to-end with a real Hugging Face token that has Inference Providers permissions and available provider credits. The provider mapping is live in the public Hub API, but no paid generation was initiated in this change set.
+- Run text-to-image and image-to-video end-to-end with a real Hugging Face token that has Inference Providers permissions and available provider credits. The queue/provider URL flow has not been exercised against a paid live request in this change set.
 - Validate the full app interaction flows on the target realme RMX5303 (low-memory model lifecycle, keyboard/IME layout, long video exports, brush behavior, and real library permissions). Emulator verification is not a substitute for this.
-- The broader proposed video-editor roadmap (picture-in-picture composition, face-following overlays, audio-track replacement/mixing and speed ramps) is not represented as complete by this implementation. The current Video Studio still focuses on range-based text reconstruction, lighting, restore, enhance and upscale.
+- Face-following overlays, multi-track audio mixing, captions, transitions and arbitrary timeline composition are not part of the current Video Studio. Supported operations are text removal/replacement, lighting, restore/enhance/upscale, selected-range speed ramp, full-video soundtrack replacement and picture-in-picture overlay.
 - Additional photo-editor ideas such as stickers, full filter packs and advanced face-retouch controls also remain separate work; they are not exposed as implemented features.

@@ -1,14 +1,14 @@
 # Aura AI Gallery — Full Reliability Repair Plan
 
 **Document date:** 18 December 2026  
-**Status:** Approved repair sequence; implementation not yet started  
+**Status:** 18 December baseline plan; execution ledger reconciled 20 December 2026  
 **Repository:** `samredwings/Aura-AI-Gallery`  
 **Baseline branch:** `main`  
 **Baseline commit:** `fa002793c1fff6d28ce6720686a8a21b95a4ba24`  
 **Baseline Android CI:** [Run #619](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49780487527) — passed for the exact baseline commit  
 **Diagnostic evidence:** app diagnostic report generated 18 December 2026, app version 0.1.0-617, Android SDK 36, realme RMX5303
 
-This document is the consolidated repair work order for the reliability, local-agent, media-analysis, model-management and performance issues observed during December 2026. It is deliberately written as a sequence of verifiable repair waves. A listed repair is not complete until its tests, build, device checks and evidence are recorded.
+This document is the consolidated repair work order for the reliability, local-agent, media-analysis, model-management and performance issues observed during December 2026. The source/diagnostic baseline and initial findings below are historical to 18 December. The execution ledger at the end is reconciled through 20 December 2026; a listed repair is not complete until its tests, build, device checks and evidence are recorded.
 
 ---
 
@@ -520,20 +520,26 @@ The following projects were reviewed as design references, not as drop-in depend
 
 ## 9. Status ledger
 
-Status snapshot: 2026-12-19 (UTC). Wave 5 system-trash integration is implemented locally, with emulator and physical-device acceptance still outstanding. Wave 1 source repairs for bitmap ownership and video duration fallback are implemented and pass local Android quality gates. Wave 2 native structured tool-call integration is implemented and pushed with focused tests. Wave 3 model import deduplication and manifest provenance are implemented and pushed; full Android quality gates pass locally. Remote CI and physical-model/device capability acceptance remain pending.
+Status snapshot: 20 December 2026. Waves 1–5 are source-implemented as described below; this session added the cross-audit fixes recorded in the new rows. The exact code checkpoint at the time of this reconciliation is `73fd446e8c47b9b662bbeb96d7aec14435b26fce`; Android verification run [#674](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50616139941) was pending for that exact SHA.
 
-| Issue / wave | Current status (2026-12-19) |
+| Issue / wave | Current status (2026-12-20) |
 |---|---|
-| Baseline pinning and documentation reconciliation | Done — plan committed and linked from ROADMAP |
-| MEDIA-01 bitmap ownership | Implemented — 4 focused Robolectric tests and full local Android checks pass; GitHub CI and repeated physical-device acceptance pending |
-| MEDIA-02 video metadata fallback | Implemented — MediaStore → MediaMetadataRetriever → MediaExtractor video-track duration fallback; 4 resolver tests and full local Android checks pass; device verification pending |
-| AGENT-01 native structured tool-call pipeline | Code implemented and pushed — 14 native tool schemas; structured calls preserved from synchronous/streaming turns; allowlist/argument bounds applied; approved results returned as native ToolResponse messages. Focused tests pass; full Android gates, remote CI and physical-model/device acceptance pending |
-| MODEL-01 import deduplication | Implemented and pushed — same-content imports compare incoming SHA-256 with stored identity and actual installed file hash; duplicate copies are discarded without replacing the installed model. Manifest/import tests and full Android quality gates pass locally. |
-| MODEL-02 model manifest/capability qualification | Manifest implemented and pushed — versioned record includes source filename, installed filename, byte count, SHA-256, import timestamp and LiteRT-LM runtime version. Tool-calling capability is explicitly UNVERIFIED until a real model/device probe passes; manifest tests and full Android quality gates pass locally. |
-| AGENT-02 lifecycle/retention | Implemented and pushed — unload causes are explicit/reason-coded; idle preference applies only to ordinary idle cleanup; background/memory-pressure overrides are logged and covered by policy tests. Full local Android gates pass on JDK 21; physical-device lifecycle acceptance pending |
-| GALLERY-01 MediaStore trash/restore verification | Implemented in source — API 30+ trash/restore uses Android user approval; legacy/Picker items are explicitly Aura-only; Room v18 separates state and scans include provider trash. Policy/query/merge tests pass locally and v17→v18 migration instrumentation is added. API34/36 CI, interactive consent, process recreation and physical-device acceptance remain open. |
-| PERF-01 / PERF-02 performance and memory validation | Open |
-| DIAG-01 diagnostic observability | Open |
-| Physical-device and release acceptance | Open |
+| Baseline pinning and documentation reconciliation | In progress — Wave 0 historical archive moves are already present; this update reconciles README, ROADMAP, changelog, implementation status, project/repair plans and feature guides. |
+| MEDIA-01 bitmap ownership | Implemented in source — explicit bitmap ownership and focused regression tests; device/library stress acceptance remains open. |
+| MEDIA-02 video metadata fallback | Implemented in source — MediaStore → MediaMetadataRetriever → MediaExtractor duration fallback; PiP ffprobe also reads display-matrix and legacy rotation metadata, with an FFmpeg 8 integration fixture. |
+| AGENT-01 native structured tool-call pipeline | Implemented in source — native tool schemas, allowlist/argument bounds and native ToolResponse delivery. Approval preserves the pending native session across review; dismissal closes and rebuilds the unresolved session from persisted chat history. Regression tests added; compatible physical-device model/tool smoke test remains open. |
+| MODEL-01 import deduplication | Implemented in source — same-content imports compare incoming SHA-256 with stored identity and actual installed file hash; duplicate copies are discarded without replacing the installed model. |
+| MODEL-02 model manifest/capability qualification | Implemented in source — manifest records source/installed filename, size, SHA-256, import timestamp and LiteRT-LM version. Tool-calling capability remains UNVERIFIED until an Aura device/model probe passes. |
+| AGENT-02 lifecycle/retention | Implemented in source — unload causes are explicit/reason-coded; idle preference applies only to ordinary idle cleanup; background/memory-pressure overrides are logged and covered by policy tests. Physical-device lifecycle acceptance remains open. |
+| GALLERY-01 MediaStore trash/restore verification | Implemented in source — API 30+ trash/restore uses Android user approval; legacy/Picker items are Aura-only; Room v18 separates state. API 34/36 CI, interactive consent, process recreation and physical-device acceptance remain open. |
+| AUDIT-ONNX JNI/R8 | Implemented in source — keep rules cover JNI-resolved wrappers; release verification checks their descriptors in minified DEX. Device minified-session smoke test remains open. |
+| AUDIT-ONNX telemetry | Implemented in source — provider removed from merged manifest and `ORT_DISABLE_TELEMETRY=1` is set before ORT initialization. Actual outbound traffic still requires a device network capture. |
+| AUDIT-AI Erase state | Implemented in source — leaving the screen clears pending review/bitmap state; late cancellation does not restore stale errors. |
+| AUDIT-MediaStore/export policy | Implemented in source — API 26–28 READ/WRITE request policy added. Synchronous OperationJobStore commit/check replaced with apply(). |
+| AUDIT-Colab contracts | Implemented in source — PiP rotation metadata/fixture, 192 MiB multipart cap, fail-closed audio mux contract and mask-cropped inpainting with lossless PNG/40 MiB rejection. Python security/video/speed/inpaint suites are part of Android and release CI. |
+| PERF-01 / PERF-02 performance and memory validation | Partially implemented — repeatable benchmark infrastructure remains; memory snapshots now include Java heap, native heap and total/Dalvik/native/graphics PSS, with Android low-RAM and memory-class profile. Representative physical-device runs and percentile/frame gates remain open. |
+| DIAG-01 diagnostic observability | Partially implemented — unload reason codes, lifecycle events and richer memory snapshots are logged. Device/system log correlation and full diagnostic taxonomy review remain open. |
+| Release workflow controls | Implemented in source — explicit NDK/CMake pinning, Python media contract suites, minified ONNX/telemetry check and private 14-day R8 mapping artifact. Exact current CI and signed release acceptance remain separate gates. |
+| Physical-device and release acceptance | Open — target-device Qwen/native-tool inference, API 33/34/36 interactive permissions, MediaStore flows, gallery scroll/memory/thermal benchmark, ONNX network capture, live Colab/Hugging Face requests and signed release need their own evidence. |
 
-**Honest status:** documentation establishes the work order and acceptance criteria. It does not claim that any of the listed defects has already been repaired.
+**Honest status:** source-level fixes and regression/CI contracts are implemented as identified above. This does not claim that physical-device, real-account provider, outbound network-capture or signed-store release acceptance has been performed. The AES-GCM backup heap concern and Hugging Face queue URL behavior remain unproven until their proposed device/live fixtures are run.
