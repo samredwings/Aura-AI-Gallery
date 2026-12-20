@@ -222,6 +222,28 @@ class AgentConversationGatewayTest {
     }
 
     @Test
+    fun closingSessionClearsPendingNativeToolCallState() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val first = runtime.sessions.single()
+        first.nextTurn = AgentConversationTurn(
+            text = "I can search for that.",
+            toolCalls = listOf(AgentNativeToolCall("search_media", mapOf("query" to "summer"))),
+        )
+
+        gateway.sendTurn("Find a summer photo")
+
+        assertTrue(gateway.hasPendingNativeToolCalls)
+        gateway.close()
+
+        assertFalse(gateway.isReady)
+        assertFalse(gateway.hasPendingNativeToolCalls)
+        gateway.initialize("/models/aura.task", "/cache", "rebuilt system")
+        assertFalse(gateway.hasPendingNativeToolCalls)
+    }
+
+    @Test
     fun cancellingGenerationCancelsAndDiscardsTheActiveSession() {
         val runtime = FakeRuntime()
         val gateway = AgentConversationGateway(runtime)

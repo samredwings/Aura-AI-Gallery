@@ -811,6 +811,20 @@ class LocalAgentViewModel @Inject constructor(
                     current.copy(pendingActions = emptyList(), isProcessingPendingActions = false, isThinking = false)
                 }
                 if (count > 0) appendChatMessage(AgentChatEntry(false, "Discarded $count proposed action(s). Nothing was changed."))
+                // A native LiteRT-LM tool call remains unresolved after user dismissal.
+                // Recreate the conversation from persisted chat history so the next user turn
+                // cannot be sent into a session that is still waiting for ToolResponse messages.
+                if (conversationGateway.hasPendingNativeToolCalls) {
+                    conversationGateway.close()
+                    _state.update {
+                        it.copy(
+                            isModelReady = false,
+                            isLoadingModel = false,
+                            modelRuntimeStatus = "Refreshing local chat context…",
+                        )
+                    }
+                    prepareConversationForTurn(currentUserPrompt = null)
+                }
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(isProcessingPendingActions = false) }
                 throw cancelled
