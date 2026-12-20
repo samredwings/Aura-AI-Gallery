@@ -6,6 +6,8 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -23,8 +25,12 @@ import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Timelapse
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +89,34 @@ internal fun VideoEditorScreen(
     var strokes by remember(item.contentUri) { mutableStateOf<List<List<Offset>>>(emptyList()) }
     var activeStroke by remember(item.contentUri) { mutableStateOf<List<Offset>>(emptyList()) }
     var brushWidthFraction by remember(item.contentUri) { mutableStateOf(0.018f) }
+    var speedStartFactor by remember(item.contentUri) { mutableStateOf(0.75f) }
+    var speedEndFactor by remember(item.contentUri) { mutableStateOf(1.75f) }
+    var replacementAudioUri by rememberSaveable(item.contentUri) { mutableStateOf<String?>(null) }
+    var overlayVideoUri by rememberSaveable(item.contentUri) { mutableStateOf<String?>(null) }
+    var overlayPosition by rememberSaveable(item.contentUri) { mutableStateOf("bottom_right") }
+    var overlaySizeFraction by rememberSaveable(item.contentUri) { mutableStateOf(0.3f) }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            replacementAudioUri = uri.toString()
+        }
+    }
+    val overlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            overlayVideoUri = uri.toString()
+        }
+    }
     var frameError by remember(item.contentUri) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(item.contentUri) { viewModel.refreshConfiguration() }
@@ -119,6 +153,12 @@ internal fun VideoEditorScreen(
         hasMask = strokes.isNotEmpty() || activeStroke.isNotEmpty(),
         replacementText = replacementText,
         anchorMillis = playheadMillis,
+        speedStart = speedStartFactor,
+        speedEnd = speedEndFactor,
+        hasAudioTrack = !replacementAudioUri.isNullOrBlank(),
+        hasOverlayVideo = !overlayVideoUri.isNullOrBlank(),
+        overlayPosition = overlayPosition,
+        overlaySizeFraction = overlaySizeFraction,
     )
     BackHandler { viewModel.cancelProcessing(); onBack() }
 
@@ -208,15 +248,19 @@ internal fun VideoEditorScreen(
                     onValueChange = { playheadMillis = it.toLong().coerceIn(0L, durationMillis) },
                     valueRange = 0f..durationMillis.toFloat(),
                 )
-                Text("EDIT RANGE · ${formatVideoTime(startMillis)} — ${formatVideoTime(endMillis)}", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                Text("Start", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
-                Slider(value = startMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
-                    startMillis = it.toLong().coerceIn(0L, (endMillis - 500L).coerceAtLeast(0L))
-                }, valueRange = 0f..durationMillis.toFloat())
-                Text("End", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
-                Slider(value = endMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
-                    endMillis = it.toLong().coerceIn((startMillis + 500L).coerceAtMost(durationMillis), durationMillis)
-                }, valueRange = 0f..durationMillis.toFloat())
+                if (selectedOperation != VideoEditOperation.AUDIO_REPLACE) {
+                    Text("EDIT RANGE · ${formatVideoTime(startMillis)} — ${formatVideoTime(endMillis)}", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    Text("Start", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
+                    Slider(value = startMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
+                        startMillis = it.toLong().coerceIn(0L, (endMillis - 500L).coerceAtLeast(0L))
+                    }, valueRange = 0f..durationMillis.toFloat())
+                    Text("End", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
+                    Slider(value = endMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
+                        endMillis = it.toLong().coerceIn((startMillis + 500L).coerceAtMost(durationMillis), durationMillis)
+                    }, valueRange = 0f..durationMillis.toFloat())
+                } else {
+                    Text("FULL VIDEO · SOUNDTRACK REPLACEMENT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                }
             }
 
             Text("AI TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
@@ -224,7 +268,15 @@ internal fun VideoEditorScreen(
                 VideoEditOperation.entries.forEach { operation ->
                     val selected = selectedOperation == operation
                     Surface(
-                        onClick = { selectedOperation = operation; strokes = emptyList(); activeStroke = emptyList() },
+                        onClick = {
+                            selectedOperation = operation
+                            strokes = emptyList()
+                            activeStroke = emptyList()
+                            if (operation == VideoEditOperation.AUDIO_REPLACE) {
+                                startMillis = 0L
+                                endMillis = durationMillis
+                            }
+                        },
                         color = if (selected) AuraTokens.Safelight.copy(alpha = 0.18f) else AuraTokens.Surface1,
                         shape = RoundedCornerShape(9.dp),
                     ) {
@@ -235,6 +287,9 @@ internal fun VideoEditorScreen(
                                     VideoEditOperation.LIGHT_FIX -> Icons.Outlined.Brightness6
                                     VideoEditOperation.RESTORE -> Icons.Outlined.DeleteSweep
                                     VideoEditOperation.ENHANCE, VideoEditOperation.UPSCALE -> Icons.Outlined.AutoFixHigh
+                                    VideoEditOperation.SPEED_RAMP -> Icons.Outlined.Timelapse
+                                    VideoEditOperation.AUDIO_REPLACE -> Icons.Outlined.MusicNote
+                                    VideoEditOperation.PIP_OVERLAY -> Icons.Outlined.PictureInPictureAlt
                                 },
                                 contentDescription = null,
                                 tint = if (selected) AuraTokens.Safelight else AuraTokens.PaperMuted,
@@ -267,6 +322,85 @@ internal fun VideoEditorScreen(
                 Text("BRUSH WIDTH · ${(brushWidthFraction * 100).toInt()}%", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 Slider(value = brushWidthFraction, onValueChange = { brushWidthFraction = it }, valueRange = 0.006f..0.045f)
             }
+            if (selectedOperation == VideoEditOperation.PIP_OVERLAY) {
+                Text(
+                    "Choose a second video to place over the base clip. The overlay is active only during the selected edit range; its own audio is ignored and the base soundtrack is preserved.",
+                    color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
+                )
+                OutlinedButton(
+                    onClick = { overlayPicker.launch(arrayOf("video/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isProcessing,
+                ) {
+                    Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (overlayVideoUri == null) "CHOOSE OVERLAY VIDEO" else "OVERLAY VIDEO SELECTED",
+                        fontFamily = JetBrainsMono, fontSize = 9.sp, maxLines = 1,
+                    )
+                }
+                Text("POSITION", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("top_left", "top_right", "bottom_left", "bottom_right").forEach { position ->
+                        val label = when (position) {
+                            "top_left" -> "TL"
+                            "top_right" -> "TR"
+                            "bottom_left" -> "BL"
+                            else -> "BR"
+                        }
+                        Surface(
+                            onClick = { overlayPosition = position },
+                            color = if (overlayPosition == position) AuraTokens.Safelight.copy(alpha = 0.2f) else AuraTokens.Surface1,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(label, modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                                color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Text("OVERLAY SIZE · " + (overlaySizeFraction * 100).toInt() + "%", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                Slider(
+                    value = overlaySizeFraction,
+                    onValueChange = { overlaySizeFraction = it },
+                    valueRange = 0.15f..0.45f,
+                )
+                Text("Maximum upload size: 60 MiB. The selected clip is sent only after you tap Apply.",
+                    color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+            }
+            if (selectedOperation == VideoEditOperation.AUDIO_REPLACE) {
+                Text(
+                    "Choose an audio file to replace the soundtrack for the entire video. Aura keeps the original picture stream unchanged and trims or repeats the chosen track to match the video duration.",
+                    color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
+                )
+                OutlinedButton(
+                    onClick = { audioPicker.launch(arrayOf("audio/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isProcessing,
+                ) {
+                    Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (replacementAudioUri == null) "CHOOSE AUDIO TRACK" else "AUDIO TRACK SELECTED",
+                        fontFamily = JetBrainsMono, fontSize = 9.sp, maxLines = 1,
+                    )
+                }
+                Text(
+                    if (replacementAudioUri == null) "A track is required. Maximum upload size: 30 MiB."
+                    else "Selected audio is uploaded only after you tap Apply.",
+                    color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp,
+                )
+            }
+            if (selectedOperation == VideoEditOperation.SPEED_RAMP) {
+                Text("SPEED RAMP · SELECTED RANGE ONLY", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                Text(
+                    "The motion eases between these speeds across the selected range. Video and source audio stay synchronized; everything outside the range remains at normal speed.",
+                    color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
+                )
+                Text("START SPEED · " + "%.2f".format(speedStartFactor) + "×", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                Slider(value = speedStartFactor, onValueChange = { speedStartFactor = it }, valueRange = 0.5f..2f)
+                Text("END SPEED · " + "%.2f".format(speedEndFactor) + "×", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                Slider(value = speedEndFactor, onValueChange = { speedEndFactor = it }, valueRange = 0.5f..2f)
+            }
             if (selectedOperation == VideoEditOperation.TEXT_REPLACE) {
                 OutlinedTextField(
                     value = replacementText,
@@ -296,7 +430,7 @@ internal fun VideoEditorScreen(
                         val mask = if (selectedOperation.requiresMask) createMaskBitmap(
                             sourceWidth, sourceHeight, sourceRotationDegrees, strokes, brushWidthFraction,
                         ) else null
-                        viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, playheadMillis, replacementText, mask)
+                        viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, playheadMillis, replacementText, mask, speedStartFactor, speedEndFactor, replacementAudioUri, overlayVideoUri, overlayPosition, overlaySizeFraction)
                     },
                     enabled = previewFrame != null && durationMillis > 0L && sourceSizeSupported && requestValidationError == null,
                     modifier = Modifier.fillMaxWidth(),

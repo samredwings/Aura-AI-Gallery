@@ -81,6 +81,12 @@ class VideoEditorViewModel @Inject constructor(
         anchorMillis: Long,
         replacementText: String,
         mask: Bitmap?,
+        speedStart: Float = 0.75f,
+        speedEnd: Float = 1.75f,
+        audioTrackUri: String? = null,
+        overlayVideoUri: String? = null,
+        overlayPosition: String = "bottom_right",
+        overlaySizeFraction: Float = 0.3f,
     ) {
         if (processingJob?.isActive == true) {
             mask?.takeUnless { it.isRecycled }?.recycle()
@@ -94,6 +100,12 @@ class VideoEditorViewModel @Inject constructor(
             hasMask = mask != null,
             replacementText = replacementText,
             anchorMillis = anchorMillis,
+            speedStart = speedStart,
+            speedEnd = speedEnd,
+            hasAudioTrack = !audioTrackUri.isNullOrBlank(),
+            hasOverlayVideo = !overlayVideoUri.isNullOrBlank(),
+            overlayPosition = overlayPosition,
+            overlaySizeFraction = overlaySizeFraction,
         )
         val credentials = credentialStore.load()
         if (validationError != null || credentials == null) {
@@ -118,6 +130,8 @@ class VideoEditorViewModel @Inject constructor(
         processingJob = viewModelScope.launch {
             var sourceFile: File? = null
             var maskFile: File? = null
+            var audioFile: File? = null
+            var overlayFile: File? = null
             var outputFile: File? = null
             var publishedUri: Uri? = null
             operationJobStore.markRunning(operationJobId, "Uploading and processing video")
@@ -137,6 +151,30 @@ class VideoEditorViewModel @Inject constructor(
                         }
                     }
                 }
+                if (operation == VideoEditOperation.AUDIO_REPLACE) {
+                    val selectedAudio = audioTrackUri?.let(Uri::parse)
+                        ?: throw IOException("Choose an audio track before replacing the soundtrack.")
+                    val replacementAudio = File.createTempFile("aura-replacement-audio-", ".bin", context.cacheDir)
+                    audioFile = replacementAudio
+                    copyUriToFile(
+                        selectedAudio,
+                        replacementAudio,
+                        ColabBridgeClient.MAX_VIDEO_AUDIO_UPLOAD_BYTES,
+                        "Choose an audio track smaller than 30 MiB.",
+                    )
+                }
+                if (operation == VideoEditOperation.PIP_OVERLAY) {
+                    val selectedOverlay = overlayVideoUri?.let(Uri::parse)
+                        ?: throw IOException("Choose a second video for the picture-in-picture overlay.")
+                    val overlay = File.createTempFile("aura-pip-overlay-", ".mp4", context.cacheDir)
+                    overlayFile = overlay
+                    copyUriToFile(
+                        selectedOverlay,
+                        overlay,
+                        ColabBridgeClient.MAX_PIP_OVERLAY_UPLOAD_BYTES,
+                        "Choose an overlay video smaller than 60 MiB.",
+                    )
+                }
                 currentCoroutineContext().ensureActive()
                 outputFile = File.createTempFile("aura-video-output-", ".mp4", context.cacheDir)
                 _state.update { it.copy(message = "Uploading securely to your Colab GPU…") }
@@ -151,6 +189,12 @@ class VideoEditorViewModel @Inject constructor(
                     anchorMillis = anchorMillis,
                     replacementText = replacementText,
                     outputFile = outputFile,
+                    speedStart = speedStart,
+                    speedEnd = speedEnd,
+                    audioFile = audioFile,
+                    overlayFile = overlayFile,
+                    overlayPosition = overlayPosition,
+                    overlaySize = overlaySizeFraction,
                 )
                 currentCoroutineContext().ensureActive()
                 _state.update { it.copy(message = "Saving a new video copy…") }
@@ -196,6 +240,8 @@ class VideoEditorViewModel @Inject constructor(
                 mask?.takeUnless { it.isRecycled }?.recycle()
                 sourceFile?.delete()
                 maskFile?.delete()
+                audioFile?.delete()
+                overlayFile?.delete()
                 outputFile?.delete()
             }
         }
@@ -218,7 +264,12 @@ class VideoEditorViewModel @Inject constructor(
         super.onCleared()
     }
 
-    private suspend fun copyUriToFile(uri: Uri, destination: File, maxBytes: Long) = withContext(Dispatchers.IO) {
+    private suspend fun copyUriToFile(
+        uri: Uri,
+        destination: File,
+        maxBytes: Long,
+        tooLargeMessage: String = "Choose a video smaller than 120 MB for Colab editing.",
+    ) = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         resolver.openInputStream(uri)?.use { input ->
             destination.outputStream().buffered().use { output ->
@@ -229,7 +280,7 @@ class VideoEditorViewModel @Inject constructor(
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > maxBytes) throw IOException("Choose a video smaller than 120 MB for Colab editing.")
+                    if (total > maxBytes) throw IOException(tooLargeMessage)
                     output.write(buffer, 0, count)
                 }
                 if (total == 0L) throw IOException("The selected video is empty or unavailable.")

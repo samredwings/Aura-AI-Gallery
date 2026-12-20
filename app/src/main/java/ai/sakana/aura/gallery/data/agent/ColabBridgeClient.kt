@@ -236,6 +236,12 @@ class ColabBridgeClient @Inject constructor(
         anchorMillis: Long,
         replacementText: String,
         outputFile: File,
+        speedStart: Float = 0.75f,
+        speedEnd: Float = 1.75f,
+        audioFile: File? = null,
+        overlayFile: File? = null,
+        overlayPosition: String = "bottom_right",
+        overlaySize: Float = 0.3f,
     ): File = withContext(Dispatchers.IO) {
         val normalized = validateCredentials(baseUrl, token)
         require(videoFile.isFile && videoFile.length() in 1..MAX_VIDEO_UPLOAD_BYTES) {
@@ -244,6 +250,25 @@ class ColabBridgeClient @Inject constructor(
         require(operation in VIDEO_OPERATIONS) { "Unsupported video operation." }
         require(startMillis >= 0L && endMillis > startMillis) { "Choose a valid video range." }
         require(replacementText.length <= 160) { "Replacement text must be 160 characters or fewer." }
+        if (operation == "speed_ramp") {
+            require(speedStart.isFinite() && speedEnd.isFinite() &&
+                speedStart in 0.5f..2f && speedEnd in 0.5f..2f) {
+                "Speed ramp must stay between 0.5x and 2.0x."
+            }
+        }
+        if (operation == "audio_replace") {
+            require(audioFile?.isFile == true && audioFile.length() in 1..MAX_VIDEO_AUDIO_UPLOAD_BYTES) {
+                "Choose an audio track smaller than 30 MiB."
+            }
+        }
+        if (operation == "pip_overlay") {
+            require(overlayFile?.isFile == true && overlayFile.length() in 1..MAX_PIP_OVERLAY_UPLOAD_BYTES) {
+                "Choose an overlay video smaller than 60 MiB."
+            }
+            require(overlayPosition in PIP_POSITIONS && overlaySize.isFinite() && overlaySize in 0.15f..0.45f) {
+                "Choose a supported picture-in-picture position and size."
+            }
+        }
         if (operation == "text_remove" || operation == "text_replace") {
             require(maskFile?.isFile == true && maskFile.length() > 0L) {
                 "Paint over the text body in the preview before continuing."
@@ -255,8 +280,14 @@ class ColabBridgeClient @Inject constructor(
             .addFormDataPart("end_ms", endMillis.toString())
             .addFormDataPart("anchor_ms", anchorMillis.toString())
             .addFormDataPart("replacement_text", replacementText)
+            .addFormDataPart("speed_start", speedStart.toString())
+            .addFormDataPart("speed_end", speedEnd.toString())
             .addFormDataPart("video", videoFile.name, videoFile.asRequestBody("video/mp4".toMediaType()))
         maskFile?.let { form.addFormDataPart("mask", it.name, it.asRequestBody("image/png".toMediaType())) }
+        audioFile?.let { form.addFormDataPart("audio_track", it.name, it.asRequestBody("application/octet-stream".toMediaType())) }
+        overlayFile?.let { form.addFormDataPart("overlay_clip", it.name, it.asRequestBody("video/mp4".toMediaType())) }
+        form.addFormDataPart("overlay_position", overlayPosition)
+        form.addFormDataPart("overlay_size", overlaySize.toString())
         val request = Request.Builder()
             .url(buildEndpoint(normalized, "/v1/video/edit"))
             .header("Authorization", "Bearer $token")
@@ -415,9 +446,12 @@ class ColabBridgeClient @Inject constructor(
         const val DEFAULT_STRENGTH = 0.95
         const val MAX_UPLOAD_BYTES = 15 * 1024 * 1024
         const val MAX_VIDEO_UPLOAD_BYTES = 120L * 1024L * 1024L
+        const val MAX_VIDEO_AUDIO_UPLOAD_BYTES = 30L * 1024L * 1024L
+        const val MAX_PIP_OVERLAY_UPLOAD_BYTES = 60L * 1024L * 1024L
+        private val PIP_POSITIONS = setOf("top_left", "top_right", "bottom_left", "bottom_right")
         const val VIDEO_TIMEOUT_MS = 20 * 60_000
         private const val MAX_VIDEO_RESPONSE_BYTES = 500L * 1024L * 1024L
-        private val VIDEO_OPERATIONS = setOf("text_remove", "text_replace", "light_fix", "restore", "enhance", "upscale")
+        private val VIDEO_OPERATIONS = setOf("text_remove", "text_replace", "light_fix", "restore", "enhance", "upscale", "speed_ramp", "audio_replace", "pip_overlay")
         private const val MAX_RESPONSE_BYTES = 40 * 1024 * 1024
         private const val MAX_HEALTH_RESPONSE_BYTES = 64 * 1024
         private const val MAX_ERROR_BODY_BYTES = 500

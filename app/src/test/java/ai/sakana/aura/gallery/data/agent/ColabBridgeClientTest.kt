@@ -16,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.io.File
+import java.nio.file.Files
 import java.util.ArrayDeque
 
 class ColabBridgeClientTest {
@@ -190,6 +192,135 @@ class ColabBridgeClientTest {
         assertTrue(recorder.requests.isEmpty())
     }
 
+
+    @Test
+    fun executeVideoEdit_postsBoundedSpeedRampParameters() = runBlocking {
+        val recorder = RecordingInterceptor(ResponseSpec(200, MP4_BYTES, "video/mp4"))
+        val directory = Files.createTempDirectory("aura-colab-test-").toFile()
+        val source = File(directory, "source.mp4").apply { writeBytes(MP4_BYTES) }
+        val output = File(directory, "output.mp4")
+        try {
+            newClient(recorder).executeVideoEdit(
+                baseUrl = "https://aura-example.trycloudflare.com",
+                token = "test-token",
+                videoFile = source,
+                operation = "speed_ramp",
+                maskFile = null,
+                startMillis = 1_000,
+                endMillis = 4_000,
+                anchorMillis = 2_000,
+                replacementText = "",
+                outputFile = output,
+                speedStart = 0.5f,
+                speedEnd = 2f,
+            )
+            val request = recorder.requests.single()
+            assertEquals("Bearer test-token", request.header("Authorization"))
+            val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+            assertTrue(body.contains("name=\"operation\""))
+            assertTrue(body.contains("speed_ramp"))
+            assertTrue(body.contains("name=\"speed_start\""))
+            assertTrue(body.contains("\r\n\r\n0.5\r\n"))
+            assertTrue(body.contains("name=\"speed_end\""))
+            assertTrue(body.contains("\r\n\r\n2.0\r\n"))
+            assertTrue(output.isFile && output.length() > 0)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun executeVideoEdit_postsSelectedAudioAndPictureInPictureFiles() = runBlocking {
+        val recorder = RecordingInterceptor(
+            ResponseSpec(200, MP4_BYTES, "video/mp4"),
+            ResponseSpec(200, MP4_BYTES, "video/mp4"),
+        )
+        val directory = Files.createTempDirectory("aura-colab-test-").toFile()
+        val source = File(directory, "source.mp4").apply { writeBytes(MP4_BYTES) }
+        val audio = File(directory, "music.m4a").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val overlay = File(directory, "overlay.mp4").apply { writeBytes(MP4_BYTES) }
+        try {
+            val client = newClient(recorder)
+            client.executeVideoEdit(
+                baseUrl = "https://aura-example.trycloudflare.com",
+                token = "test-token",
+                videoFile = source,
+                operation = "audio_replace",
+                maskFile = null,
+                startMillis = 0,
+                endMillis = 5_000,
+                anchorMillis = 0,
+                replacementText = "",
+                outputFile = File(directory, "audio-output.mp4"),
+                audioFile = audio,
+            )
+            client.executeVideoEdit(
+                baseUrl = "https://aura-example.trycloudflare.com",
+                token = "test-token",
+                videoFile = source,
+                operation = "pip_overlay",
+                maskFile = null,
+                startMillis = 1_000,
+                endMillis = 4_000,
+                anchorMillis = 1_000,
+                replacementText = "",
+                outputFile = File(directory, "pip-output.mp4"),
+                overlayFile = overlay,
+                overlayPosition = "top_left",
+                overlaySize = 0.4f,
+            )
+            val audioBody = Buffer().also { recorder.requests[0].body!!.writeTo(it) }.readUtf8()
+            assertTrue(audioBody.contains("name=\"audio_track\"; filename=\"music.m4a\""))
+            assertTrue(audioBody.contains("audio_replace"))
+            val pipBody = Buffer().also { recorder.requests[1].body!!.writeTo(it) }.readUtf8()
+            assertTrue(pipBody.contains("name=\"overlay_clip\"; filename=\"overlay.mp4\""))
+            assertTrue(pipBody.contains("name=\"overlay_position\""))
+            assertTrue(pipBody.contains("top_left"))
+            assertTrue(pipBody.contains("name=\"overlay_size\""))
+            assertTrue(pipBody.contains("\r\n\r\n0.4\r\n"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun executeVideoEditRejectsOversizedPipOrInvalidSpeedBeforeNetworking() = runBlocking {
+        val recorder = RecordingInterceptor(ResponseSpec(200, MP4_BYTES, "video/mp4"))
+        val directory = Files.createTempDirectory("aura-colab-test-").toFile()
+        val source = File(directory, "source.mp4").apply { writeBytes(MP4_BYTES) }
+        val overlay = File(directory, "overlay.mp4").apply { writeBytes(MP4_BYTES) }
+        try {
+            val client = newClient(recorder)
+            val output = File(directory, "output.mp4")
+            try {
+                client.executeVideoEdit(
+                    baseUrl = "https://aura-example.trycloudflare.com",
+                    token = "test-token", videoFile = source, operation = "speed_ramp",
+                    maskFile = null, startMillis = 0, endMillis = 1000, anchorMillis = 0,
+                    replacementText = "", outputFile = output, speedStart = Float.NaN,
+                )
+                fail("Expected non-finite speed to fail")
+            } catch (error: IllegalArgumentException) {
+                assertTrue(error.message.orEmpty().contains("Speed ramp"))
+            }
+            try {
+                client.executeVideoEdit(
+                    baseUrl = "https://aura-example.trycloudflare.com",
+                    token = "test-token", videoFile = source, operation = "pip_overlay",
+                    maskFile = null, startMillis = 0, endMillis = 1000, anchorMillis = 0,
+                    replacementText = "", outputFile = output, overlayFile = overlay,
+                    overlayPosition = "center",
+                )
+                fail("Expected invalid PiP position to fail")
+            } catch (error: IllegalArgumentException) {
+                assertTrue(error.message.orEmpty().contains("picture-in-picture"))
+            }
+            assertTrue(recorder.requests.isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private suspend fun assertHttpFailure(status: Int, expectedMessage: String) {
         val recorder = RecordingInterceptor(ResponseSpec(status, "invalid request".toByteArray(), "text/plain"))
         try {
@@ -239,6 +370,7 @@ class ColabBridgeClientTest {
         private val PNG_BYTES = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
         )
+        private val MP4_BYTES = byteArrayOf(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70)
         private val HEALTH_JSON = "{\"status\":\"ok\",\"model\":\"sdxl-inpainting\",\"model_loaded\":true,\"gpu\":\"T4\"}".toByteArray()
     }
 }
