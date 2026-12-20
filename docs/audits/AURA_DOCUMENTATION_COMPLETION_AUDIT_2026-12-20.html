@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Aura AI Gallery — Documentation & Completion Audit — 20 Dec 2026</title>
+<style>
+:root{--bg:#f4f6fa;--panel:#fff;--ink:#182230;--muted:#667085;--line:#e4e8ef;--accent:#6656d9;--good:#17865b;--mid:#b7791f;--low:#c34b4b;--shadow:0 8px 30px rgba(17,24,39,.06)}
+@media(prefers-color-scheme:dark){:root{--bg:#11151c;--panel:#1b222d;--ink:#edf1f7;--muted:#aab5c4;--line:#313b49;--accent:#a59af8;--good:#56c99a;--mid:#e7b85d;--low:#ef8585;--shadow:none}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.58 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{padding:48px max(24px,calc((100vw - 1180px)/2));background:linear-gradient(130deg,#171b2b,#342c70 65%,#5142a9);color:#fff}
+.kicker{font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.8;font-weight:700}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.1;max-width:900px;margin:12px 0}
+header p{max-width:780px;margin:0;color:#e1defc}
+main{max-width:1180px;margin:28px auto 70px;padding:0 22px}
+h2{font-size:22px;margin:34px 0 12px}h3{font-size:17px;margin:0 0 8px}
+.sub{color:var(--muted);margin-top:-6px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow)}
+.card{padding:18px}.card .big{font-size:32px;font-weight:760;letter-spacing:-.04em;margin:7px 0}
+.card .label{color:var(--muted);font-size:13px}.card .small{font-size:12px;color:var(--muted)}
+.panel{padding:20px;margin:16px 0}
+.callout{border-left:4px solid var(--accent);padding:13px 16px;background:var(--panel);border-radius:8px;margin:16px 0}
+.callout.warn{border-color:var(--low)}.callout strong{display:block;margin-bottom:3px}
+.metrics{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.milestones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ms{padding:13px;border:1px solid var(--line);border-radius:11px}
+.ms-head{display:flex;justify-content:space-between;gap:10px;font-weight:650}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:9px}
+.bar i{display:block;height:100%;border-radius:99px}.bar .good{background:var(--good)}.bar .mid{background:var(--mid)}.bar .low{background:var(--low)}
+.ms small{color:var(--muted)}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{text-align:left;padding:12px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);z-index:1}
+tr:last-child td{border-bottom:0}.docpath{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;max-width:270px;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.pct{display:flex;align-items:center;gap:8px;min-width:120px;font-variant-numeric:tabular-nums}.pct span{width:50px;font-weight:700}
+.pct .bar{width:60px;margin:0}
+.tag{display:inline-block;padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700;white-space:nowrap;border:1px solid var(--line)}
+.tag.stale{color:var(--low)}.tag.current{color:var(--good)}.tag.historical{color:var(--muted)}.tag.proposal{color:var(--accent)}.tag.runbook{color:var(--mid)}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+input,select,button{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink)}
+input{min-width:240px;flex:1}button{cursor:pointer;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650}
+.smalltext{font-size:13px;color:var(--muted)}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+ul{padding-left:20px;margin:8px 0}li{margin:6px 0}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em;background:var(--bg);padding:2px 5px;border-radius:5px}
+footer{border-top:1px solid var(--line);margin-top:36px;padding-top:16px;color:var(--muted);font-size:12px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.metrics,.twocol{grid-template-columns:1fr}.milestones{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){header{padding:32px 20px}.grid{grid-template-columns:1fr 1fr}.milestones{grid-template-columns:1fr}main{padding:0 14px}.card{padding:14px}.card .big{font-size:26px}}
+@media print{body{background:#fff;color:#111}header{background:#fff;color:#111;padding:20px 0;border-bottom:2px solid #333}header p{color:#333}main{max-width:none;margin:10px 0;padding:0}.card,.panel,.tablewrap{box-shadow:none;break-inside:avoid}button,.controls{display:none}a{color:#111}th{position:static}.tablewrap{overflow:visible}table{min-width:0}td,th{font-size:10px;padding:6px}.docpath{font-size:9px}}
+</style>
+</head>
+<body>
+<header>
+<div class="kicker">Aura AI Gallery · Repository audit</div>
+<h1>Documentation completion & implementation progress</h1>
+<p>Verified report dated 20 December 2026. Includes the active roadmap, premium-upgrade roadmap, document-by-document assessments, current CI status, known inconsistencies and the remaining acceptance gates.</p>
+</header>
+<main>
+<section class="grid" aria-label="Audit summary">
+<div class="card"><div class="label">Master roadmap</div><div class="big">75.7%</div><div>137 / 181 checklist items complete</div><div class="small">ROADMAP.md · exact checkbox count</div></div>
+<div class="card"><div class="label">Premium-upgrade roadmap</div><div class="big">43.2%</div><div>16 / 37 checklist items complete</div><div class="small">S0–S4 · exact checkbox count</div></div>
+<div class="card"><div class="label">Tracked docs audited</div><div class="big">37</div><div>All tracked Markdown / HTML audit set</div><div class="small">Repository inventory at baseline SHA</div></div>
+<div class="card"><div class="label">Latest CI on baseline SHA</div><div class="big" style="color:var(--low)">Failed</div><div>Android verification run #664</div><div class="small">Stopped before Android compile/test gates</div></div>
+</section>
+
+<div class="callout">
+<strong>How to read the percentages</strong>
+The 75.7% and 43.2% figures are exact checklist ratios in their respective roadmaps. The per-document percentages are editorial audit assessments of usefulness, completeness, freshness or current applicability—not automated scores and not feature-delivery percentages. Archived documents can be 100% complete as historical records while the app still has unfinished work. The two roadmap totals overlap in scope and must not be averaged.
+</div>
+
+<section>
+<h2>Verification baseline</h2>
+<div class="panel twocol">
+<div>
+<h3>Repository state</h3>
+<ul>
+<li>Repository: <code>samredwings/Aura-AI-Gallery</code></li>
+<li>Branch: <code>main</code></li>
+<li>Audit baseline: <code>788fce62af2ab16ffdd5e0ec6248e70cd344e7a7</code></li>
+<li>Commit date: 20 December 2026</li>
+<li>Working tree: clean; local <code>main</code> aligned with <code>origin/main</code> at check time.</li>
+<li>Tracked document inventory: 37 files.</li>
+</ul>
+</div>
+<div>
+<h3>GitHub Actions</h3>
+<ul>
+<li>Workflow: Android verification · run <a href="https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50579312039">#664</a></li>
+<li>Head SHA: the audit baseline above</li>
+<li>Job <code>verify</code>: failed at “Validate Colab notebook and bridge contracts”.</li>
+<li>Android compile/lint/test, APK, Room migration and API instrumentation steps were skipped after that failure.</li>
+</ul>
+</div>
+</div>
+<div class="callout warn">
+<strong>CI failure details — confirmed in the GitHub job log</strong>
+Failing test: <code>test_video_mux_failure_never_silently_drops_source_audio</code>, at <code>tools/test_colab_security_contract.py:96</code>. It asserts that <code>'-shortest'</code> must not appear anywhere in the Colab server source. The new soundtrack-replacement helper legitimately uses that option to bound replacement music to the video duration, so the assertion is broader than the behavior it intends to protect. This is a likely test-scope false positive, but it still needs a code change and a passing CI run before it can be called fixed. The current run does not prove the video mux path is correct or incorrect.
+</div>
+</section>
+
+<section>
+<h2>Master roadmap — 75.7%</h2>
+<p class="sub">137 of 181 checked items are complete. Remaining: 44.</p>
+<div class="panel">
+<div class="milestones">
+<div class="ms"><div class="ms-head"><span>M0 · Android build foundation</span><b>100%</b></div><div class="bar"><i class="good" style="width:100%"></i></div><small>10 / 10</small></div>
+<div class="ms"><div class="ms-head"><span>M1 · Gallery and media</span><b>85.7%</b></div><div class="bar"><i class="good" style="width:85.7%"></i></div><small>12 / 14</small></div>
+<div class="ms"><div class="ms-head"><span>M2 · Scene and face recognition</span><b>76.2%</b></div><div class="bar"><i class="mid" style="width:76.2%"></i></div><small>16 / 21 (scene 9/11; faces 7/10)</small></div>
+<div class="ms"><div class="ms-head"><span>M3 · Duplicate/editor/export</span><b>88.5%</b></div><div class="bar"><i class="good" style="width:88.5%"></i></div><small>23 / 26 (duplicates 8/9; tone/editor 15/17)</small></div>
+<div class="ms"><div class="ms-head"><span>M4 · Cloud import/export/backup</span><b>0%</b></div><div class="bar"><i class="low" style="width:0%"></i></div><small>0 / 8 · parked</small></div>
+<div class="ms"><div class="ms-head"><span>M5 · Local Agent, AI Erase, hardening</span><b>86.5%</b></div><div class="bar"><i class="good" style="width:86.5%"></i></div><small>32 / 37</small></div>
+<div class="ms"><div class="ms-head"><span>M6 · Generation Intelligence</span><b>77.8%</b></div><div class="bar"><i class="mid" style="width:77.8%"></i></div><small>14 / 18</small></div>
+<div class="ms"><div class="ms-head"><span>M7 · NCNN Aura Vision Engine</span><b>61.1%</b></div><div class="bar"><i class="low" style="width:61.1%"></i></div><small>11 / 18</small></div>
+<div class="ms"><div class="ms-head"><span>Cross-milestone quality gates</span><b>50%</b></div><div class="bar"><i class="low" style="width:50%"></i></div><small>4 / 8</small></div>
+<div class="ms"><div class="ms-head"><span>AI runtime architecture</span><b>55.6%</b></div><div class="bar"><i class="low" style="width:55.6%"></i></div><small>5 / 9</small></div>
+<div class="ms"><div class="ms-head"><span>Photos, Explore, Agent workflow increment</span><b>83.3%</b></div><div class="bar"><i class="good" style="width:83.3%"></i></div><small>10 / 12</small></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>Premium-upgrade roadmap — 43.2%</h2>
+<p class="sub">16 of 37 checked items complete. Remaining: 21.</p>
+<div class="panel">
+<div class="milestones">
+<div class="ms"><div class="ms-head"><span>S0 · Release truth and safety net</span><b>80%</b></div><div class="bar"><i class="mid" style="width:80%"></i></div><small>12 / 15</small></div>
+<div class="ms"><div class="ms-head"><span>S1 · Agent-first product shell</span><b>33.3%</b></div><div class="bar"><i class="low" style="width:33.3%"></i></div><small>2 / 6</small></div>
+<div class="ms"><div class="ms-head"><span>S2 · Visual feel and accessibility</span><b>16.7%</b></div><div class="bar"><i class="low" style="width:16.7%"></i></div><small>1 / 6</small></div>
+<div class="ms"><div class="ms-head"><span>S3 · Scale and media performance</span><b>0%</b></div><div class="bar"><i class="low" style="width:0%"></i></div><small>0 / 5</small></div>
+<div class="ms"><div class="ms-head"><span>S4 · Store and privacy release</span><b>20%</b></div><div class="bar"><i class="low" style="width:20%"></i></div><small>1 / 5</small></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>Current implementation snapshot</h2>
+<div class="panel twocol">
+<div>
+<h3>Implemented in source</h3>
+<ul>
+<li>Gallery/media access, People/AI Sets and recognition pipelines; duplicate detection; editor/version history, crop and AI Erase; trash/restore flows.</li>
+<li>Local Agent default is Qwen3.5 0.8B with LiteRT-LM 0.20.1; the model bundle and SHA check were previously verified.</li>
+<li>Video Studio additions: picture-in-picture, soundtrack replacement and speed ramps, alongside earlier overlays, tracking and enhancement features.</li>
+<li>Room schema version 18; AES-GCM/Keystore credential store.</li>
+<li>Colab image/video bridge transport; Hugging Face text-to-image and a separate Fal image-to-video flow.</li>
+<li>NCNN runtime package/JNI capability probe and provider-routing policy.</li>
+</ul>
+</div>
+<div>
+<h3>Still not accepted end-to-end</h3>
+<ul>
+<li>Qwen live inference and native tool round trip on a qualifying physical Android device.</li>
+<li>Colab GPU live end-to-end quality and reliability.</li>
+<li>Scroll performance acceptance: three warm passes and at least 95% of frames within 16 ms on 1,000+ items.</li>
+<li>Physical/API 33, 34 and 36 permission acceptance; trash/restore consent and process recreation.</li>
+<li>Agent-first Request → Plan → Preview → Review → Commit workflow with durable multi-photo inputs.</li>
+<li>Accessibility, light theme, localization, custom albums and NCNN model management/inference.</li>
+<li>Signed release workflow with protected secrets. M4 cloud backup remains parked.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section>
+<h2>Document-by-document completion review</h2>
+<p class="sub">Search and filter the 37 tracked files. The score is an audit judgment; each note explains what it measures or why the document is incomplete.</p>
+<div class="controls">
+<input id="search" type="search" placeholder="Search file path, category or finding…" aria-label="Search documentation">
+<select id="group"><option value="">All categories</option></select>
+<select id="status"><option value="">All statuses</option><option value="stale">Needs update</option><option value="current">Mostly current</option><option value="historical">Historical</option><option value="proposal">Proposal only</option><option value="runbook">Runbook / acceptance open</option></select>
+<button onclick="window.print()">Print / save PDF</button>
+</div>
+<div class="smalltext" id="count">Showing 37 of 37 files</div>
+<div class="tablewrap">
+<table id="docs">
+<thead><tr><th>Tracked document</th><th>Audit score</th><th>Area</th><th>Assessment</th><th>Verification note</th></tr></thead>
+<tbody><tr data-group="Core" data-status="stale" data-search="readme.md core product overview is useful, but current main sha, qwen3.5 default and latest december work are not reflected."><td class="docpath"><a href="../../README.md">README.md</a></td><td><div class="pct"><span>65.0%</span><div class="bar"><i class="mid" style="width:65%"></i></div></div></td><td>Core</td><td><span class="tag stale">Needs update</span></td><td>Product overview is useful, but current main SHA, Qwen3.5 default and latest December work are not reflected.</td></tr>
+<tr data-group="Core" data-status="stale" data-search="roadmap.md core exact checklist ratio: 137/181. still contains old model/runtime references, a room-version conflict and an unchecked main push item."><td class="docpath"><a href="../../ROADMAP.md">ROADMAP.md</a></td><td><div class="pct"><span>75.7%</span><div class="bar"><i class="mid" style="width:75.7%"></i></div></div></td><td>Core</td><td><span class="tag stale">Needs update</span></td><td>Exact checklist ratio: 137/181. Still contains old model/runtime references, a Room-version conflict and an unchecked main push item.</td></tr>
+<tr data-group="Core" data-status="stale" data-search="changelog.md core latest substantive entries predate the 18–20 december commits; add the video studio and local-model updates."><td class="docpath"><a href="../../CHANGELOG.md">CHANGELOG.md</a></td><td><div class="pct"><span>70.0%</span><div class="bar"><i class="mid" style="width:70%"></i></div></div></td><td>Core</td><td><span class="tag stale">Needs update</span></td><td>Latest substantive entries predate the 18–20 December commits; add the video Studio and local-model updates.</td></tr>
+<tr data-group="Agent skills" data-status="current" data-search="app/src/main/assets/agent-skills/image-editing.md agent skills mostly aligned with delivered image-editing behavior; minor review/update remains."><td class="docpath"><a href="../../app/src/main/assets/agent-skills/image-editing.md">app/src/main/assets/agent-skills/image-editing.md</a></td><td><div class="pct"><span>90.0%</span><div class="bar"><i class="good" style="width:90%"></i></div></div></td><td>Agent skills</td><td><span class="tag current">Mostly current</span></td><td>Mostly aligned with delivered image-editing behavior; minor review/update remains.</td></tr>
+<tr data-group="Agent skills" data-status="stale" data-search="app/src/main/assets/agent-skills/video-editing.md agent skills still omits picture-in-picture, speed ramps and soundtrack replacement; it also contains old capability guard language."><td class="docpath"><a href="../../app/src/main/assets/agent-skills/video-editing.md">app/src/main/assets/agent-skills/video-editing.md</a></td><td><div class="pct"><span>55.0%</span><div class="bar"><i class="low" style="width:55%"></i></div></div></td><td>Agent skills</td><td><span class="tag stale">Needs update</span></td><td>Still omits picture-in-picture, speed ramps and soundtrack replacement; it also contains old capability guard language.</td></tr>
+<tr data-group="Architecture" data-status="current" data-search="docs/android_ai_runtime_architecture.md architecture exact checklist ratio: 5/9. runtime architecture is partially implemented; integration and device acceptance remain."><td class="docpath"><a href="../ANDROID_AI_RUNTIME_ARCHITECTURE.md">docs/ANDROID_AI_RUNTIME_ARCHITECTURE.md</a></td><td><div class="pct"><span>55.6%</span><div class="bar"><i class="low" style="width:55.6%"></i></div></div></td><td>Architecture</td><td><span class="tag current">Mostly current</span></td><td>Exact checklist ratio: 5/9. Runtime architecture is partially implemented; integration and device acceptance remain.</td></tr>
+<tr data-group="Build and operations" data-status="stale" data-search="docs/build_completion_guide_2026-12-11.md build and operations 5/15 checklist items. older build/navigation claims; reconcile with the current app and build workflow."><td class="docpath"><a href="../BUILD_COMPLETION_GUIDE_2026-12-11.md">docs/BUILD_COMPLETION_GUIDE_2026-12-11.md</a></td><td><div class="pct"><span>33.3%</span><div class="bar"><i class="low" style="width:33.3%"></i></div></div></td><td>Build and operations</td><td><span class="tag stale">Needs update</span></td><td>5/15 checklist items. Older build/navigation claims; reconcile with the current app and build workflow.</td></tr>
+<tr data-group="Build and operations" data-status="stale" data-search="docs/build_completion_guide_2026-12-11.html build and operations older than the markdown guide and not synchronized with its later addendum."><td class="docpath"><a href="../BUILD_COMPLETION_GUIDE_2026-12-11.html">docs/BUILD_COMPLETION_GUIDE_2026-12-11.html</a></td><td><div class="pct"><span>30.0%</span><div class="bar"><i class="low" style="width:30%"></i></div></div></td><td>Build and operations</td><td><span class="tag stale">Needs update</span></td><td>Older than the Markdown guide and not synchronized with its later addendum.</td></tr>
+<tr data-group="Security and release" data-status="current" data-search="docs/credential_storage.md security and release aes-gcm and keystore-backed credential storage are implemented; cross-device hardware-attestation claims are not established."><td class="docpath"><a href="../CREDENTIAL_STORAGE.md">docs/CREDENTIAL_STORAGE.md</a></td><td><div class="pct"><span>95.0%</span><div class="bar"><i class="good" style="width:95%"></i></div></div></td><td>Security and release</td><td><span class="tag current">Mostly current</span></td><td>AES-GCM and Keystore-backed credential storage are implemented; cross-device hardware-attestation claims are not established.</td></tr>
+<tr data-group="Performance" data-status="runbook" data-search="docs/device_performance_validation.md performance runbook is complete, but physical-device performance acceptance is still 0%; target remains at least 95% of frames within 16 ms."><td class="docpath"><a href="../DEVICE_PERFORMANCE_VALIDATION.md">docs/DEVICE_PERFORMANCE_VALIDATION.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Performance</td><td><span class="tag runbook">Runbook / acceptance open</span></td><td>Runbook is complete, but physical-device performance acceptance is still 0%; target remains at least 95% of frames within 16 ms.</td></tr>
+<tr data-group="Operations" data-status="current" data-search="docs/diagnostics.md operations app-owned timber logging, rotation, redaction and export exist; this is not a full os logcat/native diagnostics collector."><td class="docpath"><a href="../DIAGNOSTICS.md">docs/DIAGNOSTICS.md</a></td><td><div class="pct"><span>90.0%</span><div class="bar"><i class="good" style="width:90%"></i></div></div></td><td>Operations</td><td><span class="tag current">Mostly current</span></td><td>App-owned Timber logging, rotation, redaction and export exist; this is not a full OS logcat/native diagnostics collector.</td></tr>
+<tr data-group="AI generation" data-status="current" data-search="docs/generation_intelligence.md ai generation tracks m6 (14/18). manual capabilities exist; automatic character matching, provenance and labeled quality checks remain."><td class="docpath"><a href="../GENERATION_INTELLIGENCE.md">docs/GENERATION_INTELLIGENCE.md</a></td><td><div class="pct"><span>77.8%</span><div class="bar"><i class="mid" style="width:77.8%"></i></div></div></td><td>AI generation</td><td><span class="tag current">Mostly current</span></td><td>Tracks M6 (14/18). Manual capabilities exist; automatic character matching, provenance and labeled quality checks remain.</td></tr>
+<tr data-group="AI generation" data-status="stale" data-search="docs/google_colab_gpu_bridge.md ai generation documentation misses newer pip/audio-replacement/speed-ramp bridge operations; no live gpu end-to-end acceptance."><td class="docpath"><a href="../GOOGLE_COLAB_GPU_BRIDGE.md">docs/GOOGLE_COLAB_GPU_BRIDGE.md</a></td><td><div class="pct"><span>65.0%</span><div class="bar"><i class="mid" style="width:65%"></i></div></div></td><td>AI generation</td><td><span class="tag stale">Needs update</span></td><td>Documentation misses newer PiP/audio-replacement/speed-ramp bridge operations; no live GPU end-to-end acceptance.</td></tr>
+<tr data-group="AI generation" data-status="stale" data-search="docs/image_studio.md ai generation text-to-image is documented; the separate image-to-video flow needs documentation."><td class="docpath"><a href="../IMAGE_STUDIO.md">docs/IMAGE_STUDIO.md</a></td><td><div class="pct"><span>70.0%</span><div class="bar"><i class="mid" style="width:70%"></i></div></div></td><td>AI generation</td><td><span class="tag stale">Needs update</span></td><td>Text-to-image is documented; the separate image-to-video flow needs documentation.</td></tr>
+<tr data-group="Status reports" data-status="stale" data-search="docs/implementation_status_2026-12-20.md status reports useful snapshot, but predates the latest video and qwen model commits and therefore misstates what is complete."><td class="docpath"><a href="../IMPLEMENTATION_STATUS_2026-12-20.md">docs/IMPLEMENTATION_STATUS_2026-12-20.md</a></td><td><div class="pct"><span>80.0%</span><div class="bar"><i class="mid" style="width:80%"></i></div></div></td><td>Status reports</td><td><span class="tag stale">Needs update</span></td><td>Useful snapshot, but predates the latest video and Qwen model commits and therefore misstates what is complete.</td></tr>
+<tr data-group="Agent and models" data-status="current" data-search="docs/local_agent.md agent and models updated for qwen3.5; physical live inference and a native tool-call round trip remain unverified."><td class="docpath"><a href="../LOCAL_AGENT.md">docs/LOCAL_AGENT.md</a></td><td><div class="pct"><span>85.0%</span><div class="bar"><i class="good" style="width:85%"></i></div></div></td><td>Agent and models</td><td><span class="tag current">Mostly current</span></td><td>Updated for Qwen3.5; physical live inference and a native tool-call round trip remain unverified.</td></tr>
+<tr data-group="Agent and models" data-status="current" data-search="docs/model_device_compatibility.md agent and models model and memory eligibility guidance is updated; qualifying-device execution still needs proof."><td class="docpath"><a href="../MODEL_DEVICE_COMPATIBILITY.md">docs/MODEL_DEVICE_COMPATIBILITY.md</a></td><td><div class="pct"><span>90.0%</span><div class="bar"><i class="good" style="width:90%"></i></div></div></td><td>Agent and models</td><td><span class="tag current">Mostly current</span></td><td>Model and memory eligibility guidance is updated; qualifying-device execution still needs proof.</td></tr>
+<tr data-group="Agent and models" data-status="current" data-search="docs/ncnn_upgrade_blueprint.md agent and models tracks m7 (11/18). runtime package/jni capability probe exist; no complete model catalog/session/inference feature."><td class="docpath"><a href="../NCNN_UPGRADE_BLUEPRINT.md">docs/NCNN_UPGRADE_BLUEPRINT.md</a></td><td><div class="pct"><span>61.1%</span><div class="bar"><i class="low" style="width:61.1%"></i></div></div></td><td>Agent and models</td><td><span class="tag current">Mostly current</span></td><td>Tracks M7 (11/18). Runtime package/JNI capability probe exist; no complete model catalog/session/inference feature.</td></tr>
+<tr data-group="Roadmaps" data-status="current" data-search="docs/premium_upgrade_roadmap_2026-12-12.md roadmaps exact checklist ratio: 16/37 (s0–s4). visual/accessibility, performance and release items remain open."><td class="docpath"><a href="../PREMIUM_UPGRADE_ROADMAP_2026-12-12.md">docs/PREMIUM_UPGRADE_ROADMAP_2026-12-12.md</a></td><td><div class="pct"><span>43.2%</span><div class="bar"><i class="low" style="width:43.2%"></i></div></div></td><td>Roadmaps</td><td><span class="tag current">Mostly current</span></td><td>Exact checklist ratio: 16/37 (S0–S4). Visual/accessibility, performance and release items remain open.</td></tr>
+<tr data-group="Roadmaps" data-status="stale" data-search="docs/project_plan.md roadmaps stale qwen3/litert references and mixed room-version/current-sha claims need reconciliation."><td class="docpath"><a href="../PROJECT_PLAN.md">docs/PROJECT_PLAN.md</a></td><td><div class="pct"><span>65.0%</span><div class="bar"><i class="mid" style="width:65%"></i></div></div></td><td>Roadmaps</td><td><span class="tag stale">Needs update</span></td><td>Stale Qwen3/LiteRT references and mixed Room-version/current-SHA claims need reconciliation.</td></tr>
+<tr data-group="Proposals" data-status="proposal" data-search="docs/proposed_multi_provider_image_engine.md proposals proposal document is complete as a proposal; implementation progress is 0% and it is not approved/scheduled."><td class="docpath"><a href="../PROPOSED_MULTI_PROVIDER_IMAGE_ENGINE.md">docs/PROPOSED_MULTI_PROVIDER_IMAGE_ENGINE.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Proposals</td><td><span class="tag proposal">Proposal only</span></td><td>Proposal document is complete as a proposal; implementation progress is 0% and it is not approved/scheduled.</td></tr>
+<tr data-group="AI generation" data-status="current" data-search="docs/recognition_model.md ai generation model and pipeline choices are documented; labeled-set quality and physical-device validation are still open."><td class="docpath"><a href="../RECOGNITION_MODEL.md">docs/RECOGNITION_MODEL.md</a></td><td><div class="pct"><span>80.0%</span><div class="bar"><i class="mid" style="width:80%"></i></div></div></td><td>AI generation</td><td><span class="tag current">Mostly current</span></td><td>Model and pipeline choices are documented; labeled-set quality and physical-device validation are still open.</td></tr>
+<tr data-group="Security and release" data-status="current" data-search="docs/release_signing.md security and release signing workflow and secret requirements are documented; a signed release artifact has not been published."><td class="docpath"><a href="../RELEASE_SIGNING.md">docs/RELEASE_SIGNING.md</a></td><td><div class="pct"><span>70.0%</span><div class="bar"><i class="mid" style="width:70%"></i></div></div></td><td>Security and release</td><td><span class="tag current">Mostly current</span></td><td>Signing workflow and secret requirements are documented; a signed release artifact has not been published.</td></tr>
+<tr data-group="Roadmaps" data-status="stale" data-search="docs/repair_plan_2026-12-18.md roadmaps operational work order is useful, but its status ledger is dated 19 december, runtime references are old and one closing statement contradicts earlier status entries."><td class="docpath"><a href="../REPAIR_PLAN_2026-12-18.md">docs/REPAIR_PLAN_2026-12-18.md</a></td><td><div class="pct"><span>60.0%</span><div class="bar"><i class="low" style="width:60%"></i></div></div></td><td>Roadmaps</td><td><span class="tag stale">Needs update</span></td><td>Operational work order is useful, but its status ledger is dated 19 December, runtime references are old and one closing statement contradicts earlier status entries.</td></tr>
+<tr data-group="Historical" data-status="historical" data-search="docs/agent/agent-capability-audit-2026-12-07.md historical complete historical snapshot; model baseline is qwen3 0.6b and should remain historical, not be rewritten as current."><td class="docpath"><a href="../agent/agent-capability-audit-2026-12-07.md">docs/agent/agent-capability-audit-2026-12-07.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical</td><td><span class="tag historical">Historical</span></td><td>Complete historical snapshot; model baseline is Qwen3 0.6B and should remain historical, not be rewritten as current.</td></tr>
+<tr data-group="Historical" data-status="historical" data-search="docs/archive/account_1_change_ledger.md historical complete archived change ledger; historical record, not a current implementation status."><td class="docpath"><a href="../archive/ACCOUNT_1_CHANGE_LEDGER.md">docs/archive/ACCOUNT_1_CHANGE_LEDGER.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical</td><td><span class="tag historical">Historical</span></td><td>Complete archived change ledger; historical record, not a current implementation status.</td></tr>
+<tr data-group="Historical" data-status="historical" data-search="docs/archive/account_3_changelog.md historical complete archived changelog; historical record, not a current implementation status."><td class="docpath"><a href="../archive/ACCOUNT_3_CHANGELOG.md">docs/archive/ACCOUNT_3_CHANGELOG.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical</td><td><span class="tag historical">Historical</span></td><td>Complete archived changelog; historical record, not a current implementation status.</td></tr>
+<tr data-group="Historical" data-status="historical" data-search="docs/archive/build_review_2026-11-19.md historical complete archived build review; not a current release acceptance result."><td class="docpath"><a href="../archive/BUILD_REVIEW_2026-11-19.md">docs/archive/BUILD_REVIEW_2026-11-19.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical</td><td><span class="tag historical">Historical</span></td><td>Complete archived build review; not a current release acceptance result.</td></tr>
+<tr data-group="Historical" data-status="historical" data-search="docs/archive/dependencies_for_account_1.md historical complete archived dependency handoff; superseded by current dependency files."><td class="docpath"><a href="../archive/DEPENDENCIES_FOR_ACCOUNT_1.md">docs/archive/DEPENDENCIES_FOR_ACCOUNT_1.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical</td><td><span class="tag historical">Historical</span></td><td>Complete archived dependency handoff; superseded by current dependency files.</td></tr>
+<tr data-group="Historical" data-status="historical" data-search="docs/archive/schema_requests_account_3.md historical historical schema-request record; does not describe the current room schema by itself."><td class="docpath"><a href="../archive/SCHEMA_REQUESTS_ACCOUNT_3.md">docs/archive/SCHEMA_REQUESTS_ACCOUNT_3.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical</td><td><span class="tag historical">Historical</span></td><td>Historical schema-request record; does not describe the current Room schema by itself.</td></tr>
+<tr data-group="Historical audits" data-status="historical" data-search="docs/audits/aura_ai_gallery_audit_reconciliation_2026-12-08.md historical audits complete dated audit reconciliation; retain as a historical point-in-time artifact."><td class="docpath"><a href="../audits/AURA_AI_GALLERY_AUDIT_RECONCILIATION_2026-12-08.md">docs/audits/AURA_AI_GALLERY_AUDIT_RECONCILIATION_2026-12-08.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical audits</td><td><span class="tag historical">Historical</span></td><td>Complete dated audit reconciliation; retain as a historical point-in-time artifact.</td></tr>
+<tr data-group="Historical audits" data-status="stale" data-search="docs/audits/aura_repository_audit_2026-12-15.md historical audits current applicability is about 55%; its seven-item acceptance list was unchecked and newer changes alter some findings."><td class="docpath"><a href="../audits/AURA_REPOSITORY_AUDIT_2026-12-15.md">docs/audits/AURA_REPOSITORY_AUDIT_2026-12-15.md</a></td><td><div class="pct"><span>55.0%</span><div class="bar"><i class="low" style="width:55%"></i></div></div></td><td>Historical audits</td><td><span class="tag stale">Needs update</span></td><td>Current applicability is about 55%; its seven-item acceptance list was unchecked and newer changes alter some findings.</td></tr>
+<tr data-group="Historical audits" data-status="historical" data-search="docs/audits/re_audit_2026-12-13.md historical audits complete historical re-audit; its cited main sha is older than the current repository state."><td class="docpath"><a href="../audits/RE_AUDIT_2026-12-13.md">docs/audits/RE_AUDIT_2026-12-13.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical audits</td><td><span class="tag historical">Historical</span></td><td>Complete historical re-audit; its cited main SHA is older than the current repository state.</td></tr>
+<tr data-group="Historical performance" data-status="historical" data-search="docs/performance/scrolling-1000-items-2026-12-07.md historical performance complete historical measurement report; superseded by the 13 december run."><td class="docpath"><a href="../performance/scrolling-1000-items-2026-12-07.md">docs/performance/scrolling-1000-items-2026-12-07.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical performance</td><td><span class="tag historical">Historical</span></td><td>Complete historical measurement report; superseded by the 13 December run.</td></tr>
+<tr data-group="Historical performance" data-status="historical" data-search="docs/performance/scrolling-1000-items-2026-12-13.md historical performance report is complete, but the recorded test failed: 0% of 2,146 frames met the 16 ms target on the api 35 emulator."><td class="docpath"><a href="../performance/scrolling-1000-items-2026-12-13.md">docs/performance/scrolling-1000-items-2026-12-13.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical performance</td><td><span class="tag historical">Historical</span></td><td>Report is complete, but the recorded test failed: 0% of 2,146 frames met the 16 ms target on the API 35 emulator.</td></tr>
+<tr data-group="Historical releases" data-status="historical" data-search="docs/releases/2026-12-07-ui-and-agent-workflows.md historical releases complete historical release snapshot; physical-device and live colab acceptance remained open."><td class="docpath"><a href="../releases/2026-12-07-ui-and-agent-workflows.md">docs/releases/2026-12-07-ui-and-agent-workflows.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical releases</td><td><span class="tag historical">Historical</span></td><td>Complete historical release snapshot; physical-device and live Colab acceptance remained open.</td></tr>
+<tr data-group="Historical releases" data-status="historical" data-search="docs/releases/2026-12-08-hardening.md historical releases complete historical hardening snapshot; live colab, physical-device and performance acceptance remained open."><td class="docpath"><a href="../releases/2026-12-08-hardening.md">docs/releases/2026-12-08-hardening.md</a></td><td><div class="pct"><span>100.0%</span><div class="bar"><i class="good" style="width:100%"></i></div></div></td><td>Historical releases</td><td><span class="tag historical">Historical</span></td><td>Complete historical hardening snapshot; live Colab, physical-device and performance acceptance remained open.</td></tr></tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>Documentation inconsistencies that need correction</h2>
+<div class="panel">
+<ul>
+<li><b>Model/runtime references:</b> several active documents still say Qwen3 0.6B and/or LiteRT-LM 0.19.1. Current implementation uses Qwen3.5 0.8B and LiteRT-LM 0.20.1. Keep old references only in clearly historical reports.</li>
+<li><b>Room version:</b> some active docs mention Room v17 while the current schema/source is v18.</li>
+<li><b>Commit references:</b> README and supporting docs cite old main SHAs. Baseline at audit time is <code>788fce6</code>.</li>
+<li><b>Unrecorded work:</b> README, ROADMAP and CHANGELOG do not fully record the 18–20 December changes.</li>
+<li><b>Video agent guidance:</b> <code>video-editing.md</code> does not describe PiP, speed ramp and soundtrack replacement; Colab bridge documentation is also behind the bridge implementation.</li>
+<li><b>Image Studio:</b> current guide focuses on text-to-image and omits the separate image-to-video workflow.</li>
+<li><b>Duplicated guide:</b> the Markdown build guide has newer material than its HTML counterpart.</li>
+<li><b>Repair-plan status:</b> the 19 December ledger and closing statement contradict parts of the same document; update the status and clarify which work is code-complete versus accepted.</li>
+</ul>
+</div>
+</section>
+
+<section>
+<h2>Test and acceptance evidence</h2>
+<div class="panel">
+<table style="min-width:0">
+<thead><tr><th>Evidence</th><th>Result</th><th>What it does and does not prove</th></tr></thead>
+<tbody>
+<tr><td>Android unit tests (local baseline check)</td><td><b>593 / 593 passed</b></td><td>Unit tests passed on the earlier local verification. CI #664 did not reach its Android test steps.</td></tr>
+<tr><td>Debug assemble + lint (local baseline check)</td><td><b>Passed</b></td><td>Local build/lint passed before; does not replace the blocked CI build on the current commit.</td></tr>
+<tr><td>Video speed-ramp contract tests</td><td><b>13 / 13 passed</b></td><td>Local backend contract coverage for the new speed-ramp behavior.</td></tr>
+<tr><td>Colab security contract suite</td><td><b>9 / 10 passed</b></td><td>One assertion failure caused the GitHub Actions job to stop before Android verification.</td></tr>
+<tr><td>Connected Android instrumentation</td><td><b>Not verified</b></td><td>Earlier emulator attempt timed out while starting ADB/emulator; do not report as passing.</td></tr>
+<tr><td>Physical Qwen3.5 inference/tool call</td><td><b>Not verified</b></td><td>Earlier emulator had about 2.5 GB RAM, below the 4 GB model-eligibility floor noted in the audit.</td></tr>
+<tr><td>Scroll 1,000-item performance</td><td><b>Acceptance not met</b></td><td>The 13 Dec report recorded 0% of 2,146 frames within 16 ms against a ≥95% target.</td></tr>
+</tbody>
+</table>
+<p class="smalltext">The evidence above is deliberately split by source and test environment. Local checks, CI checks, emulator instrumentation, physical-device acceptance and live cloud-provider acceptance are not interchangeable.</p>
+</div>
+</section>
+
+<section>
+<h2>Recommended verification order</h2>
+<div class="panel">
+<ol>
+<li><b>Unblock CI:</b> tighten the Colab security test to inspect the source-audio mux command specifically, not the entire server source; rerun its 10 tests and the speed-ramp contract tests; push to main and confirm a green workflow.</li>
+<li><b>Reconcile current docs:</b> update README, ROADMAP, CHANGELOG, PROJECT_PLAN, REPAIR_PLAN and IMPLEMENTATION_STATUS with the current SHA, Room v18, Qwen3.5 0.8B, LiteRT-LM 0.20.1 and the latest video features.</li>
+<li><b>Fix agent/bridge references:</b> update the video editing skill, Colab bridge and Image Studio guides; align the Markdown and HTML build guides or mark the older HTML file historical.</li>
+<li><b>Run device acceptance:</b> test Qwen inference/tool calling on a qualifying physical device, API 33/34/36 permissions, MediaStore trash/restore and the 1,000-item performance target.</li>
+<li><b>Close release gaps:</b> complete Agent-first review/commit UX, accessibility/localization, NCNN model management and signed release automation. Keep M4 cloud backup explicitly parked until resourced.</li>
+</ol>
+</div>
+</section>
+
+<footer>
+<p><b>Scope and limitations:</b> this audit covers the 37 tracked Markdown/HTML documentation and agent-skill files inventoried on <code>main</code> at the stated baseline. It is not a line-by-line re-audit of every source-code file. Roadmap checkbox ratios were recounted from repository files; CI status and failure details were checked against GitHub Actions run #664 and its job log. Per-document percentages are review estimates. Historical reports were assessed for record completeness, not revalidated as present-day acceptance evidence.</p>
+<p>Audit baseline: <code>788fce62af2ab16ffdd5e0ec6248e70cd344e7a7</code> · Generated 20 December 2026.</p>
+</footer>
+</main>
+<script>
+(function(){
+ var rows=Array.prototype.slice.call(document.querySelectorAll('#docs tbody tr'));
+ var search=document.getElementById('search'), group=document.getElementById('group'), status=document.getElementById('status'), count=document.getElementById('count');
+ var groups=Array.from(new Set(rows.map(function(r){return r.getAttribute('data-group');}))).sort();
+ groups.forEach(function(g){var o=document.createElement('option');o.value=g;o.textContent=g;group.appendChild(o);});
+ function apply(){
+  var q=search.value.trim().toLowerCase(),g=group.value,s=status.value,n=0;
+  rows.forEach(function(r){var show=(!q||r.getAttribute('data-search').indexOf(q)>=0)&&(!g||r.getAttribute('data-group')===g)&&(!s||r.getAttribute('data-status')===s);r.hidden=!show;if(show)n++;});
+  count.textContent='Showing '+n+' of '+rows.length+' files';
+ }
+ search.addEventListener('input',apply);group.addEventListener('change',apply);status.addEventListener('change',apply);apply();
+})();
+</script>
+</body></html>
