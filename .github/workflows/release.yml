@@ -33,9 +33,18 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools cmake;3.22.1 ndk;30.0.16248370
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+
+      - name: Install FFmpeg and Pillow for Colab media contract tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg python3-pil
+          ffmpeg -version
+          ffprobe -version
 
       - name: Require release tag to target the current main commit
         shell: bash
@@ -54,6 +63,11 @@ jobs:
           bash tools/test-release-version.sh
           python3 -m unittest tools/test_compose_string_resources.py
           python3 tools/check_compose_string_resources.py "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
+          python3 -m json.tool tools/colab/aura_colab_bridge.ipynb >/dev/null
+          python3 tools/test_colab_security_contract.py
+          python3 tools/test_colab_video_tracking.py
+          python3 tools/colab/tests/test_video_speed_ramp_contract.py
+          python3 tools/colab/tests/test_inpaint_region_contract.py
           ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
 
       - name: Validate release tag and resolved version
@@ -95,6 +109,9 @@ jobs:
           : "${AURA_RELEASE_KEY_PASSWORD:?Configure AURA_RELEASE_KEY_PASSWORD}"
           ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:bundleRelease
 
+      - name: Verify minified ONNX JNI and telemetry release contract
+        run: python3 tools/verify_onnx_release_contract.py
+
       - name: Validate Android App Bundle with pinned bundletool
         id: verify
         shell: bash
@@ -126,11 +143,19 @@ jobs:
             echo "PACKAGE_NAME=ai.sakana.aura.gallery"
             cat release-version.txt
           } > release-metadata.txt
-          sha256sum "$APK_PATH" "$AAB_PATH" "$MAPPING_PATH" > SHA256SUMS
+          sha256sum "$APK_PATH" "$AAB_PATH" > SHA256SUMS
 
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
           echo "aab_path=$AAB_PATH" >> "$GITHUB_OUTPUT"
           echo "mapping_path=$MAPPING_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Preserve R8 mapping as a private workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aura-r8-mapping-${{ github.sha }}
+          path: ${{ steps.verify.outputs.mapping_path }}
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
@@ -140,7 +165,6 @@ jobs:
           files: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.aab_path }}
-            ${{ steps.verify.outputs.mapping_path }}
             release-metadata.txt
             SHA256SUMS
 

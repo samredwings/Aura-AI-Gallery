@@ -13,8 +13,10 @@ object AgentConversationBudgetPolicy {
     private const val MAX_HISTORY_MESSAGES = 6
     private const val MAX_HISTORY_MESSAGE_CHARS = 200
 
-    fun shouldRebuild(tokenCount: Int?): Boolean =
-        tokenCount != null && tokenCount >= REBUILD_AT_TOKENS
+    fun shouldRebuild(
+        tokenCount: Int?,
+        hasPendingNativeToolCalls: Boolean = false,
+    ): Boolean = !hasPendingNativeToolCalls && tokenCount != null && tokenCount >= REBUILD_AT_TOKENS
 
     /** Builds a compact quoted reference from recent history, excluding the current user prompt. */
     fun compactHistory(

@@ -276,6 +276,18 @@ class VideoSpeedRampContractTest(unittest.TestCase):
             "width": 640, "height": 360,
         }))
 
+    def test_ffmpeg_display_dimensions_fall_back_to_legacy_rotate_tags(self):
+        self.assertEqual((360, 640), self.display_dimensions({
+            "width": 640, "height": 360, "tags": {"rotate": "90"},
+        }))
+        self.assertEqual((640, 360), self.display_dimensions({
+            "width": 640, "height": 360, "tags": {"rotate": "180"},
+        }))
+        with self.assertRaises(ValueError):
+            self.display_dimensions({
+                "width": 640, "height": 360, "tags": {"rotate": "sideways"},
+            })
+
     def test_ffmpeg_display_dimensions_reject_missing_or_invalid_frame_size(self):
         for stream in ({}, {"width": 0, "height": 360}, {"width": 640, "height": -1}):
             with self.subTest(stream=stream), self.assertRaises(ValueError):

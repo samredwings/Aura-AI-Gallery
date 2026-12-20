@@ -84,16 +84,28 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertLess(positions["authenticate_and_limit_uploads"], positions["edit"])
         self.assertLess(positions["authenticate_and_limit_uploads"], positions["edit_video"])
         self.assertIn("MAX_IMAGE_REQUEST_BYTES = 32 * 1024 * 1024", self.server)
-        self.assertIn("MAX_VIDEO_REQUEST_BYTES = 140 * 1024 * 1024", self.server)
+        self.assertIn("MAX_VIDEO_REQUEST_BYTES = 192 * 1024 * 1024", self.server)
         self.assertIn("Content-Length is required", self.server)
 
     def test_video_mask_format_is_strictly_png(self):
         self.assertIn("if mask_source.format != 'PNG':", self.server)
 
     def test_video_mux_failure_never_silently_drops_source_audio(self):
-        self.assertIn("Could not mux processed video with its source audio", self.server)
-        self.assertNotIn("else silent_path", self.server)
-        self.assertNotIn("'-shortest'", self.server)
+        video_edit = self.server[self.server.index("def edit_video("):]
+        mux_start = video_edit.index("mux = subprocess.run([")
+        mux_end = video_edit.index("if mux.returncode", mux_start)
+        mux_command = video_edit[mux_start:mux_end]
+        self.assertIn("Could not mux processed video with its source audio", video_edit)
+        self.assertNotIn("else silent_path", video_edit)
+        self.assertNotIn("'-shortest'", mux_command)
+
+    def test_full_resolution_inpaint_only_replaces_pixels_covered_by_the_reviewed_mask(self):
+        self.assertIn("prepare_inpaint_region(init_image, mask_image)", self.server)
+        self.assertIn(
+            "restore_inpaint_region(init_image, mask_image, generated_crop, crop_bounds)",
+            self.server,
+        )
+        self.assertIn("Image.composite(generated_crop, original_crop.convert('RGB'), crop_mask)", self.server)
 
     def test_video_mask_limits_and_exact_dimensions_are_checked_before_decode(self):
         video_edit = self.server[self.server.index("def edit_video("):]

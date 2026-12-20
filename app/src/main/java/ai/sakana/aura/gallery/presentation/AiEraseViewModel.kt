@@ -399,6 +399,29 @@ class AiEraseViewModel @Inject constructor(
         pendingReviewJobId?.let { operationJobStore.cancel(it, "AI Erase cancelled") }
     }
 
+    /**
+     * Leaves the editor without retaining a pending result in the screen workflow state.
+     * The Compose review effect releases the renderer-owned bitmap when reviewBitmap becomes null.
+     */
+    fun leaveScreen() {
+        eraseJob?.cancel()
+        eraseJob = null
+        pendingReviewJobId?.let { operationJobStore.cancel(it, "AI Erase screen closed") }
+        pendingReviewJobId = null
+        pendingReviewSourceUri = null
+        pendingReviewPrompt = ""
+        pendingReviewModelId = null
+        pendingReviewEngine = null
+        _state.update {
+            it.copy(
+                isProcessing = false,
+                reviewBitmap = null,
+                error = null,
+                savedVersionUri = null,
+            )
+        }
+    }
+
     override fun onCleared() {
         eraseJob?.cancel()
         eraseJob = null

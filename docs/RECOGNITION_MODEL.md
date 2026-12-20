@@ -45,7 +45,7 @@ The build downloads the exact quantized file and verifies its SHA-256 before cop
 - ONNX output is L2-normalized before it is persisted.
 - Face embeddings are stored in a dedicated Room table linked to the detected-face row. Removing a face removes its dependent embedding.
 - The SFace model version participates in the analysis fingerprint so outdated face-analysis records can be refreshed after model changes.
-- Image pixels, face crops and embeddings are processed locally. No cloud recognition endpoint is used.
+- Image pixels, face crops and embeddings are processed locally and are not uploaded to a cloud recognition endpoint. The app removes ONNX Runtime's telemetry initializer from the merged manifest and sets `ORT_DISABLE_TELEMETRY=1` before ONNX Runtime is initialized. A device network-capture check remains part of release verification.
 
 ### Repeated-person suggestions
 

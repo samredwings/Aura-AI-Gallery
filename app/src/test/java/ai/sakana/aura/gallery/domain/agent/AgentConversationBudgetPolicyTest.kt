@@ -17,6 +17,22 @@ class AgentConversationBudgetPolicyTest {
     }
 
     @Test
+    fun doesNotRebuildWhileNativeToolCallsAreWaitingForUserApproval() {
+        assertFalse(
+            AgentConversationBudgetPolicy.shouldRebuild(
+                AgentConversationBudgetPolicy.REBUILD_AT_TOKENS,
+                hasPendingNativeToolCalls = true,
+            ),
+        )
+        assertTrue(
+            AgentConversationBudgetPolicy.shouldRebuild(
+                AgentConversationBudgetPolicy.REBUILD_AT_TOKENS,
+                hasPendingNativeToolCalls = false,
+            ),
+        )
+    }
+
+    @Test
     fun compactHistoryExcludesTheCurrentUserPromptAndKeepsRecentMessagesInOrder() {
         val context = AgentConversationBudgetPolicy.compactHistory(
             messages = listOf(

@@ -1285,7 +1285,10 @@ class LocalAgentViewModel @Inject constructor(
      */
     private suspend fun prepareConversationForTurn(currentUserPrompt: String?) {
         if (conversationGateway.isReady &&
-            !AgentConversationBudgetPolicy.shouldRebuild(conversationGateway.currentTokenCount)
+            !AgentConversationBudgetPolicy.shouldRebuild(
+                conversationGateway.currentTokenCount,
+                conversationGateway.hasPendingNativeToolCalls,
+            )
         ) return
 
         val recentHistory = AgentConversationBudgetPolicy.compactHistory(

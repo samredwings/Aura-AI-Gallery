@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import android.os.Process
+import android.system.Os
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
@@ -32,6 +33,9 @@ class AuraGalleryApplication : Application(), SingletonImageLoader.Factory, Conf
             .build()
 
     override fun onCreate() {
+        // ORT reads this process environment before its first OrtEnvironment is created.
+        // The manifest also removes its Android telemetry initializer as a second guard.
+        Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)
         super.onCreate()
         // Persist every app-owned Timber priority in every build variant. DebugTree only mirrors
         // entries to logcat during development; the private file tree is always enabled.

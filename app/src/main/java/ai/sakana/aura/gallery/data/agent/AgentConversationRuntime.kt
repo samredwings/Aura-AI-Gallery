@@ -38,6 +38,9 @@ interface AgentConversationSession {
     /** Sends approved results as native tool-role messages when this session has pending calls. */
     suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? = null
 
+    /** True while this session is waiting for the results of native tool calls it emitted. */
+    val hasPendingNativeToolCalls: Boolean get() = false
+
     /** Streams text deltas; test sessions may use this default whole-response implementation. */
     suspend fun streamMessage(prompt: String, onText: (String) -> Unit): String {
         val response = sendMessage(prompt)
@@ -100,6 +103,8 @@ private class LiteRtAgentConversationSession(
     private val conversation: Conversation,
 ) : AgentConversationSession {
     private var pendingNativeToolNames: List<String> = emptyList()
+    override val hasPendingNativeToolCalls: Boolean
+        get() = pendingNativeToolNames.isNotEmpty()
     override suspend fun sendMessage(prompt: String): String = sendTurn(prompt).text
 
     override suspend fun sendTurn(prompt: String): AgentConversationTurn =
@@ -166,6 +171,7 @@ internal class AgentConversationGateway(
     private var session: AgentConversationSession? = null
     val isReady: Boolean get() = session != null
     val currentTokenCount: Int? get() = session?.currentTokenCount()
+    val hasPendingNativeToolCalls: Boolean get() = session?.hasPendingNativeToolCalls == true
 
     fun initialize(modelPath: String, cacheDir: String, systemPrompt: String) {
         close()

@@ -52,11 +52,19 @@ jobs:
           bash tools/check-kotlin-integrity.sh
       - name: Verify tag-derived release version policy
         run: bash tools/test-release-version.sh
+      - name: Install FFmpeg and Pillow for media contract tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg python3-pil
+          ffmpeg -version
+          ffprobe -version
       - name: Validate Colab notebook and bridge contracts
         run: |
           python3 -m json.tool tools/colab/aura_colab_bridge.ipynb >/dev/null
           python3 tools/test_colab_security_contract.py
           python3 tools/test_colab_video_tracking.py
+          python3 tools/colab/tests/test_video_speed_ramp_contract.py
+          python3 tools/colab/tests/test_inpaint_region_contract.py
       - name: Compile, lint, and test
         run: ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint
       - name: Verify Compose visual baselines
@@ -73,6 +81,8 @@ jobs:
           unzip -t app/build/outputs/apk/universal-debug/app-universal-debug.apk >/dev/null
       - name: Build minified release APK
         run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Verify minified ONNX JNI and telemetry release contract
+        run: python3 tools/verify_onnx_release_contract.py
       - name: Verify minified release APK exists
         run: |
           find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -size +0c | grep -q .

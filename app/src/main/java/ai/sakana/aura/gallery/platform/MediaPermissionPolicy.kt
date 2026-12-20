@@ -6,6 +6,7 @@ enum class MediaAccessLevel { FULL, PARTIAL, DENIED }
 /** Pure policy for Android's versioned shared-media permission model. */
 object MediaPermissionPolicy {
     const val READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
+    const val WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
     const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
     const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
     const val READ_MEDIA_VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
@@ -13,7 +14,8 @@ object MediaPermissionPolicy {
     fun requiredPermissions(apiLevel: Int): List<String> = when {
         apiLevel >= 34 -> listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_VISUAL_USER_SELECTED)
         apiLevel >= 33 -> listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO)
-        else -> listOf(READ_EXTERNAL_STORAGE)
+        apiLevel >= 29 -> listOf(READ_EXTERNAL_STORAGE)
+        else -> listOf(READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE)
     }
 
 

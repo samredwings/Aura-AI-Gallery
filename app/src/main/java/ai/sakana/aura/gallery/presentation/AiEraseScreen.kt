@@ -209,10 +209,10 @@ internal fun AiEraseScreen(
         }
     }
 
-    BackHandler(onBack = { viewModel.cancelProcessing(); onBack() })
+    BackHandler(onBack = { viewModel.leaveScreen(); onBack() })
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { viewModel.cancelProcessing(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper) }
+            IconButton(onClick = { viewModel.leaveScreen(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper) }
             Column(Modifier.weight(1f)) {
                 Text("AI Erase", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 23.sp)
                 Text(

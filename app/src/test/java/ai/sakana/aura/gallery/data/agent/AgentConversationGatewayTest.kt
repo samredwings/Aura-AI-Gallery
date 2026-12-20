@@ -1,5 +1,7 @@
 package ai.sakana.aura.gallery.data.agent
 
+import ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentNativeToolCall
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,6 +193,35 @@ class AgentConversationGatewayTest {
     }
 
     @Test
+    fun pendingNativeToolCallSurvivesTheApprovalBoundaryEvenAboveTheRebuildThreshold() = runBlocking {
+        val runtime = FakeRuntime().apply { currentTokenCount = AgentConversationBudgetPolicy.REBUILD_AT_TOKENS }
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val session = runtime.sessions.single()
+        session.nextTurn = AgentConversationTurn(
+            text = "I found a matching item.",
+            toolCalls = listOf(AgentNativeToolCall("search_media", mapOf("query" to "summer"))),
+        )
+
+        val proposedTurn = gateway.sendTurn("Find my summer photo")
+
+        assertEquals("I found a matching item.", proposedTurn.text)
+        assertTrue(gateway.hasPendingNativeToolCalls)
+        assertFalse(
+            AgentConversationBudgetPolicy.shouldRebuild(
+                gateway.currentTokenCount,
+                gateway.hasPendingNativeToolCalls,
+            ),
+        )
+
+        session.toolResponseTurn = AgentConversationTurn("The search result is ready.")
+        val followUp = gateway.sendToolResponses(listOf("search_media" to """{"ok":true}"""))
+
+        assertEquals("The search result is ready.", followUp?.text)
+        assertFalse(gateway.hasPendingNativeToolCalls)
+    }
+
+    @Test
     fun cancellingGenerationCancelsAndDiscardsTheActiveSession() {
         val runtime = FakeRuntime()
         val gateway = AgentConversationGateway(runtime)
@@ -242,10 +273,20 @@ class AgentConversationGatewayTest {
         var tokenCount: Int? = null
         var receivedToolResponses: List<Pair<String, String>>? = null
         var toolResponseTurn: AgentConversationTurn? = null
+        var nextTurn: AgentConversationTurn? = null
+        private var nativeToolCallsPending = false
+        override val hasPendingNativeToolCalls: Boolean get() = nativeToolCallsPending
         override fun currentTokenCount(): Int? = tokenCount
+        override suspend fun sendTurn(prompt: String): AgentConversationTurn {
+            val turn = nextTurn ?: AgentConversationTurn(sendMessage(prompt))
+            nativeToolCallsPending = turn.toolCalls.isNotEmpty()
+            return turn
+        }
         override suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
             receivedToolResponses = results
-            return toolResponseTurn
+            return toolResponseTurn.also { turn ->
+                nativeToolCallsPending = turn?.toolCalls?.isNotEmpty() == true
+            }
         }
         override suspend fun sendMessage(prompt: String): String {
             check(!closed) { "Session is closed" }

@@ -32,6 +32,22 @@
     native <methods>;
 }
 
+# ONNX Runtime's JNI resolves these wrapper classes by their original binary names.
+# Their usage is partly invisible to R8 because FindClass is called from native code.
+-keep class ai.onnxruntime.TensorInfo { *; }
+-keep class ai.onnxruntime.OrtException { *; }
+-keep class ai.onnxruntime.OnnxJavaType { *; }
+-keep class ai.onnxruntime.NodeInfo { *; }
+-keep class ai.onnxruntime.MapInfo { *; }
+-keep class ai.onnxruntime.SequenceInfo { *; }
+-keep class ai.onnxruntime.OnnxTensor { *; }
+-keep class ai.onnxruntime.OnnxMap { *; }
+-keep class ai.onnxruntime.OnnxSequence { *; }
+-keep class ai.onnxruntime.OnnxSparseTensor { *; }
+-keep class ai.onnxruntime.OnnxValue { *; }
+-keep class ai.onnxruntime.OnnxModelMetadata { *; }
+-keep class ai.onnxruntime.OrtSession { *; }
+
 # MediaPipe task entry points cross native and Java APIs and are not all visible
 # as ordinary application call sites to static analysis.
 -keep class com.google.mediapipe.tasks.** { *; }

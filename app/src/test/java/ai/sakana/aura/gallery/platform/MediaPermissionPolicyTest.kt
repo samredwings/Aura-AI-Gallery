@@ -10,6 +10,17 @@ class MediaPermissionPolicyTest {
     }
 
     @Test
+    fun `api 28 requests read and write permissions for legacy MediaStore export`() {
+        assertEquals(
+            listOf(
+                "android.permission.READ_EXTERNAL_STORAGE",
+                "android.permission.WRITE_EXTERNAL_STORAGE",
+            ),
+            MediaPermissionPolicy.requiredPermissions(28),
+        )
+    }
+
+    @Test
     fun `api 33 requests both image and video permissions`() {
         assertEquals(
             listOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"),

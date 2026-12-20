@@ -128,7 +128,7 @@ class OperationJobStore @Inject constructor(@param:ApplicationContext context: C
                 put("message", job.message ?: JSONObject.NULL); put("error", job.error ?: JSONObject.NULL)
             })
         }
-        check(preferences.edit().putString(KEY_JOBS, array.toString()).commit()) { "Aura couldn't persist the operation status." }
+        preferences.edit().putString(KEY_JOBS, array.toString()).apply()
         _recentJobs.value = jobs.sortedByDescending(OperationJob::createdAtEpochMillis)
     }
 
