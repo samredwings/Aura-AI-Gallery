@@ -22,8 +22,8 @@ The bridge has a working notebook endpoint and an Android transport client. AI E
 - A per-session random bearer token generated inside the user's own Colab runtime.
 - An HTTPS-only tunnel URL and authenticated `/health` handshake.
 - Encrypted Android storage for the user's bridge URL and token.
-- A Colab `/v1/edit` multipart endpoint accepting an RGB image, a white-on-black mask, and a text prompt, returning a size-bounded JPEG from `diffusers/stable-diffusion-xl-1.0-inpainting-0.1`.
-- Request bounds: prompt up to 2,000 characters, image dimensions up to 4096 pixels / 16.7 megapixels, each upload up to 15 MiB, encoded response up to 40 MiB, plus step, guidance and strength ranges.
+- A Colab `/v1/edit` multipart endpoint accepting an RGB image, a white-on-black mask, and a text prompt. It inpaints a padded crop around the reviewed mask, composites generated pixels only inside that mask onto the full-resolution source, and returns lossless PNG output from `diffusers/stable-diffusion-xl-1.0-inpainting-0.1`. Results over the 40 MiB response cap are rejected with HTTP 413 rather than JPEG-reencoded.
+- Request bounds: prompt up to 2,000 characters, image dimensions up to 4096 pixels / 16.7 megapixels, each image/mask upload up to 15 MiB, lossless PNG response up to 40 MiB, plus step, guidance and strength ranges.
 
 The Android client now implements the authenticated multipart `POST /v1/edit` request, validates source and mask image bytes, enforces a 15 MiB limit for each upload, bounds the response to 40 MiB, applies connection/read timeouts, and validates that the response is a supported image. Its unit tests cover multipart construction, successful image responses, authentication and validation errors, other HTTP failures, and invalid response bytes.
 
@@ -39,15 +39,21 @@ The AI Erase screen calls `executeInpaint` when the user explicitly selects **Co
   - Optional `negative_prompt`, `steps` (10–35), `guidance_scale` (1–15), `strength` (0.1–1), `seed` (-1 for random)
   - Prompt limit: 2,000 characters. Input images are limited to 4096 pixels per edge and 16.7 megapixels total.
   - Android client defaults: 25 steps, guidance scale 7.5 and strength 0.95.
-  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout, 10 min read timeout and 12 min image-call timeout. The notebook emits a JPEG response capped at 40 MiB.
-  - Accepted response content types: PNG, JPEG or `application/octet-stream`; the returned bytes must still have a valid PNG/JPEG signature.
+  - Android client limits: 15 MiB per uploaded image/mask, 40 MiB response, 20 s connect timeout, 10 min read timeout and 12 min image-call timeout. The notebook emits lossless PNG and returns HTTP 413 if the result exceeds 40 MiB.
+  - Accepted response content types: PNG, JPEG or `application/octet-stream`; the current notebook AI Erase response is PNG and returned bytes must still have a valid PNG/JPEG signature.
 - Video output must mux the processed video with the source audio. If FFmpeg cannot complete that mux, the endpoint returns an error rather than silently returning a silent video; shorter audio tracks do not truncate the video.
 - `POST /v1/video/edit` — requires the same bearer token and accepts multipart fields:
-  - `video`: source video, up to 120 MiB; the complete multipart request is capped at 140 MiB.
+  - `video`: source video, up to 120 MiB; optional `overlay_clip` is up to 60 MiB and optional `audio_track` is up to 30 MiB; the complete multipart request is capped at 192 MiB.
   - `operation`: `text_remove`, `text_replace`, `light_fix`, `restore`, `enhance`, or `upscale`.
   - `start_ms` and `end_ms`: selected edit range. Clips are limited to 10 minutes, 2560 pixels per edge and 4.2 megapixels per frame.
   - `anchor_ms` and `replacement_text`: tracking anchor and replacement text (up to 160 characters). Text remove/replace requires the anchor inside the selected range and a reviewed PNG `mask` up to 15 MiB.
   - Android client call timeout: 20 min; downloaded video response cap: 500 MiB.
+
+Supported video operations also include:
+- `speed_ramp`: eases between start/end playback speeds of 0.5×–2× over the selected range; source audio remains synchronized.
+- `audio_replace`: replaces the soundtrack for the entire video; preserves the source picture stream, trims or repeats the selected audio to match duration, and limits audio upload to 30 MiB.
+- `pip_overlay`: composites a second video over the selected range, in one of four corners and at 15%–45% frame width. Overlay audio is ignored; base-video audio is preserved. Overlay upload is limited to 60 MiB.
+- PiP dimensions use ffprobe display-matrix and legacy `rotate` tag metadata. The full request limit is 192 MiB to bound the combined video/audio/overlay form data.
 
 ## Privacy and operational notes
 

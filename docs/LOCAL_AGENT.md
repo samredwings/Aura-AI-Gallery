@@ -60,7 +60,7 @@ Imported skills are untrusted guidance, not executable plugins, system instructi
 
 ### Durable action review
 
-Model-proposed and deterministic gallery actions are saved to the local `agent_pending_actions` Room table. The app restores unapproved proposals after process restart and shows the original request, proposed tools and their arguments in an action-review card. Actions are not invoked by a Compose lifecycle callback. The user must tap **Approve & Run** or **Discard**. Approval atomically takes and clears the saved batch before handing it to the existing tool executor, preventing repeated callbacks or a process restart from automatically replaying it. If the app is interrupted after approval, the batch is not silently retried; the user can ask Aura to prepare it again.
+Model-proposed and deterministic gallery actions are saved to the local `agent_pending_actions` Room table. The app restores unapproved proposals after process restart and shows the original request, proposed tools and their arguments in an action-review card. Actions are not invoked by a Compose lifecycle callback. The user must tap **Approve & Run** or **Discard**. Approval atomically takes and clears the saved batch before handing it to the existing tool executor, preventing repeated callbacks or a process restart from automatically replaying it. For a native LiteRT-LM tool call, the live conversation session is retained while the user reviews the proposal; after execution, Aura sends the approved tool result through the session's native ToolResponse API. If the user discards the proposal, Aura closes the unresolved native session and rebuilds from persisted chat history before accepting another turn. If the app is interrupted after approval, the batch is not silently retried; the user can ask Aura to prepare it again.
 
 ### Trash and restore
 
@@ -80,7 +80,7 @@ Network access is used for model downloads, approved searches and the explicitly
 2. For requests mentioning text, writing, captions, subtitles or a watermark, Aura runs ML Kit Text Recognition locally and highlights candidate text regions.
 3. Review the OCR suggestions and brush mask. Clear selections or undo strokes as needed; OCR is a selection aid, not an automatic destructive action.
 4. Choose **On-device** or **Colab GPU**. The local choice requires the LaMa model to be installed. The Colab choice requires the user-owned bridge to be connected in Aura Agent.
-5. Choose the matching erase action. Colab uploads only the selected image and reviewed mask after this explicit action; each file must be 15 MiB or smaller. The returned image must have the same dimensions as the reviewed source/mask. Neither engine overwrites the original.
+5. Choose the matching erase action. Colab uploads only the selected image and reviewed mask after this explicit action; each file must be 15 MiB or smaller. The bridge inpaints a padded crop around the reviewed mask, composites only white-mask pixels into the original full-resolution image, and returns lossless PNG up to 40 MiB. Larger results are rejected with HTTP 413 instead of being re-encoded. The returned image must have the same dimensions as the reviewed source/mask. Neither engine overwrites the original.
 6. The generated output is saved as a separate MediaStore item and linked to the source through Room version metadata. The Room-backed gallery index refreshes so the derivative appears without restarting Aura.
 
 ### Inpainting model

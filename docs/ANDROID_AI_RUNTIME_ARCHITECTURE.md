@@ -2,7 +2,7 @@
 
 **Status:** Architecture decision and implementation plan  
 **Target:** Android-first Aura AI Gallery  
-**Audited against:** `main` at `4a04b2ccb549d4f02ecc13f99f632ece55a3445b` (16 December 2026)
+**Audited against:** `main` at `b7347f4cf8982d587af8911fa50cd697de788114` (20 December 2026)
 
 ## Decision summary
 
@@ -19,7 +19,7 @@ No runtime is selected solely by its brand. Each operation is routed only to a p
 
 ## What LiteRT and LiteRT-LM mean in this repository
 
-The project already declares `com.google.ai.edge.litertlm:litertlm-android` and uses it for the local Qwen3 chat model. LiteRT-LM is the language-model runtime used by Aura Agent.
+The project declares `com.google.ai.edge.litertlm:litertlm-android:0.20.1` and uses it for the local Qwen3.5 0.8B chat model. LiteRT-LM is the language-model runtime used by Aura Agent. The native tool-call session is preserved across user approval so the approved result can be returned through the native ToolResponse API; dismissal closes the unresolved session and rebuilds the conversation from persisted history.
 
 Google's current LiteRT Android documentation distinguishes the modern `CompiledModel` API from the backwards-compatible `Interpreter` API. CompiledModel is the recommended API for supported perception/vision models and can target CPU/GPU, with NPU availability depending on deployment/runtime. The Google Play services delivery option may reduce the app's bundled runtime size, but introduces Play services availability and version considerations. Standalone LiteRT is the alternative where the app needs its own runtime and accelerator packaging.
 
@@ -31,6 +31,10 @@ Potential LiteRT workloads:
 - supported image enhancement models after conversion and numerical/output parity validation.
 
 LiteRT is an inference runtime, not an automatic image editor. Text-guided inpainting, object removal, super-resolution and video editing still require suitable task-specific models, preprocessing/postprocessing, temporal consistency, job orchestration and safe export.
+
+## ONNX Runtime release and privacy safeguards
+
+ONNX Runtime remains the local LaMa/SFace runtime. Its JNI bridge resolves Java wrapper classes by their original binary names, so R8 keep rules preserve the required wrappers. The release contract inspects minified APK DEX descriptors and fails if wrappers are renamed or missing. The app removes `ai.onnxruntime.TelemetryInitializer` from the merged manifest and sets `ORT_DISABLE_TELEMETRY=1` before ONNX Runtime initialization. These source/artifact checks do not replace a device minified-session smoke test or outbound network capture; both remain release-acceptance items.
 
 ## NCNN's role
 
