@@ -106,6 +106,9 @@ class ColabSecurityContractTest(unittest.TestCase):
             self.server,
         )
         self.assertIn("Image.composite(generated_crop, original_crop.convert('RGB'), crop_mask)", self.server)
+        self.assertIn("result.save(output, format='PNG', optimize=True)", self.server)
+        self.assertIn("output_media_type = 'image/png'", self.server)
+        self.assertIn("result.save(output, format='JPEG', quality=95, optimize=True)", self.server)
 
     def test_video_mask_limits_and_exact_dimensions_are_checked_before_decode(self):
         video_edit = self.server[self.server.index("def edit_video("):]

@@ -37,7 +37,7 @@ def main():
         fail(f"R8 mapping file is missing: {MAPPING}")
     class_map = {}
     for line in MAPPING.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"^(\\S+) -> (\\S+):$", line)
+        match = re.match(r"^(\S+) -> (\S+):$", line)
         if match:
             class_map[match.group(1)] = match.group(2)
 

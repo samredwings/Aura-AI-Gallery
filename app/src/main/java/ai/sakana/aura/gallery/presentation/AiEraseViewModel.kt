@@ -274,12 +274,14 @@ class AiEraseViewModel @Inject constructor(
                 operationJobStore.cancel(operationJobId, "AI Erase cancelled before saving")
                 withContext(NonCancellable + Dispatchers.Main) {
                     savedStateHandle[KEY_OPERATION_STARTED_AT] = null
-                    _state.update {
-                        it.copy(
-                            isProcessing = false,
-                            error = "The erase operation was cancelled before a version was saved. The original photo is unchanged.",
-                            savedVersionUri = null,
-                        )
+                    if (_state.value.isProcessing) {
+                        _state.update {
+                            it.copy(
+                                isProcessing = false,
+                                error = "The erase operation was cancelled before a version was saved. The original photo is unchanged.",
+                                savedVersionUri = null,
+                            )
+                        }
                     }
                 }
                 throw cancelled
@@ -366,7 +368,9 @@ class AiEraseViewModel @Inject constructor(
                 operationJobStore.cancel(jobId, "Saving reviewed result cancelled")
                 savedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
                 withContext(NonCancellable + Dispatchers.Main) {
-                    _state.update { it.copy(isProcessing = false, error = "Saving was cancelled. Review the result and try again.") }
+                    if (_state.value.isProcessing) {
+                        _state.update { it.copy(isProcessing = false, error = "Saving was cancelled. Review the result and try again.") }
+                    }
                 }
                 throw cancelled
             } catch (error: Exception) {
