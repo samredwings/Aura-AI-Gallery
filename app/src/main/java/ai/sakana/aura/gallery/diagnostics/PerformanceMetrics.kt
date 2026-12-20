@@ -98,7 +98,7 @@ internal object PerformanceMetrics {
             memoryInfo.totalPss,
             memoryInfo.dalvikPss,
             memoryInfo.nativePss,
-            memoryInfo.getTotalGraphics(),
+            memoryInfo.getMemoryStat("summary.graphics")?.toIntOrNull() ?: 0,
         )
     }
 
