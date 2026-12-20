@@ -30,7 +30,7 @@ class AgentCustomModelManifestTest {
     fun manifestRejectsUnknownSchemaAndInvalidHashes() {
         assertNull(AgentCustomModelManifestCodec.decode("{}"))
         val invalidHash = AgentCustomModelManifestCodec.encode(
-            AgentCustomModelManifest("model.litertlm", "custom-model.litertlm", 100L, "bad", 1L, "0.19.1"),
+            AgentCustomModelManifest("model.litertlm", "custom-model.litertlm", 100L, "bad", 1L, AgentModelCatalog.LITERT_LM_RUNTIME_VERSION),
         )
         assertNull(AgentCustomModelManifestCodec.decode(invalidHash))
         assertNull(AgentCustomModelManifestCodec.decode(null))

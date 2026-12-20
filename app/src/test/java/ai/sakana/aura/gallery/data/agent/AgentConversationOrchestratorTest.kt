@@ -185,7 +185,7 @@ class AgentConversationOrchestratorTest {
 
 
     @Test
-    fun disablesQwenThinkingForEveryUserAndToolContinuationTurn() = runBlocking {
+    fun leavesThinkingAndToolControlToTheConfiguredLiteRtConversation() = runBlocking {
         val prompts = mutableListOf<String>()
         val response = """{"message":"Done.","actions":[]}"""
         val orchestrator = AgentConversationOrchestrator(
@@ -203,11 +203,11 @@ class AgentConversationOrchestratorTest {
         )
 
         assertEquals(2, prompts.size)
-        assertTrue("Qwen non-thinking suffix must end normal turns", prompts.all { it.trimEnd().endsWith("/no_think") })
+        assertTrue("The orchestrator must not inject model-specific thinking tokens", prompts.none { it.contains("/no_think") })
     }
 
     @Test
-    fun productionUserTurnStaysWithinTheFullLiteRtPromptBudgetIncludingNoThinkSuffix() = runBlocking {
+    fun productionUserTurnStaysWithinTheFullLiteRtPromptBudget() = runBlocking {
         val prompts = mutableListOf<String>()
         val orchestrator = AgentConversationOrchestrator { prompt ->
             prompts += prompt
@@ -222,7 +222,7 @@ class AgentConversationOrchestratorTest {
 
         assertTrue(prompts.single().toByteArray(Charsets.UTF_8).size <= AgentPromptBudget.MAX_TURN_PROMPT_BYTES)
         assertTrue(prompts.single().contains("Open this photo"))
-        assertTrue(prompts.single().trimEnd().endsWith("/no_think"))
+        assertFalse(prompts.single().trimEnd().endsWith("/no_think"))
     }
 
     @Test

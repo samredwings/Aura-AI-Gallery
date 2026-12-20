@@ -40,7 +40,7 @@ internal class AgentConversationOrchestrator(
             memories = memories,
             responseStyle = responseStyle,
         )
-        return parseTurn(send(withQwenNonThinkingMode(modelPrompt), onMessageDelta))
+        return parseTurn(send(modelPrompt, onMessageDelta))
     }
 
     suspend fun continueAfterToolResults(
@@ -69,9 +69,6 @@ internal class AgentConversationOrchestrator(
             memories = memories,
             responseStyle = responseStyle,
         )
-        return parseTurn(send(withQwenNonThinkingMode(continuationPrompt), onMessageDelta))
+        return parseTurn(send(continuationPrompt, onMessageDelta))
     }
 }
-
-/** Qwen3 thinks by default; disable its hidden reasoning preamble for low-latency JSON turns. */
-private fun withQwenNonThinkingMode(prompt: String): String = prompt.trimEnd() + "\n/no_think"

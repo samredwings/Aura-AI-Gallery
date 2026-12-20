@@ -10,7 +10,7 @@ import org.junit.Test
 class AgentModelDevicePolicyTest {
 
     @Test
-    fun qwenRequiresFourGbRamAndA256MbAppHeap() {
+    fun qwen35RequiresFourGbRamAndA256MbAppHeap() {
         val allowed = AgentDeviceProfile(4_096, 256, setOf("arm64-v8a"))
         assertTrue(AgentModelDevicePolicy.evaluate(AgentModelCatalog.LOCAL_LLM, allowed).isSupported)
 
@@ -69,6 +69,7 @@ class AgentModelDevicePolicyTest {
     fun eachModelHasAnExplicitEligibilityFloor() {
         assertEquals(4_096, AgentModelCatalog.LOCAL_LLM.minimumRamMb)
         assertEquals(256, AgentModelCatalog.LOCAL_LLM.minimumAppHeapMb)
+        assertEquals(1_536, AgentModelCatalog.LOCAL_LLM.minimumAvailableRamMb)
         assertEquals(3_072, AgentModelCatalog.INPAINTING.minimumRamMb)
         assertEquals(192, AgentModelCatalog.INPAINTING.minimumAppHeapMb)
         assertNotNull(AgentModelCatalog.LOCAL_LLM.supportedAbis)

@@ -1,17 +1,17 @@
 # Local model device compatibility
 
-**Reconciled:** 2 December 2026
+**Reconciled:** 20 December 2026
 
-Aura keeps the gallery usable on supported Android installations even when a device cannot run one of the optional local AI models. Model eligibility is checked independently for Qwen3 chat and LaMa inpainting. An unsupported model is not queued for download, is not returned as an available runtime file, and is rejected again by the download worker as a defence-in-depth check.
+Aura keeps the gallery usable on supported Android installations even when a device cannot run one of the optional local AI models. Model eligibility is checked independently for Qwen3.5 chat and LaMa inpainting. An unsupported model is not queued for download, is not returned as an available runtime file, and is rejected again by the download worker as a defence-in-depth check.
 
 ## Eligibility floors
 
-| Model | Minimum reported device RAM | Minimum Android app heap | Required ABI |
-|---|---:|---:|---|
-| Qwen3 0.6B (LiteRT-LM) | 4,096 MiB | 256 MiB | `arm64-v8a` or `x86_64` |
-| LaMa Inpainting (ONNX) | 3,072 MiB | 192 MiB | `arm64-v8a` or `x86_64` |
+| Model | Minimum reported device RAM | Minimum Android app heap | Minimum available RAM | Required ABI |
+|---|---:|---:|---:|---|
+| Qwen3.5 0.8B (LiteRT-LM 0.20.1) | 4,096 MiB | 256 MiB | 1,536 MiB | `arm64-v8a` or `x86_64` |
+| LaMa Inpainting (ONNX) | 3,072 MiB | 192 MiB | 512 MiB | `arm64-v8a` or `x86_64` |
 
-These values are conservative engineering eligibility heuristics for the current model files and CPU runtimes. They are not vendor-certified minimums, benchmark results, or a promise that inference will be fast or stable on every eligible phone. A device can pass the static gate and still experience memory pressure, thermal throttling, slow inference or runtime-specific errors.
+The built-in chat default is the 464 MiB `Qwen3.5-0.8B_mixed48_h1024.litertlm` bundle from Hugging Face (Apache-2.0). It requires LiteRT-LM 0.20.0 or later; Aura pins 0.20.1. These values are conservative engineering eligibility heuristics for the current model files and CPU runtimes. They are not vendor-certified minimums, benchmark results, or a promise that inference will be fast or stable on every eligible phone. A device can pass the static gate and still experience memory pressure, thermal throttling, slow inference or runtime-specific errors.
 
 ## Imported LiteRT-LM chat models
 
@@ -22,8 +22,9 @@ Aura accepts compatible `.litertlm` chat model bundles up to 4 GB. The file exte
 The app reads three local platform properties:
 
 1. **Total physical RAM:** `ActivityManager.MemoryInfo.totalMem`, converted to MiB.
-2. **Application heap class:** `ActivityManager.memoryClass`, in MiB for the app process.
-3. **Supported ABIs:** `Build.SUPPORTED_ABIS`.
+2. **Currently available RAM:** `ActivityManager.MemoryInfo.availMem`, converted to MiB, for the live-memory floor.
+3. **Application heap class:** `ActivityManager.memoryClass`, in MiB for the app process.
+4. **Supported ABIs:** `Build.SUPPORTED_ABIS`.
 
 All model requirements must pass. An ABI intersection is required; 32-bit-only devices do not qualify, even though the base application still includes an `armeabi-v7a` APK ABI. If Android does not report usable total RAM, Aura fails closed rather than guessing.
 
@@ -33,7 +34,7 @@ Compatibility is evaluated in `AgentModelManager` before an existing model is ex
 
 - It does not prevent installation or normal gallery use on a 32-bit or lower-memory phone.
 - It does not reserve RAM or guarantee that other apps will not create memory pressure.
-- It does not measure GPU/NPU capability; the current Qwen and LaMa paths are configured for CPU execution.
+- It does not measure GPU/NPU capability; the current Qwen3.5 and LaMa paths are configured for CPU execution.
 - It does not predict inference latency, battery drain, thermal behavior, or output quality.
 - It does not replace checksum verification, download integrity checks or native-runtime error handling.
 

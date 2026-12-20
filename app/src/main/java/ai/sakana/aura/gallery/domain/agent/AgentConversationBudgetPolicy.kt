@@ -3,8 +3,8 @@ package ai.sakana.aura.gallery.domain.agent
 /**
  * Keeps the LiteRT-LM KV cache below its configured context limit.
  *
- * LiteRT-LM 0.19.1 exposes the live KV-cache token count, but not the newer per-message
- * finishReason/CountTokens APIs. Rotate before the hard limit and carry a small quoted reference.
+ * LiteRT-LM 0.20.1 exposes the live KV-cache token count. Conversation rotation keeps the
+ * current prompt budget below the configured context limit. Rotate before the hard limit and carry a small quoted reference.
  */
 object AgentConversationBudgetPolicy {
     const val MAX_CONTEXT_TOKENS = 2_048

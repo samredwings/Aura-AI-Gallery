@@ -51,7 +51,7 @@ class AgentModelManager @Inject constructor(@ApplicationContext context: Context
         if (isCustomModelSelected()) {
             val custom = customModelFile()
             if (!custom.isFile || custom.length() < MIN_MODEL_BYTES) {
-                return AgentModelCompatibility(false, "The imported custom LiteRT-LM model is missing or incomplete. Import it again or switch to Qwen3 0.6B.")
+                return AgentModelCompatibility(false, "The imported custom LiteRT-LM model is missing or incomplete. Import it again or switch to Qwen3.5 0.8B.")
             }
             val sizeMb = ((custom.length() + BYTES_PER_MB - 1L) / BYTES_PER_MB).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             val spec = AgentModelSpec(

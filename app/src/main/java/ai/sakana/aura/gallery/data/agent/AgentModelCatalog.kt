@@ -15,19 +15,19 @@ data class AgentModelSpec(
 )
 
 object AgentModelCatalog {
-    const val LITERT_LM_RUNTIME_VERSION = "0.19.1"
+    const val LITERT_LM_RUNTIME_VERSION = "0.20.1"
 
     val LOCAL_LLM = AgentModelSpec(
-        id = "qwen3-0.6b",
-        displayName = "Qwen3 0.6B",
-        fileName = "Qwen3-0.6B.litertlm",
-        downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm",
-        sha256 = "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
-        approximateSizeLabel = "614 MB",
-        purpose = "Offline chat and Aura tool planning",
+        id = "qwen3.5-0.8b",
+        displayName = "Qwen3.5 0.8B",
+        fileName = "Qwen3.5-0.8B_mixed48_h1024.litertlm",
+        downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/Qwen3.5-0.8B_mixed48_h1024.litertlm",
+        sha256 = "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
+        approximateSizeLabel = "464 MiB",
+        purpose = "Offline chat and native Aura tool calling",
         minimumRamMb = 4_096,
         minimumAppHeapMb = 256,
-        minimumAvailableRamMb = 1_024,
+        minimumAvailableRamMb = 1_536,
     )
 
     val INPAINTING = AgentModelSpec(

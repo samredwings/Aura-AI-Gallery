@@ -1,26 +1,31 @@
 # Aura Local Agent and AI Erase
 
-This guide describes the Android implementation on main as reconciled on 3 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
+This guide describes the Android implementation on main as reconciled on 20 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
 
 ## 1. Aura Local Agent
 
 ### Entry point
 
-Open the persistent **Ask Aura** pill above the gallery navigation, or choose Aura Agent from Explore or the More sheet. The chat opens at its middle detent over the current gallery destination. Dragging expands it to full height; Back from full height collapses to the middle detent, and a second Back dismisses it to the persistent launcher peek. The thread uses persisted message IDs as stable list keys, retains local timestamps, and does not yank the reader to the bottom after they scroll away; a Jump to Latest control appears for unseen messages. On-device LiteRT-LM output streams into a temporary assistant bubble while only the top-level JSON message is exposed; tool arguments remain hidden until the complete response passes the existing parser and allowlist. Stop interrupts native generation and recreates the local conversation session. Qwen3 uses its /no_think turn switch and the documented non-thinking sampler (temperature 0.7, top-p 0.8, top-k 20) to avoid long hidden reasoning preambles on this structured-chat workload. The composer stays anchored above the keyboard. Model-download status, skill import, quick actions and a review/execute step for supported gallery actions remain available. Explicit imperative Settings commands route deterministically to the open_settings action; explanatory questions remain ordinary chat. The chat model and image-edit model are independent downloads: Qwen3 powers conversation and tool planning; LaMa powers local inpainting in AI Erase. Long-running model downloads use WorkManager's data-sync foreground-service type on Android Q and later; LaMa download and inference were exercised on an Android 15 emulator.
+Open the persistent **Ask Aura** pill above the gallery navigation, or choose Aura Agent from Explore or the More sheet. The chat opens at its middle detent over the current gallery destination. Dragging expands it to full height; Back from full height collapses to the middle detent, and a second Back dismisses it to the persistent launcher peek. The thread uses persisted message IDs as stable list keys, retains local timestamps, and does not yank the reader to the bottom after they scroll away; a Jump to Latest control appears for unseen messages. On-device LiteRT-LM output streams into a temporary assistant bubble. Text responses and native structured function calls are parsed into the existing allowlisted action contract; tool arguments remain hidden until the complete response passes validation. Stop interrupts native generation and recreates the local conversation session. Qwen3.5 uses LiteRT-LM ThinkingConfig with thinking enabled and a 256-token budget, alongside the configured sampler (temperature 0.7, top-p 0.8, top-k 20). The composer stays anchored above the keyboard. Model-download status, skill import, quick actions and a review/execute step for supported gallery actions remain available. Explicit imperative Settings commands route deterministically to the open_settings action; explanatory questions remain ordinary chat. The chat model and image-edit model are independent downloads: Qwen3.5 powers conversation and native tool planning; LaMa powers local inpainting in AI Erase. Long-running model downloads use WorkManager's data-sync foreground-service type on Android Q and later; LaMa download and inference were exercised on an Android 15 emulator.
 
 ### Language model
 
 | Property | Value |
 |---|---|
-| Model | Qwen3 0.6B |
-| Runtime | LiteRT-LM 0.19.1 |
+| Model | Qwen3.5 0.8B (mixed int4/int8) |
+| Runtime | LiteRT-LM 0.20.1 |
 | Backend | CPU |
-| Approximate download | 614 MB |
-| Local file | files/ai-models/Qwen3-0.6B.litertlm |
-| Source | https://huggingface.co/litert-community/Qwen3-0.6B |
-| SHA-256 | c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108 |
+| Approximate download | 464 MiB (486,539,264 bytes) |
+| Local file | files/ai-models/Qwen3.5-0.8B_mixed48_h1024.litertlm |
+| Source | https://huggingface.co/litert-community/Qwen3.5-0.8B |
+| License | Apache-2.0 |
+| SHA-256 | 61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35 |
 
-The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. Before download or initialization, Aura requires at least 4,096 MiB reported device RAM, a 256 MiB Android app heap and either `arm64-v8a` or `x86_64`. Unsupported devices see the reason and cannot queue the Qwen download. These are conservative eligibility thresholds, not a performance guarantee; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md). The configured Qwen3 0.6B is the standard LiteRT community chat/instruct conversion; it is not an NSFW-specific or explicitly uncensored model. No alternate NSFW/LoRA adapter is currently installed.
+The selected mixed48 bundle includes the Qwen3.5 thinking and tool-calling chat template and requires LiteRT-LM 0.20.0 or later. Its Hugging Face model card reports a successful single `get_weather(location)` native-tool smoke test using a 0.20.0 development runtime; that publisher test is not an Aura end-to-end Android acceptance test. Aura configures a bounded 256-token thinking budget and keeps native tool execution behind the existing user approval step.
+
+**Device validation status (20 December 2026):** the exact model artifact was downloaded and its SHA-256 matched the Hugging Face manifest. Android unit tests, debug APK assembly and lint passed, and the app launched on the API 35 emulator without a fatal startup exception. The emulator reports about 2.5 GiB total RAM, below Aura's 4 GiB eligibility floor, so the model correctly remains ineligible there; live model inference and Aura-specific native tool calling still need a compatible physical device.
+
+The text model is downloaded through WorkManager. The app checks the file against the checksum pinned in AgentModelCatalog before making it available. Network access is needed for the initial download; after installation, conversation inference runs locally. Before download or initialization, Aura requires at least 4,096 MiB reported device RAM, a 256 MiB Android app heap, 1,536 MiB currently available RAM and either `arm64-v8a` or `x86_64`. Unsupported devices see the reason and cannot queue the Qwen download. These are conservative eligibility thresholds, not a performance guarantee; see [model device compatibility](MODEL_DEVICE_COMPATIBILITY.md). The configured Qwen3.5 0.8B is a general-purpose chat and tool-calling model; it is not an adult-roleplay fine-tune or an explicitly uncensored model. No alternate NSFW/LoRA adapter is currently installed.
 
 ### Supported agent actions
 
@@ -156,6 +161,6 @@ See docs/PROJECT_PLAN.md and ROADMAP.md for milestone acceptance status.
 
 ## 5. Optional alternate-model research status
 
-The currently installed Qwen3 0.6B LiteRT model is not an NSFW fine-tune. Small community Qwen3 decensored checkpoints exist, but an uncensored/refusal-reduced model is not the same as a model trained for adult roleplay. A separately published Qwen3.5 4B adult-roleplay LoRA requires its matching Qwen3.5 4B base model. It is not interchangeable with the current Qwen3 0.6B `.litertlm` file.
+The configured Qwen3.5 0.8B LiteRT model is not an adult-roleplay fine-tune or explicitly uncensored model. An adult-roleplay LoRA published for Qwen3.5 4B requires its matching 4B base model and is not interchangeable with Aura's 0.8B `.litertlm` bundle.
 
-LiteRT-LM 0.19.1 exposes a conversation-level LoRA configuration, but the current model bundle has not been verified as LoRA-enabled and the candidate adapter/base pair has not been exported and tested in Aura's Android runtime. Do not download a `.gguf` or PEFT `.safetensors` adapter into the `.litertlm` model path; these are different model formats. Before offering an alternate model in Settings, verify the exact base/adapter pairing, export format, runtime compatibility, on-device memory, output quality, license and explicit age/content restrictions.
+LiteRT-LM 0.20.1 exposes conversation-level thinking and tool-calling configuration, but the current model bundle has not been verified as LoRA-enabled and no alternate adapter/base pair has been exported and tested in Aura's Android runtime. Do not download a `.gguf` or PEFT `.safetensors` adapter into the `.litertlm` model path; these are different model formats. Before offering an alternate model in Settings, verify the exact base/adapter pairing, export format, runtime compatibility, on-device memory, output quality, license and explicit age/content restrictions.

@@ -7,6 +7,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.Content
 import com.google.gson.JsonParser
@@ -82,6 +83,8 @@ class LiteRtAgentConversationRuntime @Inject constructor() : AgentConversationRu
                     samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7),
                     // Aura persists model proposals and waits for explicit user approval.
                     automaticToolCalling = false,
+                    // Qwen3.5 tool calling was validated with thinking enabled and a bounded 256-token budget.
+                    thinkingConfig = ThinkingConfig(enableThinking = true, thinkingTokenBudget = 256),
                 ),
             )
             return LiteRtAgentConversationSession(engine, conversation)

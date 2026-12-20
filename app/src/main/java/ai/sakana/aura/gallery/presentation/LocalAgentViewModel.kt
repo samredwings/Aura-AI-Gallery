@@ -273,7 +273,7 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
-            _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3 0.6B…") }
+            _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3.5 0.8B…") }
             unloadAfterCurrentTurnReason = null
             modelManager.selectBuiltInModel()
             refreshSelectedModelInfo()
@@ -904,7 +904,7 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             modelIdleUnloadJob?.cancel()
             conversationGateway.close()
-            _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3 0.6B…") }
+            _state.update { it.copy(isModelReady = false, isLoadingModel = false, modelRuntimeStatus = "Switching to Qwen3.5 0.8B…") }
             unloadAfterCurrentTurnReason = null
             modelManager.selectBuiltInModel()
             refreshSelectedModelInfo()
@@ -1280,7 +1280,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     /**
-     * Loads or rotates the native conversation with a bounded history reference. LiteRT-LM 0.19.1
+     * Loads or rotates the native conversation with a bounded history reference. LiteRT-LM 0.20.1
      * exposes the real KV-cache count, so this avoids estimating tokens from character counts.
      */
     private suspend fun prepareConversationForTurn(currentUserPrompt: String?) {
@@ -1336,7 +1336,7 @@ class LocalAgentViewModel @Inject constructor(
                         modelError = if (current.selectedModelIsCustom) {
                             "The imported custom model is missing or incomplete. Import it again."
                         } else {
-                            "Download Qwen3 0.6B or import a compatible .litertlm model to enable offline chat."
+                            "Download Qwen3.5 0.8B or import a compatible .litertlm model to enable offline chat."
                         },
                         llmDownload = if (current.selectedModelIsCustom) {
                             AgentDownloadState("Missing model", 0)
