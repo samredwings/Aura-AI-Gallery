@@ -307,9 +307,11 @@ class VideoSpeedRampContractTest(unittest.TestCase):
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", str(raw_base)],
                 check=True, capture_output=True, timeout=30,
             )
+            # FFmpeg 8 writes a display matrix from its input display-rotation option.
             subprocess.run(
-                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw_base),
-                 "-c", "copy", "-metadata:s:v:0", "rotate=90", str(base)],
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                 "-display_rotation:v:0", "90", "-i", str(raw_base),
+                 "-c", "copy", str(base)],
                 check=True, capture_output=True, timeout=30,
             )
             subprocess.run(
