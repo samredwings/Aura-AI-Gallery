@@ -65,7 +65,7 @@ def main():
         for apk in apks:
             with zipfile.ZipFile(apk) as archive:
                 for entry in archive.namelist():
-                    if not re.fullmatch(r"classes(?:[0-9]+)?\\.dex", entry):
+                    if not re.fullmatch(r"classes(?:[0-9]+)?\.dex", entry):
                         continue
                     dex_entries_checked += 1
                     dex_bytes = archive.read(entry)
