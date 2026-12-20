@@ -79,13 +79,17 @@ jobs:
           expected_abis=$(printf '%s\n' arm64-v8a armeabi-v7a x86_64)
           test "$actual_abis" = "$expected_abis"
           unzip -t app/build/outputs/apk/universal-debug/app-universal-debug.apk >/dev/null
-      - name: Build minified release APK
-        run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Build minified release APK and Android App Bundle
+        run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
       - name: Verify minified ONNX JNI and telemetry release contract
         run: python3 tools/verify_onnx_release_contract.py
-      - name: Verify minified release APK exists
+      - name: Verify minified release APK and Android App Bundle
         run: |
+          set -euo pipefail
           find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -size +0c | grep -q .
+          AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB_PATH"
+          unzip -t "$AAB_PATH" >/dev/null
       - name: Verify generated Android version
         run: ./gradlew --no-daemon :app:printResolvedVersion
       - name: Verify exported Room schema v15
