@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery
 
 import android.os.Bundle
+import android.app.ActivityManager
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
@@ -67,6 +68,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PerformanceMetrics.markUserLaunch()
+        (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)?.let { activityManager ->
+            PerformanceMetrics.recordDeviceMemoryProfile(
+                isLowRamDevice = activityManager.isLowRamDevice,
+                memoryClassMb = activityManager.memoryClass,
+                largeMemoryClassMb = activityManager.largeMemoryClass,
+            )
+        }
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         val recoverFromPreviousCrash = CrashRecoveryStore(this).consumeFatalCrash()

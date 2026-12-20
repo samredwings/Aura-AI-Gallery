@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery.diagnostics
 
 import android.os.Build
+import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -83,7 +84,31 @@ internal object PerformanceMetrics {
     }
 
     fun logHeapUsage(label: String) {
-        Timber.i("PERF metric=heap_usage label=%s used_bytes=%d", label, usedHeapBytes())
+        val runtime = Runtime.getRuntime()
+        val memoryInfo = Debug.MemoryInfo()
+        Debug.getMemoryInfo(memoryInfo)
+        Timber.i(
+            "PERF metric=memory_snapshot label=%s used_bytes=%d java_total_bytes=%d java_max_bytes=%d native_allocated_bytes=%d native_free_bytes=%d pss_kb=%d dalvik_pss_kb=%d native_pss_kb=%d graphics_pss_kb=%d",
+            label,
+            usedHeapBytes(),
+            runtime.totalMemory(),
+            runtime.maxMemory(),
+            Debug.getNativeHeapAllocatedSize(),
+            Debug.getNativeHeapFreeSize(),
+            memoryInfo.totalPss,
+            memoryInfo.dalvikPss,
+            memoryInfo.nativePss,
+            memoryInfo.getTotalGraphics(),
+        )
+    }
+
+    fun recordDeviceMemoryProfile(isLowRamDevice: Boolean, memoryClassMb: Int, largeMemoryClassMb: Int) {
+        Timber.i(
+            "PERF metric=device_memory_profile low_ram=%s memory_class_mb=%d large_memory_class_mb=%d",
+            isLowRamDevice,
+            memoryClassMb,
+            largeMemoryClassMb,
+        )
     }
 
     @Synchronized
