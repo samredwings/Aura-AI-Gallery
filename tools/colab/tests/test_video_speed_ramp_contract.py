@@ -320,7 +320,7 @@ class VideoSpeedRampContractTest(unittest.TestCase):
             )
             base_probe = json.loads(subprocess.check_output([
                 "ffprobe", "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "stream=width,height:stream_side_data=rotation",
+                "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate",
                 "-of", "json", str(base),
             ], text=True, timeout=10))
             display_width, display_height = self.display_dimensions(base_probe["streams"][0])
