@@ -34,11 +34,11 @@ S0 evidence from the implementation workspace: :app:check, debug and release JVM
 - [x] Remove the persistent AuraBottomBar; Photos, Albums and Explore remain reachable from the overflow navigation sheet on their primary screens, and secondary destinations are listed in the same sheet.
 - [x] Replace the expandable FAB with one direct floating Aura Agent orb. The click path carries the current selected-media context into the Agent; secondary actions remain in their relevant destination screens rather than a competing orb menu.
 - [x] Add a multi-photo picker limited to nine reviewed attachments, thumbnail strip, and removal controls.
-- [ ] Create a Room-backed edit-job lifecycle (Request → Plan → Preview → Review → Commit) with cancellation and explicit approval before any external upload.
-- [ ] Route erase, tone adjustments and supported edit engines through the shared Agent lifecycle without deleting existing LaMa, Colab, export, version-history or credential protections.
+- [ ] Finish the Room-backed edit-job lifecycle (Request → Plan → Preview → Review → Commit) for every engine. Persisted Room v19 jobs, approval gates, processing/recovery/cancel/failure/commit states now cover Agent routing; Video Studio still needs a separate result-review step before publishing.
+- [x] Route AI Erase, tone adjustments and Video Studio through the shared Agent lifecycle without removing existing LaMa, Colab, export, version-history or credential protections.
 - [ ] Add inline attachment and result cards, before/after review, re-prompt/retry, discard, save-as-new-version and share actions.
 
-**Exit:** a user can select and attach photo(s), ask Aura to edit conversationally, approve the plan, preview and review the result, retry or discard it, then commit a separate version and share it without leaving the Agent conversation.
+**Exit:** a user can select and attach photo(s), ask Aura to edit conversationally, approve the plan, preview and review the result, retry or discard it, then commit a separate version and share it without leaving the Agent conversation. This remains open until Video Studio has its own result-review step and the Agent conversation exposes result/retry/share cards.
 
 ### S2 — Premium visual feel and accessibility
 
@@ -96,6 +96,8 @@ Do not edit historical schema snapshots by hand. Export and commit the generated
 The tag workflow additionally requires a current-main tag, protected signing secrets, signature checks, Bundletool validation, R8 mapping retention, release metadata and artifact checksums.
 
 ## Implementation history
+
+- **23 December 2026 — Room-backed edit-job lifecycle integration:** Room v19 now persists Agent edit requests, proposed plans, attachment references, approval, editor-open, processing, preview-ready, commit, cancellation and failure states. Editor actions are linked by the persisted pending-action ID; approval is checked again before editor routing. AI Erase records its result as review-ready before save. Video Studio records explicit Cloud upload consent only after Apply is tapped, then persists processing and the saved new-version URI. Interrupted processing jobs are recovered as `INTERRUPTED`. The remaining S1 gaps are a user-reviewed Video Studio output before publishing, and complete inline result/retry/share cards.
 
 - **23 December 2026 — Agent Video Studio entry point:** Added the allowlisted `open_video_editor` action across the native tool schema, response parser and system prompt. The current video selected in the viewer is now retained as Agent context; explicit “edit this video” requests route to that item, while “edit latest video” and “open Video Studio” use the newest accessible video. The app resolves only permission-filtered gallery items and only opens the editor; no upload or edit occurs until the user applies an operation inside Video Studio. The local chat model is explicitly told it cannot inspect video frames. Regression coverage was added for routing, prompt constraints and tool registration.
 
