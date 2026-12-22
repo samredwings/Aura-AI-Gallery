@@ -1374,14 +1374,16 @@ class LocalAgentViewModel @Inject constructor(
     suspend fun markEditJobEditorOpened(id: String, sourceContentUri: String): Boolean =
         editJobRepository.markEditorOpened(id, sourceContentUri)
 
-    suspend fun markEditJobPreviewReady(id: String, previewContentUri: String? = null): Boolean =
-        editJobRepository.markPreviewReady(id, previewContentUri)
-
-    fun commitEditJob(id: String?, committedVersionContentUri: String) {
+    fun commitEditJob(
+        id: String?,
+        committedVersionContentUri: String,
+        markPreviewReadyBeforeCommit: Boolean = false,
+    ) {
         if (id.isNullOrBlank()) return
         modelScope.launch {
-            if (!editJobRepository.commit(id, committedVersionContentUri)) {
-                _state.update { it.copy(modelError = "The edited copy was saved, but Aura couldn't update its edit-job history.") }
+            val previewRecorded = !markPreviewReadyBeforeCommit || editJobRepository.markPreviewReady(id)
+            if (!previewRecorded || !editJobRepository.commit(id, committedVersionContentUri)) {
+                _state.update { it.copy(modelError = "The edited copy was saved, but Aura couldn't update its reviewed edit-job history.") }
             }
         }
     }

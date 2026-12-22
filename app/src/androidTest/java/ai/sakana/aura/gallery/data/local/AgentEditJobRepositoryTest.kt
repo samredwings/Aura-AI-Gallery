@@ -56,6 +56,19 @@ class AgentEditJobRepositoryTest {
     }
 
     @Test
+    fun toneEditCannotCommitUntilItsPreviewHasBeenReviewed() = runBlocking {
+        val id = "tone-review-edit"
+        assertTrue(repository.createRequested(id, 13L, "Increase the exposure", "[]"))
+        assertTrue(repository.markPlanned(id, """{"tool":"open_tone_editor"}"""))
+        assertTrue(repository.approve(id))
+        assertTrue(repository.markEditorOpened(id, "content://media/external/images/media/17"))
+
+        assertFalse(repository.commit(id, "content://media/external/images/media/18"))
+        assertTrue(repository.markPreviewReady(id, null))
+        assertTrue(repository.commit(id, "content://media/external/images/media/18"))
+    }
+
+    @Test
     fun interruptedProcessingIsRecoveredWithoutAutoReplayingTheEdit() = runBlocking {
         val id = "interrupted-edit"
         assertTrue(repository.createRequested(id, null, "Adjust exposure", "[]"))

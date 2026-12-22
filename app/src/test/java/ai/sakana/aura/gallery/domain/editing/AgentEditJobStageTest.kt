@@ -17,7 +17,10 @@ class AgentEditJobStageTest {
     @Test
     fun aResultCanBeCommittedFromTheReviewStage() {
         assertTrue(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.PROCESSING, AgentEditJobStage.PREVIEW_READY))
+        assertTrue(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.EDITOR_OPEN, AgentEditJobStage.PREVIEW_READY))
         assertTrue(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.PREVIEW_READY, AgentEditJobStage.COMMITTED))
+        assertFalse(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.EDITOR_OPEN, AgentEditJobStage.COMMITTED))
+        assertFalse(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.PROCESSING, AgentEditJobStage.COMMITTED))
         assertFalse(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.PLANNED, AgentEditJobStage.COMMITTED))
     }
 

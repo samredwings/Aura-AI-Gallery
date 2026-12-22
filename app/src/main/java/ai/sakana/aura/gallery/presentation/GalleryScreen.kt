@@ -1123,9 +1123,6 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onDeletePreset = viewModel::deleteEditPreset,
                 onResetHistory = { viewModel.resetEditHistory(editing!!.contentUri) },
                 onSaveCopy = { matrix, params, rotation, cropRatio, freeformRect ->
-                    activeAgentEditJobId?.let { jobId ->
-                        coroutineScope.launch { agentViewModel.markEditJobPreviewReady(jobId) }
-                    }
                     viewModel.exportEditedCopy(
                         item = editing!!,
                         matrixValues = matrix.values,
@@ -1134,7 +1131,11 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         cropAspectRatio = cropRatio,
                         cropNormalizedRect = freeformRect,
                         onSaved = { uri ->
-                            agentViewModel.commitEditJob(activeAgentEditJobId, uri)
+                            agentViewModel.commitEditJob(
+                                activeAgentEditJobId,
+                                uri,
+                                markPreviewReadyBeforeCommit = true,
+                            )
                             activeAgentEditJobId = null
                             openSavedVersion(uri, "Photo edit")
                         },
