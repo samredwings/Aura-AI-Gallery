@@ -111,6 +111,15 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
                     .padding(horizontal = 14.dp, vertical = 11.dp),
             ) {
                 Text("YOU", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
+                if (message.attachmentUris.isNotEmpty()) {
+                    Text(
+                        "ATTACHED MEDIA · ${message.attachmentUris.size}",
+                        color = AuraTokens.PaperFaint,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 8.sp,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
                 Text(agentMessageTimestamp(message.createdAtEpochMillis), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))

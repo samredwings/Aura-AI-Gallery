@@ -24,6 +24,22 @@ class AgentMessageMappingTest {
     }
 
     @Test
+    fun restoresBoundedMessageAttachmentUris() {
+        val uris = listOf("content://media/external/images/media/1", "content://media/external/video/media/2")
+        val saved = AgentMessageEntity(
+            id = 43L,
+            fromUser = true,
+            text = "Compare these references",
+            createdAtEpochMillis = 1_801_234_567_891L,
+            attachmentUrisJson = AgentAttachmentPolicy.encodeUris(uris),
+        )
+
+        val restored = saved.toAgentChatEntry()
+
+        assertEquals(uris, restored.attachmentUris)
+    }
+
+    @Test
     fun restoredEntriesKeepDistinctIdsForIdenticalMessages() {
         val first = AgentMessageEntity(id = 7L, fromUser = false, text = "Done", createdAtEpochMillis = 100L)
         val second = AgentMessageEntity(id = 8L, fromUser = false, text = "Done", createdAtEpochMillis = 200L)

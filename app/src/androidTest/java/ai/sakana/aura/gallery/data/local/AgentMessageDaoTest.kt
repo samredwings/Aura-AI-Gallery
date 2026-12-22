@@ -89,6 +89,22 @@ class AgentMessageDaoTest {
     }
 
     @Test
+    fun persistsAttachmentUriJsonAlongsideTheChatMessage() = runBlocking {
+        val uris = """["content://media/external/images/media/1","content://media/external/video/media/2"]"""
+        dao.appendMessage(
+            AgentMessageEntity(
+                fromUser = true,
+                text = "These are reference items",
+                createdAtEpochMillis = 50L,
+                attachmentUrisJson = uris,
+            ),
+            maxMessages = 100,
+        )
+
+        assertEquals(uris, dao.getLatestMessages(1).single().attachmentUrisJson)
+    }
+
+    @Test
     fun clearHistoryRemovesSavedMessages() = runBlocking {
         dao.appendMessage(
             AgentMessageEntity(fromUser = true, text = "private prompt", createdAtEpochMillis = 1L),

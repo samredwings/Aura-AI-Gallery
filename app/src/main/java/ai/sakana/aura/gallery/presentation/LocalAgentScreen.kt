@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -38,6 +42,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +82,7 @@ import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.io.Reader
 import java.util.Locale
@@ -86,13 +92,14 @@ import java.util.Locale
 internal fun LocalAgentScreen(
     state: LocalAgentUiState,
     itemCount: Int,
+    availableMedia: List<MediaItem>,
     activeMedia: MediaItem?,
     onBack: () -> Unit,
     onClearMediaContext: () -> Unit,
     hasMediaAccess: Boolean,
     recognitionRunning: Boolean,
     duplicateScanRunning: Boolean,
-    onSendMessage: (String, MediaItem?) -> Unit,
+    onSendMessage: (String, MediaItem?, List<MediaItem>) -> Unit,
     onStopResponse: () -> Unit,
     onClearHistory: () -> Unit,
     onDownloadTextModel: () -> Unit,
@@ -129,6 +136,10 @@ internal fun LocalAgentScreen(
     var skillImportError by remember { mutableStateOf<String?>(null) }
     var confirmClearChat by remember { mutableStateOf(false) }
     var showAgentSettings by remember { mutableStateOf(false) }
+    var showMediaAttachmentPicker by remember { mutableStateOf(false) }
+    var selectedAttachmentUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var attachmentSelectionError by remember { mutableStateOf<String?>(null) }
+    val draftAttachments = AgentAttachmentPolicy.sanitize(availableMedia.filter { it.contentUri in selectedAttachmentUris })
     val agentSettingsSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingLargeSkillUri by remember { mutableStateOf<Uri?>(null) }
     var pendingLargeSkillSize by remember { mutableStateOf<Long?>(null) }
@@ -171,9 +182,15 @@ internal fun LocalAgentScreen(
 
     fun submit(raw: String) {
         val command = raw.trim()
-        if (command.isNotEmpty() && !state.isThinking && state.isModelReady) {
-            onSendMessage(command, activeMedia)
+        val attachments = draftAttachments
+        if ((command.isNotEmpty() || attachments.isNotEmpty()) && !state.isThinking && state.isModelReady) {
+            val message = command.ifBlank {
+                "I attached ${attachments.size} gallery items. Explain which Aura actions can use these local file references."
+            }
+            onSendMessage(message, activeMedia, attachments)
             draft = ""
+            selectedAttachmentUris = emptySet()
+            attachmentSelectionError = null
         }
     }
 
@@ -339,9 +356,12 @@ internal fun LocalAgentScreen(
         AgentComposer(
             state = state,
             draft = draft,
+            attachments = draftAttachments,
             onDraftChange = { draft = it },
             onSubmit = ::submit,
             onStopResponse = onStopResponse,
+            onAddAttachment = { showMediaAttachmentPicker = true; attachmentSelectionError = null },
+            onRemoveAttachment = { uri -> selectedAttachmentUris = selectedAttachmentUris - uri },
         )
     }
     if (showAgentSettings) {
@@ -442,6 +462,96 @@ internal fun LocalAgentScreen(
                     onClick = { showAgentSettings = false; confirmClearChat = true },
                     enabled = state.messages.size > 1 && !state.isThinking,
                 ) { Text("CLEAR CHAT HISTORY", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp) }
+            }
+        }
+    }
+    if (showMediaAttachmentPicker) {
+        ModalBottomSheet(
+            onDismissRequest = { showMediaAttachmentPicker = false; attachmentSelectionError = null },
+            containerColor = AuraTokens.Surface1,
+            contentColor = AuraTokens.Paper,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Attach gallery media", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 23.sp)
+                Text(
+                    "Choose up to ${AgentAttachmentPolicy.MAX_ATTACHMENTS} accessible photos or videos. Aura stores these references in chat; its local text model cannot inspect pixels or video frames.",
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                if (availableMedia.isEmpty()) {
+                    Text("No accessible gallery items are available to attach.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 11.sp)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        items(availableMedia.take(300), key = MediaItem::contentUri) { media ->
+                            val selected = media.contentUri in selectedAttachmentUris
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        attachmentSelectionError = null
+                                        selectedAttachmentUris = if (selected) {
+                                            selectedAttachmentUris - media.contentUri
+                                        } else if (selectedAttachmentUris.size >= AgentAttachmentPolicy.MAX_ATTACHMENTS) {
+                                            attachmentSelectionError = "You can attach up to ${AgentAttachmentPolicy.MAX_ATTACHMENTS} items per message."
+                                            selectedAttachmentUris
+                                        } else {
+                                            selectedAttachmentUris + media.contentUri
+                                        }
+                                    }.padding(horizontal = 7.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = selected,
+                                    onCheckedChange = { checked ->
+                                        attachmentSelectionError = null
+                                        selectedAttachmentUris = when {
+                                            !checked -> selectedAttachmentUris - media.contentUri
+                                            selectedAttachmentUris.size >= AgentAttachmentPolicy.MAX_ATTACHMENTS -> {
+                                                attachmentSelectionError = "You can attach up to ${AgentAttachmentPolicy.MAX_ATTACHMENTS} items per message."
+                                                selectedAttachmentUris
+                                            }
+                                            else -> selectedAttachmentUris + media.contentUri
+                                        }
+                                    },
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        media.displayName ?: "Untitled media",
+                                        color = AuraTokens.Paper,
+                                        fontFamily = Manrope,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${if (media.isVideo) "VIDEO" else "PHOTO"} · ${media.width}×${media.height}" +
+                                            if (media.isVideo) " · ${media.durationMillis / 1_000L}s" else "",
+                                        color = AuraTokens.PaperFaint,
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 8.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                attachmentSelectionError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp)
+                }
+                Button(
+                    onClick = { showMediaAttachmentPicker = false; attachmentSelectionError = null },
+                    enabled = selectedAttachmentUris.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("ADD ${draftAttachments.size} ITEMS")
+                }
             }
         }
     }

@@ -41,6 +41,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentResponseStyle
 import ai.sakana.aura.gallery.domain.agent.AgentResponseTruthPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentLocalCommandRouter
+import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
 import ai.sakana.aura.gallery.domain.agent.AgentSystemPrompt
@@ -80,6 +81,7 @@ data class AgentChatEntry(
     val text: String,
     val id: Long = nextEphemeralAgentMessageId.getAndDecrement(),
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
+    val attachmentUris: List<String> = emptyList(),
 )
 
 internal fun AgentMessageEntity.toAgentChatEntry(): AgentChatEntry = AgentChatEntry(
@@ -87,6 +89,7 @@ internal fun AgentMessageEntity.toAgentChatEntry(): AgentChatEntry = AgentChatEn
     fromUser = fromUser,
     text = text,
     createdAtEpochMillis = createdAtEpochMillis,
+    attachmentUris = AgentAttachmentPolicy.decodeUris(attachmentUrisJson),
 )
 data class PendingAgentAction(
     val id: String,
@@ -529,20 +532,24 @@ class LocalAgentViewModel @Inject constructor(
             }
     }
 
-    fun sendMessage(prompt: String, mediaContext: MediaItem? = null) {
+    fun sendMessage(prompt: String, mediaContext: MediaItem? = null, attachments: List<MediaItem> = emptyList()) {
         val trimmed = prompt.trim().take(1_000)
         if (trimmed.isBlank() || _state.value.isThinking || _state.value.isImportingModel) return
-        val contextualPrompt = when {
-            mediaContext?.isVideo == true ->
-                AgentVideoMediaContextPolicy.promptWithCurrentVideo(trimmed, mediaContext.durationMillis)
-            mediaContext != null ->
-                AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, mediaContext.displayName, mediaContext.width, mediaContext.height)
+        val safeAttachments = AgentAttachmentPolicy.sanitize(attachments)
+        val contextMedia = mediaContext ?: safeAttachments.singleOrNull()
+        val messageAttachments = AgentAttachmentPolicy.sanitize(listOfNotNull(mediaContext) + safeAttachments)
+        val baseContextualPrompt = when {
+            contextMedia?.isVideo == true ->
+                AgentVideoMediaContextPolicy.promptWithCurrentVideo(trimmed, contextMedia.durationMillis)
+            contextMedia != null ->
+                AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, contextMedia.displayName, contextMedia.width, contextMedia.height)
             else -> trimmed
         }
-        val deterministicAction = AgentLocalCommandRouter.resolve(trimmed, hasCurrentVideo = mediaContext?.isVideo == true)
+        val contextualPrompt = AgentAttachmentPolicy.appendMetadataPrompt(baseContextualPrompt, messageAttachments)
+        val deterministicAction = AgentLocalCommandRouter.resolve(trimmed, hasCurrentVideo = contextMedia?.isVideo == true)
         val operationJobId = operationJobStore.start(
             operation = "AGENT_TURN",
-            sourceContentUri = mediaContext?.contentUri,
+            sourceContentUri = contextMedia?.contentUri,
             message = "Preparing Aura Agent response",
         )
         activeOperationJobId = operationJobId
@@ -557,13 +564,19 @@ class LocalAgentViewModel @Inject constructor(
                     bundledSkillsReady.await()
                     pendingActionDao.clearPendingActions()
                     _state.update { it.copy(pendingActions = emptyList(), isProcessingPendingActions = false) }
-                    appendChatMessage(AgentChatEntry(true, trimmed))
+                    appendChatMessage(
+                        AgentChatEntry(
+                            fromUser = true,
+                            text = trimmed,
+                            attachmentUris = messageAttachments.map(MediaItem::contentUri),
+                        ),
+                    )
                     val actions = listOf(
                         PendingAgentAction(
                             id = UUID.randomUUID().toString(),
                             tool = deterministicAction.tool,
                             arguments = deterministicAction.arguments.toMutableMap().apply {
-                                if (mediaContext != null && !mediaContext.isVideo &&
+                                if (contextMedia != null && !contextMedia.isVideo &&
                                     deterministicAction.tool in setOf("open_ai_erase", "open_tone_editor") &&
                                     AgentMediaContextPolicy.isCurrentPhotoReference(this["query"].orEmpty())
                                 ) this["query"] = AgentMediaContextPolicy.CURRENT_PHOTO_QUERY
@@ -608,8 +621,14 @@ class LocalAgentViewModel @Inject constructor(
                 bundledSkillsReady.await()
                 pendingActionDao.clearPendingActions()
                 _state.update { it.copy(pendingActions = emptyList(), isProcessingPendingActions = false) }
-                appendChatMessage(AgentChatEntry(true, trimmed))
-                prepareConversationForTurn(currentUserPrompt = trimmed)
+                appendChatMessage(
+                        AgentChatEntry(
+                            fromUser = true,
+                            text = trimmed,
+                            attachmentUris = messageAttachments.map(MediaItem::contentUri),
+                        ),
+                    )
+                prepareConversationForTurn(currentUserPrompt = contextualPrompt)
                 if (!conversationGateway.isReady) {
                     error("Download the local text model before starting a conversation.")
                 }
@@ -1300,10 +1319,15 @@ class LocalAgentViewModel @Inject constructor(
                     fromUser = message.fromUser,
                     text = message.text.take(2_000),
                     createdAtEpochMillis = message.createdAtEpochMillis,
+                    attachmentUrisJson = AgentAttachmentPolicy.encodeUris(message.attachmentUris),
                 ),
                 MAX_STORED_AGENT_MESSAGES,
             )
-            message.copy(id = insertedId, text = message.text.take(2_000))
+            message.copy(
+                id = insertedId,
+                text = message.text.take(2_000),
+                attachmentUris = AgentAttachmentPolicy.decodeUris(AgentAttachmentPolicy.encodeUris(message.attachmentUris)),
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

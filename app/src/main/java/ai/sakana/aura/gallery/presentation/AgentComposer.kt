@@ -16,10 +16,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.design.JetBrainsMono
 
 @Composable
@@ -40,6 +43,9 @@ internal fun AgentComposer(
     onDraftChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onStopResponse: () -> Unit,
+    attachments: List<MediaItem> = emptyList(),
+    onAddAttachment: () -> Unit = {},
+    onRemoveAttachment: (String) -> Unit = {},
 ) {
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(
@@ -60,11 +66,38 @@ internal fun AgentComposer(
                 AgentQuickCommand("Settings") { onSubmit("Open settings") }
             }
         }
+        if (attachments.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                attachments.forEach { media ->
+                    AssistChip(
+                        onClick = { onRemoveAttachment(media.contentUri) },
+                        label = {
+                            Text(
+                                "${if (media.isVideo) "VIDEO" else "PHOTO"} · ${media.displayName ?: "Untitled"}",
+                                maxLines = 1,
+                                fontSize = 8.sp,
+                            )
+                        },
+                    )
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(AuraTokens.Surface2).padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
+            IconButton(
+                onClick = onAddAttachment,
+                enabled = state.isModelReady && !state.isThinking,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(Icons.Outlined.AttachFile, contentDescription = "Attach gallery media", tint = AuraTokens.Safelight)
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { onDraftChange(it.take(1_000)) },
@@ -86,7 +119,7 @@ internal fun AgentComposer(
             )
             Button(
                 onClick = { if (state.isGeneratingResponse) onStopResponse() else onSubmit(draft) },
-                enabled = state.isGeneratingResponse || (state.isModelReady && !state.isThinking && draft.isNotBlank()),
+                enabled = state.isGeneratingResponse || (state.isModelReady && !state.isThinking && (draft.isNotBlank() || attachments.isNotEmpty())),
                 modifier = Modifier.size(48.dp),
                 shape = CircleShape,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),

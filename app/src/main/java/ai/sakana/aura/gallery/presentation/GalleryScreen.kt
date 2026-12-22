@@ -1242,15 +1242,17 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     LocalAgentScreen(
                         state = agentState,
                         itemCount = visibleItems.size,
+                        availableMedia = visibleItems,
                         activeMedia = agentContextMedia,
                         onBack = { destination = agentReturnDestination },
                         onClearMediaContext = { agentContextMedia = null },
                         hasMediaAccess = access != MediaAccessLevel.DENIED,
                         recognitionRunning = recognitionProgress.isRunning,
                         duplicateScanRunning = duplicateReviewState.isScanning,
-                        onSendMessage = { prompt, media ->
-                            agentContextMedia = media
-                            agentViewModel.sendMessage(prompt, media)
+                        onSendMessage = { prompt, media, attachments ->
+                            val contextMedia = media ?: attachments.singleOrNull()
+                            agentContextMedia = contextMedia
+                            agentViewModel.sendMessage(prompt, contextMedia, attachments)
                         },
                         onStopResponse = agentViewModel::stopGeneration,
                         onClearHistory = agentViewModel::clearChatHistory,
