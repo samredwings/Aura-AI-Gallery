@@ -11,6 +11,12 @@ import org.json.JSONObject
 class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDao) {
     fun observeRecent(): Flow<List<AgentEditJobEntity>> = dao.observeRecent()
 
+    suspend fun getById(id: String): AgentEditJobEntity? = dao.getById(id)
+
+    suspend fun recoverInterruptedJobs() {
+        dao.getProcessing().forEach { job -> markInterrupted(job.id) }
+    }
+
     suspend fun createRequested(id: String, requestMessageId: Long?, requestText: String, attachmentUrisJson: String): Boolean {
         if (dao.getById(id) != null) return false
         val now = System.currentTimeMillis()
@@ -43,9 +49,13 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
 
     suspend fun recordCloudApproval(id: String): Boolean {
         val current = dao.getById(id) ?: return false
-        if (!current.requiresCloudApproval || current.stage !in setOf(AgentEditJobStage.EDITOR_OPEN.name, AgentEditJobStage.PREVIEW_READY.name)) return false
+        if (current.stage !in setOf(AgentEditJobStage.EDITOR_OPEN.name, AgentEditJobStage.PREVIEW_READY.name)) return false
         val now = System.currentTimeMillis()
-        return dao.updateIfStage(id, current.stage, current.copy(cloudApprovedAtEpochMillis = now, updatedAtEpochMillis = now))
+        return dao.updateIfStage(
+            id,
+            current.stage,
+            current.copy(requiresCloudApproval = true, cloudApprovedAtEpochMillis = now, updatedAtEpochMillis = now),
+        )
     }
 
     suspend fun markProcessing(id: String, providerId: String? = null): Boolean {
@@ -57,10 +67,16 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
     suspend fun markPreviewReady(id: String, previewContentUri: String?): Boolean =
         transition(id, AgentEditJobStage.PREVIEW_READY) { it.copy(previewContentUri = previewContentUri?.take(512), errorMessage = null) }
 
-    suspend fun commit(id: String, committedVersionContentUri: String): Boolean =
-        transition(id, AgentEditJobStage.COMMITTED) {
-            it.copy(committedVersionContentUri = committedVersionContentUri.take(512), previewContentUri = null, errorMessage = null)
+    suspend fun commit(id: String, committedVersionContentUri: String): Boolean {
+        val safeUri = committedVersionContentUri.trim()
+        if (!safeUri.startsWith("content://") || safeUri.length > 512) return false
+        val current = dao.getById(id) ?: return false
+        val sourceUri = runCatching { JSONObject(current.planJson ?: "{}").optString("sourceContentUri") }.getOrNull()
+        if (!sourceUri.isNullOrBlank() && sourceUri == safeUri) return false
+        return transition(id, AgentEditJobStage.COMMITTED) {
+            it.copy(committedVersionContentUri = safeUri, previewContentUri = null, errorMessage = null)
         }
+    }
 
     suspend fun discard(id: String): Boolean = transition(id, AgentEditJobStage.DISCARDED)
     suspend fun cancel(id: String): Boolean = transition(id, AgentEditJobStage.CANCELLED)

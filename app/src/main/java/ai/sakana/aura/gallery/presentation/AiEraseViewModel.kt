@@ -19,6 +19,7 @@ import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.agent.AiEraseProcessor
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
+import ai.sakana.aura.gallery.data.local.AgentEditJobRepository
 import ai.sakana.aura.gallery.data.export.ExportImageFormatPolicy
 import ai.sakana.aura.gallery.data.local.MediaVersionDao
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
@@ -71,6 +72,7 @@ class AiEraseViewModel @Inject constructor(
     private val mediaVersionDao: MediaVersionDao,
     private val colabCredentialStore: ColabBridgeCredentialStore,
     private val operationJobStore: OperationJobStore,
+    private val agentEditJobRepository: AgentEditJobRepository,
 ) : ViewModel() {
     private val previewBitmapLeases = BitmapLeaseRegistry<Bitmap> { bitmap ->
         if (!bitmap.isRecycled) bitmap.recycle()
@@ -93,6 +95,9 @@ class AiEraseViewModel @Inject constructor(
     private var pendingReviewModelId: String? = null
     private var pendingReviewEngine: AiEraseEngine? = null
     private var pendingReviewJobId: String? = null
+    private var agentEditJobId: String? = null
+
+    fun bindAgentEditJob(id: String?) { agentEditJobId = id }
 
     init {
         // A running ViewModel job is not durable across process death. SavedStateHandle lets
@@ -214,6 +219,17 @@ class AiEraseViewModel @Inject constructor(
             var output: Bitmap? = null
             operationJobStore.markRunning(operationJobId, "Running AI inpainting")
             try {
+                agentEditJobId?.let { editId ->
+                    if (engine == AiEraseEngine.COLAB_GPU) {
+                        check(agentEditJobRepository.recordCloudApproval(editId)) {
+                            "Cloud upload approval could not be recorded. Nothing was uploaded."
+                        }
+                    }
+                    check(agentEditJobRepository.markProcessing(
+                        editId,
+                        providerId = if (engine == AiEraseEngine.COLAB_GPU) "colab-ai-erase" else "local-lama",
+                    )) { "The edit request is no longer approved. Reopen it from Aura Agent." }
+                }
                 val (editedBitmap, modelId) = when (engine) {
                     AiEraseEngine.ON_DEVICE -> {
                         val model = modelManager.modelFile(AgentModelCatalog.INPAINTING.id)
@@ -249,6 +265,11 @@ class AiEraseViewModel @Inject constructor(
                     }
                 }
                 currentCoroutineContext().ensureActive()
+                agentEditJobId?.let { editId ->
+                    check(agentEditJobRepository.markPreviewReady(editId, null)) {
+                        "The result was generated, but Aura couldn't save its review state."
+                    }
+                }
                 pendingReviewSourceUri = sourceUri
                 pendingReviewPrompt = prompt.take(2_000)
                 pendingReviewModelId = modelId
@@ -271,6 +292,7 @@ class AiEraseViewModel @Inject constructor(
                 // marking it renderer-owned before it disappears; never recycle it in this job.
                 output = null
             } catch (cancelled: CancellationException) {
+                agentEditJobId?.let { editId -> runCatching { agentEditJobRepository.cancel(editId) } }
                 operationJobStore.cancel(operationJobId, "AI Erase cancelled before saving")
                 withContext(NonCancellable + Dispatchers.Main) {
                     savedStateHandle[KEY_OPERATION_STARTED_AT] = null
@@ -286,6 +308,7 @@ class AiEraseViewModel @Inject constructor(
                 }
                 throw cancelled
             } catch (error: Exception) {
+                agentEditJobId?.let { editId -> runCatching { agentEditJobRepository.fail(editId, error.message ?: "AI erase failed") } }
                 operationJobStore.fail(operationJobId, error.message ?: "AI erase failed")
                 Timber.e(error, "AI erase failed using %s", engine.name)
                 withContext(Dispatchers.Main) {

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
+import ai.sakana.aura.gallery.data.local.AgentEditJobRepository
 import ai.sakana.aura.gallery.data.recognition.VideoDurationResolver
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.data.provider.MediaStoreVideoPublisher
@@ -52,11 +53,15 @@ class VideoEditorViewModel @Inject constructor(
     private val credentialStore: ColabBridgeCredentialStore,
     private val operationJobStore: OperationJobStore,
     private val videoPublisher: MediaStoreVideoPublisher,
+    private val agentEditJobRepository: AgentEditJobRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(VideoEditorUiState())
     internal val state: StateFlow<VideoEditorUiState> = _state.asStateFlow()
     private var processingJob: Job? = null
     private var activeOperationJobId: String? = null
+    private var agentEditJobId: String? = null
+
+    fun bindAgentEditJob(id: String?) { agentEditJobId = id }
 
     fun refreshConfiguration() {
         val credentials = credentialStore.load()
@@ -138,6 +143,14 @@ class VideoEditorViewModel @Inject constructor(
             val publishedVideoUri = AtomicReference<Uri?>(null)
             operationJobStore.markRunning(operationJobId, "Uploading and processing video")
             try {
+                agentEditJobId?.let { editId ->
+                    check(agentEditJobRepository.recordCloudApproval(editId)) {
+                        "Cloud upload approval could not be recorded. The video was not uploaded."
+                    }
+                    check(agentEditJobRepository.markProcessing(editId, providerId = "colab-video")) {
+                        "The edit request is no longer approved. Reopen it from Aura Agent."
+                    }
+                }
                 val sourceUri = Uri.parse(item.contentUri)
                 val sourceDurationMillis = withContext(Dispatchers.IO) {
                     VideoDurationResolver.readSourceDurationMillis(context, sourceUri, durationMillis)
@@ -248,6 +261,7 @@ class VideoEditorViewModel @Inject constructor(
                         }
                     }
                 } else {
+                    agentEditJobId?.let { editId -> runCatching { agentEditJobRepository.cancel(editId) } }
                     operationJobStore.cancel(operationJobId, "Video edit cancelled")
                     createdVideoUri.get()?.let { uri ->
                         withContext(NonCancellable + Dispatchers.IO) {
@@ -280,6 +294,7 @@ class VideoEditorViewModel @Inject constructor(
                         )
                     }
                 } else {
+                    agentEditJobId?.let { editId -> runCatching { agentEditJobRepository.fail(editId, error.message ?: "Video edit failed") } }
                     operationJobStore.fail(operationJobId, error.message ?: "Video edit failed")
                     Timber.e(error, "Aura video edit failed: %s", operation.wireValue)
                     createdVideoUri.get()?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }

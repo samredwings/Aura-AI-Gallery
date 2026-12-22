@@ -34,6 +34,8 @@ import ai.sakana.aura.gallery.data.local.AgentMessageDao
 import ai.sakana.aura.gallery.data.local.AgentMessageEntity
 import ai.sakana.aura.gallery.data.local.AgentPendingActionDao
 import ai.sakana.aura.gallery.data.local.AgentPendingActionEntity
+import ai.sakana.aura.gallery.data.local.AgentEditJobEntity
+import ai.sakana.aura.gallery.data.local.AgentEditJobRepository
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
@@ -73,6 +75,7 @@ import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
 
 private const val MAX_RESTORED_AGENT_MESSAGES = 100
+private val AGENT_EDIT_TOOL_NAMES = setOf("open_ai_erase", "open_tone_editor", "open_video_editor")
 private const val MAX_STORED_AGENT_MESSAGES = 500
 private val nextEphemeralAgentMessageId = AtomicLong(-1L)
 private const val AGENT_WELCOME_MESSAGE = "Hi, I’m Aura. The Qwen chat model powers private on-device conversations and gallery actions. Object, text and watermark removal uses the separate LaMa image model in AI Erase; it works with a reviewed mask and saves a new copy."
@@ -114,6 +117,7 @@ data class LocalAgentUiState(
     val isInpaintingModelReady: Boolean = false,
     val pendingActions: List<PendingAgentAction> = emptyList(),
     val isProcessingPendingActions: Boolean = false,
+    val editJobs: List<AgentEditJobEntity> = emptyList(),
     val installedSkills: Int = 0,
     val agentSkills: List<AgentSkillEntity> = emptyList(),
     val memories: List<AgentMemoryEntity> = emptyList(),
@@ -144,6 +148,7 @@ class LocalAgentViewModel @Inject constructor(
     private val memoryDao: AgentMemoryDao,
     private val messageDao: AgentMessageDao,
     private val pendingActionDao: AgentPendingActionDao,
+    private val editJobRepository: AgentEditJobRepository,
     private val colabBridgeClient: ColabBridgeClient,
     private val operationJobStore: OperationJobStore,
     conversationRuntime: AgentConversationRuntime,
@@ -224,6 +229,15 @@ class LocalAgentViewModel @Inject constructor(
             )
         }
         context.registerComponentCallbacks(memoryCallbacks)
+        modelScope.launch {
+            runCatching { editJobRepository.recoverInterruptedJobs() }
+                .onFailure { Timber.w(it, "Unable to recover interrupted Agent edit jobs") }
+        }
+        modelScope.launch {
+            editJobRepository.observeRecent().collect { jobs ->
+                _state.update { current -> current.copy(editJobs = jobs) }
+            }
+        }
         modelScope.launch {
             try {
                 ensureBundledSkillsInstalled()
@@ -564,7 +578,7 @@ class LocalAgentViewModel @Inject constructor(
                     bundledSkillsReady.await()
                     pendingActionDao.clearPendingActions()
                     _state.update { it.copy(pendingActions = emptyList(), isProcessingPendingActions = false) }
-                    appendChatMessage(
+                    val userMessage = appendChatMessage(
                         AgentChatEntry(
                             fromUser = true,
                             text = trimmed,
@@ -584,7 +598,11 @@ class LocalAgentViewModel @Inject constructor(
                             originalUserPrompt = trimmed,
                         ),
                     )
-                    persistPendingActions(actions)
+                    persistPendingActions(
+                        actions,
+                        requestMessageId = userMessage.id.takeIf { it > 0L },
+                        attachmentUris = messageAttachments.map(MediaItem::contentUri),
+                    )
                     operationJobStore.awaitingReview(operationJobId, "Gallery action ready for approval")
                     _state.update { current ->
                         current.copy(
@@ -621,13 +639,13 @@ class LocalAgentViewModel @Inject constructor(
                 bundledSkillsReady.await()
                 pendingActionDao.clearPendingActions()
                 _state.update { it.copy(pendingActions = emptyList(), isProcessingPendingActions = false) }
-                appendChatMessage(
-                        AgentChatEntry(
-                            fromUser = true,
-                            text = trimmed,
-                            attachmentUris = messageAttachments.map(MediaItem::contentUri),
-                        ),
-                    )
+                val userMessage = appendChatMessage(
+                    AgentChatEntry(
+                        fromUser = true,
+                        text = trimmed,
+                        attachmentUris = messageAttachments.map(MediaItem::contentUri),
+                    ),
+                )
                 prepareConversationForTurn(currentUserPrompt = contextualPrompt)
                 if (!conversationGateway.isReady) {
                     error("Download the local text model before starting a conversation.")
@@ -647,7 +665,11 @@ class LocalAgentViewModel @Inject constructor(
                 val actions = parsed.actions.map { action ->
                     PendingAgentAction(UUID.randomUUID().toString(), action.tool, action.arguments, trimmed)
                 }
-                persistPendingActions(actions)
+                persistPendingActions(
+                    actions,
+                    requestMessageId = userMessage.id.takeIf { it > 0L },
+                    attachmentUris = messageAttachments.map(MediaItem::contentUri),
+                )
                 if (actions.isNotEmpty()) operationJobStore.awaitingReview(operationJobId, "Proposed gallery actions need approval")
                 else operationJobStore.succeed(operationJobId, "Aura Agent response completed")
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
@@ -845,18 +867,29 @@ class LocalAgentViewModel @Inject constructor(
             operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions")
             try {
                 chatHistoryReady.await()
-                val approved = pendingActionDao.takePendingActions().mapNotNull { row ->
+                val candidates = pendingActionDao.takePendingActions().mapNotNull { row ->
                     runCatching { row.toPendingAgentAction() }
                         .onFailure { error -> Timber.w(error, "Discarding malformed persisted Aura action") }
                         .getOrNull()
                 }
+                val approved = candidates.filter { action ->
+                    if (action.tool !in AGENT_EDIT_TOOL_NAMES) return@filter true
+                    val accepted = editJobRepository.approve(action.id)
+                    if (!accepted) Timber.e("Blocked Agent editor action without an approvable Room edit job: %s", action.id)
+                    accepted
+                }
+                val rejectedEditJobs = candidates.size - approved.size
                 _state.update { current ->
                     current.copy(
                         pendingActions = emptyList(),
                         isProcessingPendingActions = false,
                         // Keep the composer locked until the approved tool results return.
                         isThinking = approved.isNotEmpty(),
-                        modelError = if (approved.isEmpty()) "These actions are no longer available. Ask Aura to prepare them again." else null,
+                        modelError = when {
+                            approved.isEmpty() -> "These actions are no longer available. Ask Aura to prepare them again."
+                            rejectedEditJobs > 0 -> "Some edit actions could not be approved and were safely skipped."
+                            else -> null
+                        },
                     )
                 }
                 if (approved.isNotEmpty()) onApproved(approved) else operationJobStore.fail(operationJobId, "No valid approved Aura actions remained")
@@ -883,7 +916,10 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             try {
                 chatHistoryReady.await()
-                val count = pendingActionDao.getPendingActions().size
+                val rows = pendingActionDao.getPendingActions()
+                val pending = rows.mapNotNull { row -> runCatching { row.toPendingAgentAction() }.getOrNull() }
+                pending.filter { it.tool in AGENT_EDIT_TOOL_NAMES }.forEach { action -> editJobRepository.discard(action.id) }
+                val count = rows.size
                 pendingActionDao.clearPendingActions()
                 _state.update { current ->
                     current.copy(pendingActions = emptyList(), isProcessingPendingActions = false, isThinking = false)
@@ -1240,7 +1276,29 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
-    private suspend fun persistPendingActions(actions: List<PendingAgentAction>) {
+    private suspend fun persistPendingActions(
+        actions: List<PendingAgentAction>,
+        requestMessageId: Long? = null,
+        attachmentUris: List<String> = emptyList(),
+    ) {
+        val attachmentUrisJson = AgentAttachmentPolicy.encodeUris(attachmentUris)
+        actions.filter { it.tool in AGENT_EDIT_TOOL_NAMES }.forEach { action ->
+            val existing = editJobRepository.getById(action.id)
+            if (existing == null) {
+                check(editJobRepository.createRequested(action.id, requestMessageId, action.originalUserPrompt, attachmentUrisJson)) {
+                    "Aura couldn't persist the edit request for review."
+                }
+                val requiresCloudApproval = action.tool == "open_video_editor"
+                check(editJobRepository.markPlanned(
+                    action.id,
+                    JSONObject(action.arguments).put("tool", action.tool).toString(),
+                    providerId = if (requiresCloudApproval) "colab-video" else null,
+                    requiresCloudApproval = requiresCloudApproval,
+                )) { "Aura couldn't save the edit plan for review." }
+            } else {
+                check(existing.stage == "PLANNED") { "This edit request is no longer awaiting approval." }
+            }
+        }
         val now = System.currentTimeMillis()
         pendingActionDao.replacePendingActions(
             actions.mapIndexed { index, action ->
@@ -1304,12 +1362,38 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
-    private suspend fun appendChatMessage(message: AgentChatEntry) {
+    private suspend fun appendChatMessage(message: AgentChatEntry): AgentChatEntry {
         // Complete the local Room write before exposing the message in UI state.
         val savedMessage = persistChatMessage(message)
         _state.update { current ->
             current.copy(messages = (current.messages + savedMessage).takeLast(MAX_RESTORED_AGENT_MESSAGES))
         }
+        return savedMessage
+    }
+
+    suspend fun markEditJobEditorOpened(id: String, sourceContentUri: String): Boolean =
+        editJobRepository.markEditorOpened(id, sourceContentUri)
+
+    suspend fun markEditJobPreviewReady(id: String, previewContentUri: String? = null): Boolean =
+        editJobRepository.markPreviewReady(id, previewContentUri)
+
+    fun commitEditJob(id: String?, committedVersionContentUri: String) {
+        if (id.isNullOrBlank()) return
+        modelScope.launch {
+            if (!editJobRepository.commit(id, committedVersionContentUri)) {
+                _state.update { it.copy(modelError = "The edited copy was saved, but Aura couldn't update its edit-job history.") }
+            }
+        }
+    }
+
+    fun cancelEditJob(id: String?) {
+        if (id.isNullOrBlank()) return
+        modelScope.launch { editJobRepository.cancel(id) }
+    }
+
+    fun failEditJob(id: String?, message: String) {
+        if (id.isNullOrBlank()) return
+        modelScope.launch { editJobRepository.fail(id, message) }
     }
 
     private suspend fun persistChatMessage(message: AgentChatEntry): AgentChatEntry {
