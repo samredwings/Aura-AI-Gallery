@@ -1,6 +1,8 @@
 package ai.sakana.aura.gallery.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,14 +30,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
+import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.text.DateFormat
 import java.util.Date
 
@@ -119,6 +129,12 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
                         fontSize = 8.sp,
                         modifier = Modifier.padding(top = 5.dp),
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        message.attachmentUris.forEach { uri -> AgentMessageAttachment(uri) }
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
@@ -184,6 +200,53 @@ private fun AgentTypingBubble(label: String) {
         ) {
             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = AuraTokens.Safelight)
             Text(label, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun AgentMessageAttachment(contentUri: String) {
+    val isVideo = contentUri.contains("/video/")
+    Box(
+        Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)).background(AuraTokens.Surface3),
+    ) {
+        if (isVideo) {
+            val item = androidx.compose.runtime.remember(contentUri) {
+                MediaItem(
+                    id = 0L,
+                    contentUri = contentUri,
+                    displayName = "Attached video",
+                    mimeType = "video/mp4",
+                    sizeBytes = 0L,
+                    dateTakenEpochMillis = 0L,
+                    width = 0,
+                    height = 0,
+                    isFavorite = false,
+                    mediaType = "VIDEO",
+                )
+            }
+            VideoFrameThumbnail(item, Modifier.fillMaxSize())
+            Text(
+                "VIDEO",
+                color = AuraTokens.Paper,
+                fontFamily = JetBrainsMono,
+                fontSize = 7.sp,
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .background(AuraTokens.Void.copy(alpha = 0.72f), RoundedCornerShape(topEnd = 5.dp))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        } else {
+            val context = LocalContext.current
+            val request = androidx.compose.runtime.remember(contentUri) {
+                ImageRequest.Builder(context).data(contentUri.toUri()).crossfade(false).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = "Attached photo",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
         }
     }
 }
