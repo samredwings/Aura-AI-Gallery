@@ -222,7 +222,7 @@ internal fun LocalAgentScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "PHOTO · ${activeMedia.displayName ?: "Untitled"}",
+                    "${if (activeMedia.isVideo) "VIDEO" else "PHOTO"} · ${activeMedia.displayName ?: "Untitled"}",
                     modifier = Modifier.weight(1f),
                     color = AuraTokens.Safelight,
                     fontFamily = JetBrainsMono,

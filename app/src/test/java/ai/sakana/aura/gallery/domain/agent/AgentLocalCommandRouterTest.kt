@@ -56,6 +56,23 @@ class AgentLocalCommandRouterTest {
     }
 
     @Test
+    fun routesExplicitVideoStudioRequestsAndUsesTheSelectedVideoContext() {
+        val selected = AgentLocalCommandRouter.resolve("Edit this video", hasCurrentVideo = true)
+        assertEquals("open_video_editor", selected?.tool)
+        assertEquals(AgentVideoMediaContextPolicy.CURRENT_VIDEO_QUERY, selected?.arguments?.get("query"))
+
+        val latest = AgentLocalCommandRouter.resolve("Edit the latest video")
+        assertEquals("open_video_editor", latest?.tool)
+        assertEquals("", latest?.arguments?.get("query"))
+
+        val openStudio = AgentLocalCommandRouter.resolve("Open Video Studio")
+        assertEquals("open_video_editor", openStudio?.tool)
+        assertEquals("", openStudio?.arguments?.get("query"))
+
+        assertNull(AgentLocalCommandRouter.resolve("Edit this video"))
+    }
+
+    @Test
     fun doesNotTurnQuestionsOrGeneralDiscussionIntoActions() {
         listOf(
             "How do I open settings?", "Where can I find settings?", "Tell me about the settings screen",

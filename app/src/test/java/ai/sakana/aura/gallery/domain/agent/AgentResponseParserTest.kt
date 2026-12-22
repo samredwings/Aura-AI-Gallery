@@ -17,6 +17,16 @@ class AgentResponseParserTest {
     }
 
     @Test
+    fun parses_the_video_editor_as_an_allowlisted_action() {
+        val response = AgentResponseParser.parse(
+            """{"message":"Opening Video Studio.","actions":[{"tool":"open_video_editor","arguments":{"query":"__current_video__"}}]}""",
+        )
+        assertEquals("open_video_editor", response.actions.single().tool)
+        assertEquals("__current_video__", response.actions.single().arguments["query"])
+        assertTrue(AgentResponseParser.isAllowedTool("open_video_editor"))
+    }
+
+    @Test
     fun rejects_native_tool_batches_that_cannot_be_returned_completely() {
         val calls = listOf(
             AgentNativeToolCall("search_media", mapOf("query" to "summer", "media_type" to "photo")),

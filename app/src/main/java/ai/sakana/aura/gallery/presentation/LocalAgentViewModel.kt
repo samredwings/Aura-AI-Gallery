@@ -41,6 +41,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentResponseStyle
 import ai.sakana.aura.gallery.domain.agent.AgentResponseTruthPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentLocalCommandRouter
+import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
 import ai.sakana.aura.gallery.domain.agent.AgentSystemPrompt
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -531,10 +532,14 @@ class LocalAgentViewModel @Inject constructor(
     fun sendMessage(prompt: String, mediaContext: MediaItem? = null) {
         val trimmed = prompt.trim().take(1_000)
         if (trimmed.isBlank() || _state.value.isThinking || _state.value.isImportingModel) return
-        val contextualPrompt = mediaContext?.takeUnless(MediaItem::isVideo)?.let { media ->
-            AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, media.displayName, media.width, media.height)
-        } ?: trimmed
-        val deterministicAction = AgentLocalCommandRouter.resolve(trimmed)
+        val contextualPrompt = when {
+            mediaContext?.isVideo == true ->
+                AgentVideoMediaContextPolicy.promptWithCurrentVideo(trimmed, mediaContext.durationMillis)
+            mediaContext != null ->
+                AgentMediaContextPolicy.promptWithCurrentPhoto(trimmed, mediaContext.displayName, mediaContext.width, mediaContext.height)
+            else -> trimmed
+        }
+        val deterministicAction = AgentLocalCommandRouter.resolve(trimmed, hasCurrentVideo = mediaContext?.isVideo == true)
         val operationJobId = operationJobStore.start(
             operation = "AGENT_TURN",
             sourceContentUri = mediaContext?.contentUri,

@@ -11,7 +11,7 @@ class AuraAgentToolProviderTest {
         val descriptions = AuraAgentToolDefinitions.all.map { JsonParser.parseString(it.toOpenApiJsonString()).asJsonObject }
         val expectedNames = setOf(
             "navigate", "search_media", "open_latest_media", "refresh_library", "analyze_library",
-            "scan_duplicates", "open_ai_erase", "open_tone_editor", "find_continuation_shots",
+            "scan_duplicates", "open_ai_erase", "open_tone_editor", "open_video_editor", "find_continuation_shots",
             "save_continuation_set", "move_media_to_trash", "restore_from_trash", "open_settings", "search_web",
         )
 
@@ -21,7 +21,7 @@ class AuraAgentToolProviderTest {
             assertEquals("object", function.getAsJsonObject("parameters").get("type").asString)
             assertTrue(function.getAsJsonObject("parameters").has("properties"))
         }
-        assertEquals(14, descriptions.size)
+        assertEquals(15, descriptions.size)
     }
 
     @Test

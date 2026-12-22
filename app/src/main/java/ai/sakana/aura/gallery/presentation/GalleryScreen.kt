@@ -59,6 +59,7 @@ import ai.sakana.aura.gallery.domain.grouping.MediaAlbum
 import ai.sakana.aura.gallery.domain.grouping.GalleryCollectionGrouping
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
+import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
@@ -750,6 +751,22 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         viewing = null
                         "Opened ${found.displayName ?: "the selected photo"} in Aura's non-destructive tone editor. Adjust the preview and save a new version."
                     }
+                    "open_video_editor" -> {
+                        val query = args["query"].orEmpty()
+                        val currentVideo = agentContextMedia?.takeIf(MediaItem::isVideo)
+                            ?.takeIf { current -> visibleItems.any { it.contentUri == current.contentUri } }
+                        val found = if (AgentVideoMediaContextPolicy.isCurrentVideoReference(query)) {
+                            currentVideo ?: error("The selected video is no longer available to Aura. Reopen it from the accessible gallery and try again.")
+                        } else {
+                            AgentMediaSearch.matchingMedia(query, "video", visibleItems)
+                                .maxByOrNull(MediaItem::dateTakenEpochMillis)
+                        } ?: error("I couldn't find an accessible video matching this request. Open a video first or ask me to find one by name.")
+                        videoEditing = found
+                        aiErasing = null
+                        editing = null
+                        viewing = null
+                        "Opened ${found.displayName ?: "the selected video"} in Video Studio. Choose an edit and apply it there; nothing has been uploaded or changed yet."
+                    }
                     "refresh_library" -> {
                         if (access == MediaAccessLevel.DENIED) error("Grant Aura media access before refreshing the device library.")
                         viewModel.refresh()
@@ -1071,7 +1088,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onEditVideo = { videoEditing = activeItem; viewing = null },
                 onDelete = { pendingTrashItems = listOf(activeItem) },
                 onAskAura = {
-                    agentContextMedia = activeItem.takeUnless(MediaItem::isVideo)
+                    agentContextMedia = activeItem
                     destination = Destination.AGENT
                     viewing = null
                 },

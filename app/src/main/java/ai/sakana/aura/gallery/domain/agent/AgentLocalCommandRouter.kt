@@ -23,12 +23,25 @@ internal object AgentLocalCommandRouter {
         """^(?:(?:please )?(?:(?:you )?start to |start |run )?)?(?:analyze|analyse|scan|recognize|recognise|find)(?: with)? (?:(?:my|the|whole|entire|all) )*(?:gallery|library|photos?|pictures?|faces?|people|similar shots|similar photos|scenes)(?: and (?:similar shots|similar photos|scenes))?(?: please)?$""",
     )
 
-    fun resolve(userPrompt: String): AgentAction? {
+    fun resolve(userPrompt: String, hasCurrentVideo: Boolean = false): AgentAction? {
         val normalized = userPrompt.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
         if (normalized.isBlank()) return null
+        val currentVideoEditCommands = setOf(
+            "edit this video", "edit this clip", "edit the current video", "edit current video",
+            "edit the selected video", "edit selected video", "edit the current clip", "edit current clip",
+        )
+        if (hasCurrentVideo && normalized in currentVideoEditCommands) {
+            return AgentAction("open_video_editor", mapOf("query" to AgentVideoMediaContextPolicy.CURRENT_VIDEO_QUERY))
+        }
+        if (normalized in setOf(
+                "open video studio", "open video editor", "launch video studio", "launch video editor",
+                "edit latest video", "edit the latest video", "edit newest video", "edit the newest video",
+                "edit last video", "edit the last video", "edit latest clip", "edit the latest clip",
+            )
+        ) return AgentAction("open_video_editor", mapOf("query" to ""))
         if (normalized == "settings" || settingsCommand.matches(normalized)) {
             return AgentAction(tool = "open_settings", arguments = emptyMap())
         }

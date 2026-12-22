@@ -12,7 +12,7 @@ data class AgentNativeToolCall(val name: String, val arguments: Map<String, Any?
 object AgentResponseParser {
     private val allowedTools = setOf(
         "navigate", "search_media", "open_latest_media", "refresh_library", "analyze_library",
-        "scan_duplicates", "open_ai_erase", "open_tone_editor", "find_continuation_shots", "save_continuation_set",
+        "scan_duplicates", "open_ai_erase", "open_tone_editor", "open_video_editor", "find_continuation_shots", "save_continuation_set",
         "move_media_to_trash", "restore_from_trash", "open_settings", "search_web",
     )
 

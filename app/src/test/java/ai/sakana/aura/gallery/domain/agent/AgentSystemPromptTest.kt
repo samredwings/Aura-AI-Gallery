@@ -19,6 +19,15 @@ class AgentSystemPromptTest {
     }
 
     @Test
+    fun promptExplainsVideoStudioRoutingAndDoesNotPretendTheChatModelCanWatchVideos() {
+        val prompt = AgentSystemPrompt.build()
+        assertTrue(prompt.contains("open_video_editor(query)"))
+        assertTrue(prompt.contains("current-video query token"))
+        assertTrue(prompt.contains("The local chat model cannot inspect video frames"))
+        assertTrue(prompt.contains("does not process or upload anything"))
+    }
+
+    @Test
     fun promptKeepsTrashAndEditingAsSeparateUserIntents() {
         val prompt = AgentSystemPrompt.build()
 

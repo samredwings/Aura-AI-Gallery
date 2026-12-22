@@ -34,6 +34,7 @@ internal object AuraAgentToolDefinitions {
         AgentToolDefinition("scan_duplicates", "Open Optimize and scan accessible media for exact or similar duplicates.", """{"mode":{"type":"string","enum":["exact","similar"]}}"""),
         AgentToolDefinition("open_ai_erase", "Open a matching photo in the non-destructive AI Erase editor.", """{"query":{"type":"string"},"operation":{"type":"string"}}"""),
         AgentToolDefinition("open_tone_editor", "Open a matching photo in Aura's non-destructive tone editor.", """{"query":{"type":"string"}}"""),
+        AgentToolDefinition("open_video_editor", "Open a matching accessible video in Aura's non-destructive Video Studio. This does not upload, edit or save anything until the user applies an edit.", """{"query":{"type":"string"}}"""),
         AgentToolDefinition("find_continuation_shots", "Find related photo sequences in the accessible library."),
         AgentToolDefinition("save_continuation_set", "Save a previously displayed continuation group after explicit user intent.", """{"group_index":{"type":"integer","minimum":0},"name":{"type":"string","maxLength":80}}""", listOf("group_index")),
         AgentToolDefinition("move_media_to_trash", "Request a recoverable Recently Deleted review for matching media; never permanently delete.", """{"query":{"type":"string"}}""", listOf("query")),
