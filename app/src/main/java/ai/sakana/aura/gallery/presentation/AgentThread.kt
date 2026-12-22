@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -189,6 +190,13 @@ private fun AgentEditJobCard(
     onShare: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val sourceUri = remember(job.id, job.planJson) {
+        runCatching {
+            org.json.JSONObject(job.planJson ?: "{}")
+                .optString("sourceContentUri")
+                .takeIf { it.startsWith("content://") }
+        }.getOrNull()
+    }
     Surface(
         color = AuraTokens.Surface1,
         shape = RoundedCornerShape(12.dp),
@@ -208,12 +216,26 @@ private fun AgentEditJobCard(
             }
             when (job.stage) {
                 "COMMITTED" -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        job.committedVersionContentUri?.let { AgentMessageAttachment(it) }
-                        Column(Modifier.weight(1f)) {
-                            Text("Saved as a new copy", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
-                            Text("The original file is unchanged.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+                    if (sourceUri != null && job.committedVersionContentUri != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("BEFORE", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                AgentMessageAttachment(sourceUri)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("AFTER", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp)
+                                AgentMessageAttachment(job.committedVersionContentUri)
+                            }
                         }
+                    } else {
+                        job.committedVersionContentUri?.let { AgentMessageAttachment(it) }
+                    }
+                    Column {
+                        Text("Saved as a new copy", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
+                        Text("The original file is unchanged.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = onOpen) { Text("OPEN", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp) }
