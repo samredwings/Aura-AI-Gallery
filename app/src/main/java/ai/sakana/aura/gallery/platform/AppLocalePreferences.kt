@@ -22,8 +22,8 @@ object AppLocalePreferences {
         val normalized = languageTag.orEmpty().trim().lowercase(Locale.ROOT)
         return when {
             normalized.isBlank() || normalized == "system" -> ""
-            normalized.startsWith("en") -> "en"
-            normalized.startsWith("ja") -> "ja"
+            normalized == "en" || normalized.startsWith("en-") -> "en"
+            normalized == "ja" || normalized.startsWith("ja-") -> "ja"
             else -> ""
         }
     }
