@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery.presentation
 
 import ai.sakana.aura.gallery.data.local.AgentMessageEntity
+import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
