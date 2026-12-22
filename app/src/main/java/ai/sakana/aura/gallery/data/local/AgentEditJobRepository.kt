@@ -1,0 +1,83 @@
+package ai.sakana.aura.gallery.data.local
+
+import ai.sakana.aura.gallery.domain.editing.AgentEditJobLifecyclePolicy
+import ai.sakana.aura.gallery.domain.editing.AgentEditJobStage
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
+
+@Singleton
+class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDao) {
+    fun observeRecent(): Flow<List<AgentEditJobEntity>> = dao.observeRecent()
+
+    suspend fun createRequested(id: String, requestMessageId: Long?, requestText: String, attachmentUrisJson: String): Boolean {
+        if (dao.getById(id) != null) return false
+        val now = System.currentTimeMillis()
+        dao.insert(
+            AgentEditJobEntity(
+                id = id, requestMessageId = requestMessageId, requestText = requestText.take(1_000),
+                attachmentUrisJson = attachmentUrisJson, stage = AgentEditJobStage.REQUESTED.name,
+                planJson = null, previewContentUri = null, committedVersionContentUri = null,
+                providerId = null, requiresCloudApproval = false, cloudApprovedAtEpochMillis = null,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now, errorMessage = null,
+            ),
+        )
+        return true
+    }
+
+    suspend fun markPlanned(id: String, planJson: String, providerId: String? = null, requiresCloudApproval: Boolean = false): Boolean =
+        transition(id, AgentEditJobStage.PLANNED) {
+            it.copy(planJson = planJson.take(8_000), providerId = providerId?.take(128),
+                requiresCloudApproval = requiresCloudApproval, cloudApprovedAtEpochMillis = null, errorMessage = null)
+        }
+
+    suspend fun approve(id: String): Boolean = transition(id, AgentEditJobStage.APPROVED)
+
+    suspend fun markEditorOpened(id: String, sourceContentUri: String): Boolean =
+        transition(id, AgentEditJobStage.EDITOR_OPEN) { current ->
+            val plan = runCatching { JSONObject(current.planJson ?: "{}") }.getOrElse { JSONObject() }
+                .put("sourceContentUri", sourceContentUri.take(512)).toString()
+            current.copy(planJson = plan, errorMessage = null)
+        }
+
+    suspend fun recordCloudApproval(id: String): Boolean {
+        val current = dao.getById(id) ?: return false
+        if (!current.requiresCloudApproval || current.stage !in setOf(AgentEditJobStage.EDITOR_OPEN.name, AgentEditJobStage.PREVIEW_READY.name)) return false
+        val now = System.currentTimeMillis()
+        return dao.updateIfStage(id, current.stage, current.copy(cloudApprovedAtEpochMillis = now, updatedAtEpochMillis = now))
+    }
+
+    suspend fun markProcessing(id: String, providerId: String? = null): Boolean {
+        val current = dao.getById(id) ?: return false
+        if (current.requiresCloudApproval && current.cloudApprovedAtEpochMillis == null) return false
+        return transition(id, AgentEditJobStage.PROCESSING) { it.copy(providerId = providerId?.take(128) ?: it.providerId, errorMessage = null) }
+    }
+
+    suspend fun markPreviewReady(id: String, previewContentUri: String?): Boolean =
+        transition(id, AgentEditJobStage.PREVIEW_READY) { it.copy(previewContentUri = previewContentUri?.take(512), errorMessage = null) }
+
+    suspend fun commit(id: String, committedVersionContentUri: String): Boolean =
+        transition(id, AgentEditJobStage.COMMITTED) {
+            it.copy(committedVersionContentUri = committedVersionContentUri.take(512), previewContentUri = null, errorMessage = null)
+        }
+
+    suspend fun discard(id: String): Boolean = transition(id, AgentEditJobStage.DISCARDED)
+    suspend fun cancel(id: String): Boolean = transition(id, AgentEditJobStage.CANCELLED)
+    suspend fun fail(id: String, message: String): Boolean = transition(id, AgentEditJobStage.FAILED) { it.copy(errorMessage = message.take(500)) }
+    suspend fun markInterrupted(id: String): Boolean = transition(id, AgentEditJobStage.INTERRUPTED) {
+        it.copy(errorMessage = "The edit was interrupted before Aura confirmed a saved version.")
+    }
+
+    private suspend fun transition(
+        id: String,
+        target: AgentEditJobStage,
+        transform: (AgentEditJobEntity) -> AgentEditJobEntity = { it },
+    ): Boolean {
+        val current = dao.getById(id) ?: return false
+        val from = runCatching { AgentEditJobStage.valueOf(current.stage) }.getOrNull() ?: return false
+        if (!AgentEditJobLifecyclePolicy.canTransition(from, target)) return false
+        val replacement = transform(current).copy(stage = target.name, updatedAtEpochMillis = System.currentTimeMillis())
+        return dao.updateIfStage(id, from.name, replacement)
+    }
+}

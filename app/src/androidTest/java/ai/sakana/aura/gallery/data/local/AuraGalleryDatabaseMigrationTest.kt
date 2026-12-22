@@ -427,6 +427,44 @@ class AuraGalleryDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration18To19_recreatesRoomBackedAgentEditJobsAndPreservesMedia() {
+        helper.createDatabase(TEST_DATABASE, 18).apply {
+            insertMedia("content://aura/migration-v18-v19")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(TEST_DATABASE, 19, true, AuraGalleryDatabase.MIGRATION_18_19)
+        try {
+            assertMediaPreserved(migrated, "content://aura/migration-v18-v19")
+            assertTableExists(migrated, "agent_edit_jobs")
+            assertColumnExists(migrated, "agent_edit_jobs", "requestMessageId")
+            assertColumnExists(migrated, "agent_edit_jobs", "attachmentUrisJson")
+            assertColumnExists(migrated, "agent_edit_jobs", "previewContentUri")
+            assertColumnExists(migrated, "agent_edit_jobs", "committedVersionContentUri")
+            migrated.execSQL("""
+                INSERT INTO agent_edit_jobs (id, requestMessageId, requestText, attachmentUrisJson, stage, planJson,
+                    previewContentUri, committedVersionContentUri, providerId, requiresCloudApproval,
+                    cloudApprovedAtEpochMillis, createdAtEpochMillis, updatedAtEpochMillis, errorMessage)
+                VALUES ('job-1', 7, 'Edit this photo', '[]', 'PLANNED', '{"tool":"open_tone_editor"}', NULL, NULL, NULL, 0, NULL, 100, 100, NULL)
+            """.trimIndent())
+            migrated.query("SELECT stage, requestMessageId FROM agent_edit_jobs WHERE id = 'job-1'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("PLANNED", cursor.getString(0))
+                assertEquals(7L, cursor.getLong(1))
+            }
+            assertIndexExists(migrated, "index_agent_edit_jobs_stage_updatedAtEpochMillis")
+            assertIndexExists(migrated, "index_agent_edit_jobs_requestMessageId")
+        } finally {
+            migrated.close()
+        }
+    }
+
+    private fun assertIndexExists(database: SupportSQLiteDatabase, indexName: String) {
+        database.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?", arrayOf(indexName)).use { cursor ->
+            assertTrue("Expected index $indexName after migration", cursor.moveToFirst())
+        }
+    }
+
     private fun SupportSQLiteDatabase.insertMedia(contentUri: String) {
         execSQL(
             """
