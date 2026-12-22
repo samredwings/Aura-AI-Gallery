@@ -7,6 +7,11 @@ import org.junit.Test
 
 class AuraColorContrastTest {
     @Test
+    fun customInteractiveTargetsUseAtLeastFortyEightDp() {
+        assertEquals(48f, AuraInteractionTokens.MinimumTouchTarget.value, 0f)
+    }
+
+    @Test
     fun smallMetadataTypographyDoesNotFallBelowTwelveSp() {
         assertEquals(12f, AuraTypography.labelSmall.fontSize.value, 0f)
     }

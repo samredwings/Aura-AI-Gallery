@@ -90,6 +90,11 @@ object AuraMotionTokens {
     const val EmphasizedMillis = 360
 }
 
+/** Minimum accessible target size for custom interactive surfaces. */
+object AuraInteractionTokens {
+    val MinimumTouchTarget = 48.dp
+}
+
 /** Material defaults derived from the shared Aura geometry. */
 internal val AuraMaterialShapes = Shapes(
     extraSmall = AuraShapeTokens.Compact,

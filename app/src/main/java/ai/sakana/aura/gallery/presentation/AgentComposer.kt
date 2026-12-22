@@ -43,6 +43,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.design.JetBrainsMono
 
@@ -119,7 +120,7 @@ internal fun AgentComposer(
             IconButton(
                 onClick = onAddAttachment,
                 enabled = state.isModelReady && !state.isThinking,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget),
             ) {
                 Icon(Icons.Outlined.AttachFile, contentDescription = "Attach gallery media", tint = AuraTokens.Safelight)
             }
