@@ -150,7 +150,7 @@ class RoomMediaRecognitionRepository @Inject constructor(
                 } catch (error: Exception) {
                     if (MediaAnalysisFailurePolicy.shouldSkip(error)) {
                         skipped++
-                        Timber.w(error, "Skipping one unavailable or unreadable media item")
+                        Timber.i("Skipping one unavailable or unreadable media item during on-device analysis")
                     } else {
                         failed++
                         Timber.w(error, "On-device analysis failed for one media item")

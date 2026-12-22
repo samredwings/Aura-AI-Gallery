@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.MediaStore
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
+import ai.sakana.aura.gallery.data.recognition.VideoSourceSignaturePolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -108,16 +109,22 @@ class MediaStoreDataSource @Inject constructor(
                     val folderName = bucket?.takeIf(String::isNotBlank)
                         ?: relativePath.trimEnd('/').substringAfterLast('/').ifBlank { "Other" }
                     val contentUri = ContentUris.withAppendedId(collection, mediaStoreId)
+                    val displayName = nameIndex.takeIf { index -> index >= 0 }?.let(it::getString)
+                    val mimeType = mimeIndex.takeIf { index -> index >= 0 }?.let(it::getString)
+                    val needsTransportStreamCheck = mediaType == "VIDEO" &&
+                        VideoSourceSignaturePolicy.requiresMpegTransportStreamValidation(mimeType, displayName)
+                    val sourceIsValid = !needsTransportStreamCheck ||
+                        VideoSourceSignaturePolicy.hasValidMpegTransportStream(context, contentUri)
                     val modifiedSeconds = if (modifiedIndex >= 0 && !it.isNull(modifiedIndex)) it.getLong(modifiedIndex) else 0L
                     val systemTrashed = systemTrashedIndex.takeIf { index -> index >= 0 && !it.isNull(index) }
                         ?.let { index -> it.getInt(index) != 0 }
 
-                    result += MediaItemEntity(
+                    if (sourceIsValid) result += MediaItemEntity(
                         volumeName = "external",
                         mediaStoreId = mediaStoreId,
                         contentUri = contentUri.toString(),
-                        displayName = nameIndex.takeIf { index -> index >= 0 }?.let(it::getString),
-                        mimeType = mimeIndex.takeIf { index -> index >= 0 }?.let(it::getString),
+                        displayName = displayName,
+                        mimeType = mimeType,
                         sizeBytes = sizeIndex.takeIf { index -> index >= 0 && !it.isNull(index) }
                             ?.let(it::getLong)?.coerceAtLeast(0L) ?: 0L,
                         dateTakenEpochMillis = dateMillis,

@@ -25,4 +25,29 @@ class VideoDurationResolverTest {
         assertNull(VideoDurationResolver.resolve(0L, "not-a-duration", 999L))
         assertNull(VideoDurationResolver.resolve(-1L, "-10", -1L))
     }
+
+    @Test
+    fun `source duration overrides a stale lower MediaStore duration`() {
+        assertEquals(
+            720_000L,
+            VideoDurationResolver.resolveForSourceValidation(540_000L, "720000", 720_000_000L),
+        )
+    }
+
+    @Test
+    fun `source track duration wins when retriever duration is missing`() {
+        assertEquals(
+            720_000L,
+            VideoDurationResolver.resolveForSourceValidation(540_000L, null, 720_000_000L),
+        )
+    }
+
+    @Test
+    fun `uses MediaStore duration only when source metadata is unavailable`() {
+        assertEquals(
+            540_000L,
+            VideoDurationResolver.resolveForSourceValidation(540_000L, "invalid", null),
+        )
+        assertNull(VideoDurationResolver.resolveForSourceValidation(0L, null, null))
+    }
 }

@@ -8,6 +8,7 @@ import ai.sakana.aura.gallery.data.generation.PngGenerationMetadataReader
 import ai.sakana.aura.gallery.data.local.GenerationIntelligenceRepository
 import ai.sakana.aura.gallery.data.local.GenerationVisualFeatureEntity
 import ai.sakana.aura.gallery.data.local.VIDEO_KEYFRAME_FEATURE_MODEL_ID
+import ai.sakana.aura.gallery.data.recognition.MediaAnalysisSkippedException
 import ai.sakana.aura.gallery.data.recognition.OnDeviceMediaAnalyzer
 import ai.sakana.aura.gallery.data.recognition.SceneVectorCodec
 import ai.sakana.aura.gallery.data.recognition.VideoFrameExtractor
@@ -159,7 +160,12 @@ class GenerationIntelligenceViewModel @Inject constructor(
     fun indexVideoKeyframes(items: List<MediaItem>) {
         if (_videoKeyframeIndexState.value.isRunning) return
         videoKeyframeIndexJob = viewModelScope.launch {
-            val allVideos = items.asSequence().filter(MediaItem::isVideo).distinctBy(MediaItem::contentUri).toList()
+            val allVideos = withContext(Dispatchers.IO) {
+                items.asSequence()
+                    .filter(videoFrameExtractor::isValidVideoSource)
+                    .distinctBy(MediaItem::contentUri)
+                    .toList()
+            }
             if (allVideos.isEmpty()) {
                 _status.value = "No accessible videos are available for keyframe indexing"
                 return@launch
@@ -181,7 +187,7 @@ class GenerationIntelligenceViewModel @Inject constructor(
             try {
                 withContext(Dispatchers.IO) {
                     videos.forEachIndexed { index, item ->
-                        val label = item.displayName?.takeIf(String::isNotBlank) ?: "Video ${index + 1}"
+                        val label = "Video ${index + 1}"
                         _videoKeyframeIndexState.value = _videoKeyframeIndexState.value.copy(
                             currentVideoLabel = label,
                             stage = "Checking video source",
@@ -233,6 +239,11 @@ class GenerationIntelligenceViewModel @Inject constructor(
                             }
                         } catch (error: CancellationException) {
                             throw error
+                        } catch (skipped: MediaAnalysisSkippedException) {
+                            skippedVideos++
+                            if (firstSkippedReason == null) {
+                                firstSkippedReason = "$label: ${skipped.message ?: "source is not eligible for initial analysis"}"
+                            }
                         } catch (error: Exception) {
                             failedVideos++
                             val detail = error.message?.takeIf(String::isNotBlank) ?: error::class.simpleName.orEmpty()

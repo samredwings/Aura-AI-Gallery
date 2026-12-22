@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
+import ai.sakana.aura.gallery.data.recognition.VideoDurationResolver
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
 import ai.sakana.aura.gallery.domain.editing.VideoEditOperation
 import ai.sakana.aura.gallery.domain.editing.VideoEditRequestRules
@@ -93,7 +94,7 @@ class VideoEditorViewModel @Inject constructor(
             return
         }
         val validationError = VideoEditRequestRules.validate(
-            durationMillis = durationMillis,
+            durationMillis = maxOf(durationMillis, endMillis).coerceAtMost(VideoEditRequestRules.MAX_DURATION_MS),
             startMillis = startMillis,
             endMillis = endMillis,
             operation = operation,
@@ -136,8 +137,18 @@ class VideoEditorViewModel @Inject constructor(
             var publishedUri: Uri? = null
             operationJobStore.markRunning(operationJobId, "Uploading and processing video")
             try {
+                val sourceUri = Uri.parse(item.contentUri)
+                val sourceDurationMillis = withContext(Dispatchers.IO) {
+                    VideoDurationResolver.readSourceDurationMillis(context, sourceUri, durationMillis)
+                } ?: throw IOException("Aura couldn't verify this video's duration. Reopen the clip and try again.")
+                if (sourceDurationMillis > VideoEditRequestRules.MAX_DURATION_MS) {
+                    throw IOException("This video is longer than Colab's 10-minute edit limit. Trim it below 10 minutes and try again.")
+                }
+                if (endMillis > sourceDurationMillis) {
+                    throw IOException("The selected edit range exceeds the source video's duration. Reopen the clip and try again.")
+                }
                 sourceFile = File.createTempFile("aura-video-source-", ".mp4", context.cacheDir)
-                copyUriToFile(Uri.parse(item.contentUri), sourceFile, ColabBridgeClient.MAX_VIDEO_UPLOAD_BYTES)
+                copyUriToFile(sourceUri, sourceFile, ColabBridgeClient.MAX_VIDEO_UPLOAD_BYTES)
                 currentCoroutineContext().ensureActive()
 
                 if (mask != null) {

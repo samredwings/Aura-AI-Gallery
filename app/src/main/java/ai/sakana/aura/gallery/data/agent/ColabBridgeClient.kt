@@ -305,10 +305,14 @@ class ColabBridgeClient @Inject constructor(
                     throw IOException("Colab authentication failed. Reconnect the bridge.")
                 }
                 if (response.code == 413) {
+                    val details = readErrorBody(response)
+                    if (details.contains("Video edits are limited to 10 minutes", ignoreCase = true)) {
+                        throw IOException("This video is longer than Colab's 10-minute edit limit. Trim it below 10 minutes and try again.")
+                    }
                     throw IOException(
                         "Colab rejected this video request (HTTP 413). Check the 120 MiB source limit, " +
                             "2560 px / 4.2 MP frame limit, 10-minute duration limit and 15 MiB mask limit." +
-                            readErrorBody(response).asSuffix(),
+                            details.asSuffix(),
                     )
                 }
                 if (response.code == 422) {

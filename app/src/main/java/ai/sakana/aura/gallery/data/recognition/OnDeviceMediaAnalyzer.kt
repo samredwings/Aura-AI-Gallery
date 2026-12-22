@@ -3,7 +3,9 @@ package ai.sakana.aura.gallery.data.recognition
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import androidx.exifinterface.media.ExifInterface
+import androidx.annotation.RequiresApi
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import ai.sakana.aura.gallery.data.export.ExifOrientationTransform
@@ -144,13 +146,17 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         val uri = Uri.parse(contentUri)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val boundsStream = context.contentResolver.openInputStream(uri)
-            ?: throw IOException("The selected photo is no longer readable: $uri")
-        boundsStream.use { input ->
-            // Bounds-only decoding intentionally returns null; the stream itself is the success condition.
-            BitmapFactory.decodeStream(input, null, bounds)
-            Unit
+            ?: return decodeImageWithPlatformFallback(uri)
+        val boundsRead = runCatching {
+            boundsStream.use { input ->
+                // Bounds-only decoding intentionally returns null; the stream itself is the success condition.
+                BitmapFactory.decodeStream(input, null, bounds)
+                Unit
+            }
+        }.isSuccess
+        if (!boundsRead || bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return decodeImageWithPlatformFallback(uri)
         }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("The photo dimensions could not be read: $uri")
         val sampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight)
         val orientation = runCatching {
             context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
@@ -158,8 +164,34 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
         val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
             BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
-        } ?: throw IOException("The selected photo could not be decoded.")
+        } ?: return decodeImageWithPlatformFallback(uri)
         return applyExifOrientation(decoded, orientation)
+    }
+
+    private fun decodeImageWithPlatformFallback(uri: Uri): Bitmap {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            throw IOException("The selected photo could not be decoded by the available image decoders.")
+        }
+        return decodeImageWithImageDecoder(uri)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decodeImageWithImageDecoder(uri: Uri): Bitmap = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, imageInfo, _ ->
+            val width = imageInfo.size.width.coerceAtLeast(1)
+            val height = imageInfo.size.height.coerceAtLeast(1)
+            val scale = minOf(1f, MAX_FRAME_EDGE.toFloat() / max(width, height))
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            if (scale < 1f) {
+                decoder.setTargetSize(
+                    (width * scale).toInt().coerceAtLeast(1),
+                    (height * scale).toInt().coerceAtLeast(1),
+                )
+            }
+        }
+    } catch (error: Exception) {
+        throw IOException("The selected photo could not be decoded by Android's image decoder.", error)
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap =
@@ -175,12 +207,11 @@ class OnDeviceMediaAnalyzer @Inject constructor(
         try {
             retriever.setDataSource(context, Uri.parse(item.contentUri))
             val retrieverDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-            val knownDuration = VideoDurationResolver.resolve(item.durationMillis, retrieverDuration, null)
-            val durationMs = knownDuration ?: VideoDurationResolver.resolve(
-                item.durationMillis,
-                retrieverDuration,
-                VideoDurationResolver.readVideoTrackDurationMicros(context, Uri.parse(item.contentUri)),
-            ) ?: throw IOException("The video duration could not be read from MediaStore, MediaMetadataRetriever, or its video track.")
+            val durationMs = VideoDurationResolver.resolveForSourceValidation(
+                fallbackMediaStoreDurationMillis = item.durationMillis,
+                retrieverDuration = retrieverDuration,
+                videoTrackDurationMicros = VideoDurationResolver.readVideoTrackDurationMicros(context, Uri.parse(item.contentUri)),
+            ) ?: throw IOException("The video duration could not be read from its source or MediaStore.")
             if (durationMs > VideoFrameExtractor.MAX_INITIAL_VIDEO_DURATION_MS) {
                 throw MediaAnalysisSkippedException(
                     "Video is longer than 10 minutes. Skipped during initial analysis to protect device performance.",

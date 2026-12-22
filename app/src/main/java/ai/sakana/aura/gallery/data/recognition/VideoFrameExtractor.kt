@@ -25,8 +25,16 @@ data class SampledVideoFrame(
 class VideoFrameExtractor @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
-    fun isEligibleForInitialAnalysis(item: MediaItem, allowLargeVideos: Boolean = false): Boolean {
+    fun isValidVideoSource(item: MediaItem): Boolean {
         if (!item.isVideo) return false
+        if (!VideoSourceSignaturePolicy.requiresMpegTransportStreamValidation(item.mimeType, item.displayName)) {
+            return true
+        }
+        return VideoSourceSignaturePolicy.hasValidMpegTransportStream(context, Uri.parse(item.contentUri))
+    }
+
+    fun isEligibleForInitialAnalysis(item: MediaItem, allowLargeVideos: Boolean = false): Boolean {
+        if (!isValidVideoSource(item)) return false
         if (allowLargeVideos) return true
         if (item.sizeBytes > MAX_INITIAL_VIDEO_BYTES) return false
         if (item.durationMillis > MAX_INITIAL_VIDEO_DURATION_MS) return false
@@ -66,12 +74,11 @@ class VideoFrameExtractor @Inject constructor(
         try {
             retriever.setDataSource(context, Uri.parse(item.contentUri))
             val retrieverDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-            val knownDuration = VideoDurationResolver.resolve(item.durationMillis, retrieverDuration, null)
-            val durationMs = knownDuration ?: VideoDurationResolver.resolve(
-                item.durationMillis,
-                retrieverDuration,
-                VideoDurationResolver.readVideoTrackDurationMicros(context, Uri.parse(item.contentUri)),
-            ) ?: throw IOException("Video duration could not be read from MediaStore, MediaMetadataRetriever, or its video track.")
+            val durationMs = VideoDurationResolver.resolveForSourceValidation(
+                fallbackMediaStoreDurationMillis = item.durationMillis,
+                retrieverDuration = retrieverDuration,
+                videoTrackDurationMicros = VideoDurationResolver.readVideoTrackDurationMicros(context, Uri.parse(item.contentUri)),
+            ) ?: throw IOException("Video duration could not be read from its source or MediaStore.")
             if (VideoIndexingDurationPolicy.shouldSkip(durationMs, allowLargeVideos)) {
                 throw MediaAnalysisSkippedException("Video is longer than the 10-minute initial indexing limit.")
             }
