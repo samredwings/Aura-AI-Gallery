@@ -6,6 +6,8 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.widget.VideoView
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.InstrumentSerif
@@ -183,6 +186,50 @@ internal fun VideoEditorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(item.displayName ?: "Selected video", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (state.reviewVideoPath != null) {
+                Text("REVIEW EDITED VIDEO", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.8.sp)
+                Text(
+                    "Preview the complete result before saving it. The original is unchanged and the result is still temporary.",
+                    color = AuraTokens.PaperMuted,
+                    fontFamily = Manrope,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                AndroidView(
+                    factory = { viewContext ->
+                        VideoView(viewContext).apply {
+                            setVideoURI(Uri.fromFile(File(state.reviewVideoPath!!)))
+                            setOnPreparedListener { player -> player.isLooping = true; start() }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black),
+                    update = { player ->
+                        val path = state.reviewVideoPath
+                        if (path != null && player.tag != path) {
+                            player.tag = path
+                            player.setVideoURI(Uri.fromFile(File(path)))
+                            player.setOnPreparedListener { mediaPlayer -> mediaPlayer.isLooping = true; player.start() }
+                        }
+                    },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = viewModel::discardReviewedResult,
+                        enabled = !state.isProcessing,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("DISCARD", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                    }
+                    Button(
+                        onClick = viewModel::saveReviewedResult,
+                        enabled = !state.isProcessing,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
+                    ) {
+                        Text("SAVE NEW COPY", fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
             if (previewFrame != null && !previewFrame!!.isRecycled) {
                 val frame = previewFrame!!
                 val ratio = frame.width.toFloat() / max(1, frame.height).toFloat()
@@ -441,6 +488,7 @@ internal fun VideoEditorScreen(
                 }
             }
             Spacer(Modifier.height(18.dp))
+            }
         }
     }
 }

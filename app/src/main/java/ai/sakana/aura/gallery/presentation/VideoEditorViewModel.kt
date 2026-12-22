@@ -44,6 +44,7 @@ internal data class VideoEditorUiState(
     val message: String? = null,
     val error: String? = null,
     val savedVideoUri: String? = null,
+    val reviewVideoPath: String? = null,
 )
 
 @HiltViewModel
@@ -60,6 +61,10 @@ class VideoEditorViewModel @Inject constructor(
     private var processingJob: Job? = null
     private var activeOperationJobId: String? = null
     private var agentEditJobId: String? = null
+    private var pendingReviewFile: File? = null
+    private var pendingReviewDisplayName: String? = null
+    private var pendingReviewTitle: String? = null
+    private var pendingReviewOperationJobId: String? = null
 
     fun bindAgentEditJob(id: String?) { agentEditJobId = id }
 
@@ -94,7 +99,7 @@ class VideoEditorViewModel @Inject constructor(
         overlayPosition: String = "bottom_right",
         overlaySizeFraction: Float = 0.3f,
     ) {
-        if (processingJob?.isActive == true) {
+        if (processingJob?.isActive == true || pendingReviewFile?.exists() == true) {
             mask?.takeUnless { it.isRecycled }?.recycle()
             return
         }
@@ -131,7 +136,7 @@ class VideoEditorViewModel @Inject constructor(
         val operationJobId = operationJobStore.start("VIDEO_EDIT:${operation.wireValue}", item.contentUri, "Preparing the selected video")
         activeOperationJobId = operationJobId
         _state.update {
-            it.copy(isProcessing = true, error = null, savedVideoUri = null, message = "Preparing the selected video…")
+            it.copy(isProcessing = true, error = null, savedVideoUri = null, reviewVideoPath = null, message = "Preparing the selected video…")
         }
         processingJob = viewModelScope.launch {
             var sourceFile: File? = null
@@ -222,28 +227,33 @@ class VideoEditorViewModel @Inject constructor(
                     overlaySize = overlaySizeFraction,
                 )
                 currentCoroutineContext().ensureActive()
-                _state.update { it.copy(message = "Saving a new video copy…") }
+                val readyFile = requireNotNull(outputFile)
+                check(readyFile.isFile && readyFile.length() >= 12L) {
+                    "Colab returned an empty or incomplete MP4. Nothing was added to the gallery."
+                }
+                agentEditJobId?.let { editId ->
+                    check(agentEditJobRepository.markPreviewReady(editId, null)) {
+                        "The edited video is ready, but Aura couldn't persist the review state."
+                    }
+                }
                 val now = System.currentTimeMillis()
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
-                val savedUri = videoPublisher.save(
-                    sourceFile = requireNotNull(outputFile),
-                    displayName = "Aura_${operation.wireValue}_${stamp}_${UUID.randomUUID().toString().take(8)}.mp4",
-                    relativePath = "${Environment.DIRECTORY_MOVIES}/Aura AI Edits",
-                    title = "Aura ${operation.title}",
-                    onCreated = createdVideoUri::set,
-                    onPublished = publishedVideoUri::set,
-                )
-                publishedVideoUri.set(savedUri)
-                currentCoroutineContext().ensureActive()
-                operationJobStore.succeed(operationJobId, "Edited video saved")
+                pendingReviewFile = readyFile
+                pendingReviewDisplayName = "Aura_${operation.wireValue}_${stamp}_${UUID.randomUUID().toString().take(8)}.mp4"
+                pendingReviewTitle = "Aura ${operation.title}"
+                pendingReviewOperationJobId = operationJobId
+                operationJobStore.awaitingReview(operationJobId, "Edited video ready — review before saving")
                 _state.update {
                     it.copy(
                         isProcessing = false,
                         error = null,
-                        message = "Edited video saved. The original is unchanged.",
-                        savedVideoUri = savedUri.toString(),
+                        message = "Review the edited video. The original is unchanged; nothing has been added to the gallery yet.",
+                        reviewVideoPath = readyFile.absolutePath,
+                        savedVideoUri = null,
                     )
                 }
+                // The review state now owns this file; the finally block must not delete it.
+                outputFile = null
             } catch (cancelled: CancellationException) {
                 val completedUri = publishedVideoUri.get()
                 if (completedUri != null) {
@@ -318,7 +328,120 @@ class VideoEditorViewModel @Inject constructor(
         }
     }
 
+    /** Publishes only the result the user has reviewed in the temporary preview. */
+    fun saveReviewedResult() {
+        val previewFile = pendingReviewFile?.takeIf { it.isFile && it.length() >= 12L }
+        if (previewFile == null || _state.value.isProcessing) {
+            if (previewFile == null) _state.update { it.copy(error = "The review preview is no longer available. Run the edit again.") }
+            return
+        }
+        val operationId = pendingReviewOperationJobId
+            ?: operationJobStore.start("VIDEO_EDIT_REVIEW", message = "Saving reviewed video")
+                .also { pendingReviewOperationJobId = it; activeOperationJobId = it }
+        val displayName = pendingReviewDisplayName ?: "Aura_Reviewed_${UUID.randomUUID().toString().take(8)}.mp4"
+        val title = pendingReviewTitle ?: "Aura Edited Video"
+        _state.update { it.copy(isProcessing = true, error = null, message = "Saving the reviewed video as a new copy…") }
+        processingJob = viewModelScope.launch {
+            val createdUri = AtomicReference<Uri?>(null)
+            val publishedUri = AtomicReference<Uri?>(null)
+            operationJobStore.markRunning(operationId, "Publishing reviewed video")
+            try {
+                val savedUri = videoPublisher.save(
+                    sourceFile = previewFile,
+                    displayName = displayName,
+                    relativePath = "${Environment.DIRECTORY_MOVIES}/Aura AI Edits",
+                    title = title,
+                    onCreated = createdUri::set,
+                    onPublished = publishedUri::set,
+                )
+                publishedUri.set(savedUri)
+                currentCoroutineContext().ensureActive()
+                operationJobStore.succeed(operationId, "Reviewed video saved as a new copy")
+                previewFile.delete()
+                pendingReviewFile = null
+                pendingReviewDisplayName = null
+                pendingReviewTitle = null
+                pendingReviewOperationJobId = null
+                activeOperationJobId = null
+                _state.update {
+                    it.copy(
+                        isProcessing = false,
+                        error = null,
+                        message = "Reviewed video saved. The original is unchanged.",
+                        reviewVideoPath = null,
+                        savedVideoUri = savedUri.toString(),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                val completed = publishedUri.get()
+                if (completed != null) {
+                    operationJobStore.succeed(operationId, "Reviewed video saved")
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        previewFile.delete()
+                        pendingReviewFile = null
+                        pendingReviewDisplayName = null
+                        pendingReviewTitle = null
+                        pendingReviewOperationJobId = null
+                        activeOperationJobId = null
+                        _state.update {
+                            it.copy(
+                                isProcessing = false,
+                                error = null,
+                                message = "Reviewed video saved. The original is unchanged.",
+                                reviewVideoPath = null,
+                                savedVideoUri = completed.toString(),
+                            )
+                        }
+                    }
+                } else {
+                    operationJobStore.cancel(operationId, "Saving reviewed video cancelled")
+                    createdUri.get()?.let { uri -> withContext(NonCancellable + Dispatchers.IO) { context.contentResolver.delete(uri, null, null) } }
+                    _state.update { it.copy(isProcessing = false, error = "Saving was cancelled. The review preview is still available.", reviewVideoPath = previewFile.absolutePath) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                val completed = publishedUri.get()
+                if (completed != null) {
+                    operationJobStore.succeed(operationId, "Reviewed video saved")
+                    previewFile.delete()
+                    pendingReviewFile = null
+                    pendingReviewDisplayName = null
+                    pendingReviewTitle = null
+                    pendingReviewOperationJobId = null
+                    activeOperationJobId = null
+                    _state.update {
+                        it.copy(isProcessing = false, error = null, message = "Reviewed video saved. The original is unchanged.", reviewVideoPath = null, savedVideoUri = completed.toString())
+                    }
+                } else {
+                    operationJobStore.fail(operationId, error.message ?: "Unable to save reviewed video")
+                    createdUri.get()?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+                    _state.update { it.copy(isProcessing = false, error = error.message ?: "Aura couldn't save the reviewed video.", reviewVideoPath = previewFile.absolutePath) }
+                }
+            }
+        }
+    }
+
+    /** Discards only the temporary result. The source video and gallery stay untouched. */
+    fun discardReviewedResult() {
+        val previewFile = pendingReviewFile
+        previewFile?.delete()
+        pendingReviewFile = null
+        pendingReviewDisplayName = null
+        pendingReviewTitle = null
+        val editJobId = agentEditJobId
+        val operationId = pendingReviewOperationJobId ?: activeOperationJobId
+        pendingReviewOperationJobId = null
+        activeOperationJobId = null
+        operationId?.let { operationJobStore.cancel(it, "Reviewed video discarded by user") }
+        if (!editJobId.isNullOrBlank()) viewModelScope.launch { agentEditJobRepository.discard(editJobId) }
+        _state.update { it.copy(isProcessing = false, reviewVideoPath = null, savedVideoUri = null, message = "Edited result discarded. The original video is unchanged.", error = null) }
+    }
+
     fun cancelProcessing() {
+        if (pendingReviewFile != null) {
+            discardReviewedResult()
+            return
+        }
         activeOperationJobId?.let { operationJobStore.cancel(it, "Video edit cancelled by user") }
         processingJob?.cancel()
     }
@@ -330,6 +453,8 @@ class VideoEditorViewModel @Inject constructor(
     override fun onCleared() {
         processingJob?.cancel()
         processingJob = null
+        pendingReviewFile?.delete()
+        pendingReviewFile = null
         activeOperationJobId?.let { operationJobStore.cancel(it, "Video editor closed") }
         activeOperationJobId = null
         super.onCleared()
