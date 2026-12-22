@@ -312,10 +312,17 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var showRecentlyDeleted by remember { mutableStateOf(false) }
     var viewing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
     var agentContextMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var activeAgentEditJobId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMediaInfoInitially by remember { mutableStateOf(false) }
     var editing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
     var videoEditing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
     var aiErasing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
+    LaunchedEffect(activeAgentEditJobId, aiErasing?.contentUri) {
+        aiEraseViewModel.bindAgentEditJob(activeAgentEditJobId)
+    }
+    LaunchedEffect(activeAgentEditJobId, videoEditing?.contentUri) {
+        videoEditorViewModel.bindAgentEditJob(activeAgentEditJobId)
+    }
     var aiErasePrompt by remember { mutableStateOf("Remove the highlighted object, text or watermark from this photo.") }
     var continuationShotSuggestions by remember { mutableStateOf<List<ShotSequence>>(emptyList()) }
     var showContinuationShotReview by rememberSaveable { mutableStateOf(false) }
@@ -733,6 +740,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             ?: AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
                                 .maxByOrNull(MediaItem::dateTakenEpochMillis)
                             ?: error("I couldn't find an accessible photo matching this request. Open the photo first or choose one from the gallery.")
+                        check(agentViewModel.markEditJobEditorOpened(action.id, found.contentUri)) {
+                            "This AI Erase plan is no longer approved. Ask Aura to prepare it again."
+                        }
+                        activeAgentEditJobId = action.id
                         aiErasePrompt = args["operation"] ?: originalPrompt
                         aiErasing = found
                         editing = null
@@ -747,6 +758,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             ?: AgentMediaSearch.matchingMedia(query, "photo", visibleItems)
                                 .maxByOrNull(MediaItem::dateTakenEpochMillis)
                             ?: error("I couldn't find an accessible photo to edit. Open a photo first or choose one from the gallery.")
+                        check(agentViewModel.markEditJobEditorOpened(action.id, found.contentUri)) {
+                            "This tone-edit plan is no longer approved. Ask Aura to prepare it again."
+                        }
+                        activeAgentEditJobId = action.id
                         editing = found
                         viewing = null
                         "Opened ${found.displayName ?: "the selected photo"} in Aura's non-destructive tone editor. Adjust the preview and save a new version."
@@ -761,6 +776,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             AgentMediaSearch.matchingMedia(query, "video", visibleItems)
                                 .maxByOrNull(MediaItem::dateTakenEpochMillis)
                         } ?: error("I couldn't find an accessible video matching this request. Open a video first or ask me to find one by name.")
+                        check(agentViewModel.markEditJobEditorOpened(action.id, found.contentUri)) {
+                            "This video-edit plan is no longer approved. Ask Aura to prepare it again."
+                        }
+                        activeAgentEditJobId = action.id
                         videoEditing = found
                         aiErasing = null
                         editing = null
@@ -864,6 +883,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (action.tool in setOf("open_ai_erase", "open_tone_editor", "open_video_editor")) {
+                    agentViewModel.failEditJob(action.id, error.message ?: "The editor couldn't be opened.")
+                }
                 org.json.JSONObject().put("ok", false).put("error", error.message ?: "The action failed.").toString()
             }
             results += action.tool to result
@@ -990,23 +1012,62 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     }
 
     if (videoEditing != null) {
+        BackHandler {
+            videoEditorViewModel.cancelProcessing()
+            agentViewModel.cancelEditJob(activeAgentEditJobId)
+            activeAgentEditJobId = null
+            videoEditorViewModel.bindAgentEditJob(null)
+            videoEditing = null
+        }
         ScreenErrorBoundary(
             screenName = "Video editor",
-            onRetry = { videoEditorViewModel.cancelProcessing(); videoEditing = null },
+            onRetry = {
+                videoEditorViewModel.cancelProcessing()
+                agentViewModel.cancelEditJob(activeAgentEditJobId)
+                activeAgentEditJobId = null
+                videoEditorViewModel.bindAgentEditJob(null)
+                videoEditing = null
+            },
         ) {
             VideoEditorScreen(
                 item = videoEditing!!,
                 viewModel = videoEditorViewModel,
-                onBack = { videoEditorViewModel.cancelProcessing(); videoEditing = null },
-                onSaved = { uri -> openSavedVideo(uri, "Video edit") },
+                onBack = {
+                    videoEditorViewModel.cancelProcessing()
+                    agentViewModel.cancelEditJob(activeAgentEditJobId)
+                    activeAgentEditJobId = null
+                    videoEditorViewModel.bindAgentEditJob(null)
+                    videoEditing = null
+                },
+                onSaved = { uri ->
+                    agentViewModel.commitEditJob(activeAgentEditJobId, uri)
+                    activeAgentEditJobId = null
+                    videoEditorViewModel.bindAgentEditJob(null)
+                    openSavedVideo(uri, "Video edit")
+                },
             )
         }
         return
     }
 
     if (aiErasing != null) {
-        BackHandler { aiEraseViewModel.cancelProcessing(); aiErasing = null }
-        ScreenErrorBoundary(screenName = "AI Erase", onRetry = { aiEraseViewModel.cancelProcessing(); aiErasing = null }) {
+        BackHandler {
+            aiEraseViewModel.cancelProcessing()
+            agentViewModel.cancelEditJob(activeAgentEditJobId)
+            activeAgentEditJobId = null
+            aiEraseViewModel.bindAgentEditJob(null)
+            aiErasing = null
+        }
+        ScreenErrorBoundary(
+            screenName = "AI Erase",
+            onRetry = {
+                aiEraseViewModel.cancelProcessing()
+                agentViewModel.cancelEditJob(activeAgentEditJobId)
+                activeAgentEditJobId = null
+                aiEraseViewModel.bindAgentEditJob(null)
+                aiErasing = null
+            },
+        ) {
             AiEraseScreen(
                 item = aiErasing!!,
                 modelReady = agentState.isInpaintingModelReady,
@@ -1014,28 +1075,57 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 modelCompatibilityMessage = agentState.inpaintDownload.error,
                 viewModel = aiEraseViewModel,
                 requestPrompt = aiErasePrompt,
-                onBack = { aiEraseViewModel.cancelProcessing(); aiErasing = null },
+                onBack = {
+                    aiEraseViewModel.cancelProcessing()
+                    agentViewModel.cancelEditJob(activeAgentEditJobId)
+                    activeAgentEditJobId = null
+                    aiEraseViewModel.bindAgentEditJob(null)
+                    aiErasing = null
+                },
                 onDownloadModel = agentViewModel::downloadInpaintingModel,
-                onSaved = { uri -> openSavedVersion(uri, "AI Erase") },
+                onSaved = { uri ->
+                    agentViewModel.commitEditJob(activeAgentEditJobId, uri)
+                    activeAgentEditJobId = null
+                    aiEraseViewModel.bindAgentEditJob(null)
+                    openSavedVersion(uri, "AI Erase")
+                },
             )
         }
         return
     }
 
     if (editing != null) {
-        BackHandler { editing = null }
-        ScreenErrorBoundary(screenName = "Editor", onRetry = { editing = null }) {
+        BackHandler {
+            agentViewModel.cancelEditJob(activeAgentEditJobId)
+            activeAgentEditJobId = null
+            editing = null
+        }
+        ScreenErrorBoundary(
+            screenName = "Editor",
+            onRetry = {
+                agentViewModel.cancelEditJob(activeAgentEditJobId)
+                activeAgentEditJobId = null
+                editing = null
+            },
+        ) {
             AuraEditorScreen(
                 item = editing!!,
                 editHistory = editorHistory,
                 isExporting = exportProgress?.isExporting == true,
-                onBack = { editing = null },
+                onBack = {
+                    agentViewModel.cancelEditJob(activeAgentEditJobId)
+                    activeAgentEditJobId = null
+                    editing = null
+                },
                 onSavePreset = { name, params -> viewModel.saveEditPreset(editing!!.contentUri, name, params) },
                 onApplyPreset = { preset -> viewModel.applyEditPreset(preset.id) },
                 onBranchPreset = { preset, name -> viewModel.branchEditPreset(preset.id, name) },
                 onDeletePreset = viewModel::deleteEditPreset,
                 onResetHistory = { viewModel.resetEditHistory(editing!!.contentUri) },
                 onSaveCopy = { matrix, params, rotation, cropRatio, freeformRect ->
+                    activeAgentEditJobId?.let { jobId ->
+                        coroutineScope.launch { agentViewModel.markEditJobPreviewReady(jobId) }
+                    }
                     viewModel.exportEditedCopy(
                         item = editing!!,
                         matrixValues = matrix.values,
@@ -1043,7 +1133,11 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         rotationDegrees = rotation,
                         cropAspectRatio = cropRatio,
                         cropNormalizedRect = freeformRect,
-                        onSaved = { uri -> openSavedVersion(uri, "Photo edit") },
+                        onSaved = { uri ->
+                            agentViewModel.commitEditJob(activeAgentEditJobId, uri)
+                            activeAgentEditJobId = null
+                            openSavedVersion(uri, "Photo edit")
+                        },
                     )
                 },
                 agentState = agentState,

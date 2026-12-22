@@ -342,14 +342,41 @@ internal fun LocalAgentScreen(
                 }
             },
             headerContent = {
-                Text(
-                    "CONVERSATION",
-                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
-                    color = AuraTokens.PaperFaint,
-                    fontFamily = JetBrainsMono,
-                    fontSize = 8.sp,
-                    letterSpacing = 0.8.sp,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "CONVERSATION",
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+                        color = AuraTokens.PaperFaint,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.8.sp,
+                    )
+                    state.editJobs
+                        .filterNot { it.stage in setOf("COMMITTED", "DISCARDED", "CANCELLED") }
+                        .take(3)
+                        .forEach { job ->
+                            Surface(color = AuraTokens.Surface1, shape = RoundedCornerShape(10.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("EDIT JOB", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Text(job.stage.replace('_', ' '), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                                    }
+                                    Text(
+                                        job.requestText,
+                                        color = AuraTokens.Paper,
+                                        fontFamily = Manrope,
+                                        fontSize = 10.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    job.errorMessage?.let { error ->
+                                        Text(error, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp)
+                                    }
+                                }
+                            }
+                        }
+                }
             }
         )
 
