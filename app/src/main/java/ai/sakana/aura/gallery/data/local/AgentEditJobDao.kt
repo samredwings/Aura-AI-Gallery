@@ -19,8 +19,8 @@ interface AgentEditJobDao {
     @Query("SELECT * FROM agent_edit_jobs ORDER BY updatedAtEpochMillis DESC LIMIT 100")
     fun observeRecent(): Flow<List<AgentEditJobEntity>>
 
-    @Query("SELECT * FROM agent_edit_jobs WHERE stage = 'PROCESSING'")
-    suspend fun getProcessing(): List<AgentEditJobEntity>
+    @Query("SELECT * FROM agent_edit_jobs WHERE stage IN ('PROCESSING', 'PREVIEW_READY')")
+    suspend fun getRecoverable(): List<AgentEditJobEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(job: AgentEditJobEntity)

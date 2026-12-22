@@ -13,7 +13,7 @@ object AgentEditJobLifecyclePolicy {
         AgentEditJobStage.APPROVED to setOf(AgentEditJobStage.EDITOR_OPEN, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED),
         AgentEditJobStage.EDITOR_OPEN to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.PREVIEW_READY, AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED),
         AgentEditJobStage.PROCESSING to setOf(AgentEditJobStage.PREVIEW_READY, AgentEditJobStage.COMMITTED, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED, AgentEditJobStage.INTERRUPTED),
-        AgentEditJobStage.PREVIEW_READY to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED),
+        AgentEditJobStage.PREVIEW_READY to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED, AgentEditJobStage.INTERRUPTED),
         AgentEditJobStage.FAILED to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED),
         AgentEditJobStage.INTERRUPTED to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED),
     )

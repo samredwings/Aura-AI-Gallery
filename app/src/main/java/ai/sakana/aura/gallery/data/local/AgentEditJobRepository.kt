@@ -14,7 +14,7 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
     suspend fun getById(id: String): AgentEditJobEntity? = dao.getById(id)
 
     suspend fun recoverInterruptedJobs() {
-        dao.getProcessing().forEach { job -> markInterrupted(job.id) }
+        dao.getRecoverable().forEach { job -> markInterrupted(job.id) }
     }
 
     suspend fun createRequested(id: String, requestMessageId: Long?, requestText: String, attachmentUrisJson: String): Boolean {

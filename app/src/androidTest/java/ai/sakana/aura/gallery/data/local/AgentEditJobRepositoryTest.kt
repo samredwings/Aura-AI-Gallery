@@ -63,12 +63,14 @@ class AgentEditJobRepositoryTest {
         assertTrue(repository.approve(id))
         assertTrue(repository.markEditorOpened(id, "content://media/external/images/media/5"))
         assertTrue(repository.markProcessing(id, "local-tone-editor"))
+        assertTrue(repository.markPreviewReady(id, null))
 
         repository.recoverInterruptedJobs()
 
         val restored = repository.getById(id)
         assertEquals(AgentEditJobStage.INTERRUPTED.name, restored?.stage)
         assertFalse(repository.markProcessing(id, "local-tone-editor"))
+        assertFalse(repository.commit(id, "content://media/external/images/media/6"))
     }
 
     @Test

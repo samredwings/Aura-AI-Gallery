@@ -198,6 +198,7 @@ internal fun VideoEditorScreen(
                 AndroidView(
                     factory = { viewContext ->
                         VideoView(viewContext).apply {
+                            tag = state.reviewVideoPath
                             setVideoURI(Uri.fromFile(File(state.reviewVideoPath!!)))
                             setOnPreparedListener { player -> player.isLooping = true; start() }
                         }

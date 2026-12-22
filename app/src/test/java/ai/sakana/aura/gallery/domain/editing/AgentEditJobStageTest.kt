@@ -22,6 +22,12 @@ class AgentEditJobStageTest {
     }
 
     @Test
+    fun previewReadyJobsBecomeInterruptedAfterTheirTemporaryPreviewIsLost() {
+        assertTrue(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.PREVIEW_READY, AgentEditJobStage.INTERRUPTED))
+        assertFalse(AgentEditJobLifecyclePolicy.canTransition(AgentEditJobStage.INTERRUPTED, AgentEditJobStage.COMMITTED))
+    }
+
+    @Test
     fun terminalJobsCannotBeReplayed() {
         listOf(AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED).forEach { terminal ->
             assertFalse(AgentEditJobLifecyclePolicy.canTransition(terminal, AgentEditJobStage.PROCESSING))

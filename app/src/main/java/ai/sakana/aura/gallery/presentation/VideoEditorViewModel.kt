@@ -336,6 +336,7 @@ class VideoEditorViewModel @Inject constructor(
             return
         }
         val operationId = pendingReviewOperationJobId
+            ?.takeIf { operationJobStore.get(it)?.status?.isTerminal != true }
             ?: operationJobStore.start("VIDEO_EDIT_REVIEW", message = "Saving reviewed video")
                 .also { pendingReviewOperationJobId = it; activeOperationJobId = it }
         val displayName = pendingReviewDisplayName ?: "Aura_Reviewed_${UUID.randomUUID().toString().take(8)}.mp4"
@@ -396,7 +397,11 @@ class VideoEditorViewModel @Inject constructor(
                 } else {
                     operationJobStore.cancel(operationId, "Saving reviewed video cancelled")
                     createdUri.get()?.let { uri -> withContext(NonCancellable + Dispatchers.IO) { context.contentResolver.delete(uri, null, null) } }
-                    _state.update { it.copy(isProcessing = false, error = "Saving was cancelled. The review preview is still available.", reviewVideoPath = previewFile.absolutePath) }
+                    if (pendingReviewFile === previewFile && previewFile.isFile) {
+                        _state.update { it.copy(isProcessing = false, error = "Saving was cancelled. The review preview is still available.", reviewVideoPath = previewFile.absolutePath) }
+                    } else {
+                        _state.update { it.copy(isProcessing = false, reviewVideoPath = null) }
+                    }
                 }
                 throw cancelled
             } catch (error: Exception) {
@@ -439,6 +444,7 @@ class VideoEditorViewModel @Inject constructor(
 
     fun cancelProcessing() {
         if (pendingReviewFile != null) {
+            processingJob?.takeIf { it.isActive }?.cancel()
             discardReviewedResult()
             return
         }
