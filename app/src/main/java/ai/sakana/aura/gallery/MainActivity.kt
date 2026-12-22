@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import ai.sakana.aura.gallery.design.AuraTheme
+import ai.sakana.aura.gallery.platform.AppLocalePreferences
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.diagnostics.CrashRecoveryStore
@@ -65,6 +66,10 @@ import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocalePreferences.wrapBaseContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PerformanceMetrics.markUserLaunch()

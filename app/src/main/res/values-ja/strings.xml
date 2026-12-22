@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Aura AI ギャラリー</string>
+    <string name="settings_app_language_hint">アプリの表示言語を選択します。「システムの既定」は端末の設定に従います。</string>
+    <string name="settings_language_system">システムの既定</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_japanese">日本語</string>
     <string name="media_viewer_photo">写真</string>
     <string name="media_viewer_loading_photo">写真を読み込んでいます…</string>
     <string name="media_viewer_loading_video">動画を読み込んでいます…</string>
