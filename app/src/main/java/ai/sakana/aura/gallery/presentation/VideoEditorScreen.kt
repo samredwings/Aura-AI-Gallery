@@ -6,6 +6,7 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.widget.MediaController
 import android.widget.VideoView
 import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -199,6 +200,7 @@ internal fun VideoEditorScreen(
                     factory = { viewContext ->
                         VideoView(viewContext).apply {
                             tag = state.reviewVideoPath
+                            setMediaController(MediaController(viewContext).also { controller -> controller.setAnchorView(this) })
                             setVideoURI(Uri.fromFile(File(state.reviewVideoPath!!)))
                             setOnPreparedListener { player -> player.isLooping = true; start() }
                         }
@@ -213,6 +215,19 @@ internal fun VideoEditorScreen(
                         }
                     },
                 )
+                state.message?.let {
+                    Text(it, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+                state.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+                if (state.isProcessing) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = AuraTokens.Safelight)
+                        Spacer(Modifier.width(8.dp))
+                        Text("SAVING REVIEWED COPY", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = viewModel::discardReviewedResult,
@@ -227,7 +242,7 @@ internal fun VideoEditorScreen(
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
                     ) {
-                        Text("SAVE NEW COPY", fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (state.isProcessing) "SAVING…" else "SAVE NEW COPY", fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
