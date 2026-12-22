@@ -1,18 +1,16 @@
 package ai.sakana.aura.gallery.presentation
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.data.recognition.VideoDurationResolver
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
+import ai.sakana.aura.gallery.data.provider.MediaStoreVideoPublisher
 import ai.sakana.aura.gallery.domain.editing.VideoEditOperation
 import ai.sakana.aura.gallery.domain.editing.VideoEditRequestRules
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -37,6 +35,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 internal data class VideoEditorUiState(
@@ -52,6 +51,7 @@ class VideoEditorViewModel @Inject constructor(
     private val colabBridgeClient: ColabBridgeClient,
     private val credentialStore: ColabBridgeCredentialStore,
     private val operationJobStore: OperationJobStore,
+    private val videoPublisher: MediaStoreVideoPublisher,
 ) : ViewModel() {
     private val _state = MutableStateFlow(VideoEditorUiState())
     internal val state: StateFlow<VideoEditorUiState> = _state.asStateFlow()
@@ -134,7 +134,8 @@ class VideoEditorViewModel @Inject constructor(
             var audioFile: File? = null
             var overlayFile: File? = null
             var outputFile: File? = null
-            var publishedUri: Uri? = null
+            val createdVideoUri = AtomicReference<Uri?>(null)
+            val publishedVideoUri = AtomicReference<Uri?>(null)
             operationJobStore.markRunning(operationJobId, "Uploading and processing video")
             try {
                 val sourceUri = Uri.parse(item.contentUri)
@@ -209,8 +210,17 @@ class VideoEditorViewModel @Inject constructor(
                 )
                 currentCoroutineContext().ensureActive()
                 _state.update { it.copy(message = "Saving a new video copy…") }
-                val savedUri = saveVideoCopy(outputFile, operation) { createdUri -> publishedUri = createdUri }
-                publishedUri = savedUri
+                val now = System.currentTimeMillis()
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
+                val savedUri = videoPublisher.save(
+                    sourceFile = requireNotNull(outputFile),
+                    displayName = "Aura_${operation.wireValue}_${stamp}_${UUID.randomUUID().toString().take(8)}.mp4",
+                    relativePath = "${Environment.DIRECTORY_MOVIES}/Aura AI Edits",
+                    title = "Aura ${operation.title}",
+                    onCreated = createdVideoUri::set,
+                    onPublished = publishedVideoUri::set,
+                )
+                publishedVideoUri.set(savedUri)
                 currentCoroutineContext().ensureActive()
                 operationJobStore.succeed(operationJobId, "Edited video saved")
                 _state.update {
@@ -222,30 +232,65 @@ class VideoEditorViewModel @Inject constructor(
                     )
                 }
             } catch (cancelled: CancellationException) {
-                operationJobStore.cancel(operationJobId, "Video edit cancelled")
-                publishedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-                withContext(NonCancellable + Dispatchers.Main) {
-                    _state.update {
-                        it.copy(
-                            isProcessing = false,
-                            message = null,
-                            error = "Video processing was cancelled. The original video is unchanged.",
-                            savedVideoUri = null,
-                        )
+                val completedUri = publishedVideoUri.get()
+                if (completedUri != null) {
+                    // The MP4 is already published. Cancellation at the IO return boundary
+                    // must not delete the completed gallery item.
+                    operationJobStore.succeed(operationJobId, "Edited video saved")
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        _state.update {
+                            it.copy(
+                                isProcessing = false,
+                                message = "Edited video saved. The original is unchanged.",
+                                error = null,
+                                savedVideoUri = completedUri.toString(),
+                            )
+                        }
+                    }
+                } else {
+                    operationJobStore.cancel(operationJobId, "Video edit cancelled")
+                    createdVideoUri.get()?.let { uri ->
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            context.contentResolver.delete(uri, null, null)
+                        }
+                    }
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        _state.update {
+                            it.copy(
+                                isProcessing = false,
+                                message = null,
+                                error = "Video processing was cancelled. The original video is unchanged.",
+                                savedVideoUri = null,
+                            )
+                        }
                     }
                 }
                 throw cancelled
             } catch (error: Exception) {
-                operationJobStore.fail(operationJobId, error.message ?: "Video edit failed")
-                Timber.e(error, "Aura video edit failed: %s", operation.wireValue)
-                publishedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-                _state.update {
-                    it.copy(
-                        isProcessing = false,
-                        message = null,
-                        error = error.message ?: "Aura couldn't process this video.",
-                        savedVideoUri = null,
-                    )
+                val completedUri = publishedVideoUri.get()
+                if (completedUri != null) {
+                    Timber.e(error, "Aura video edit saved, but a later completion step failed: %s", operation.wireValue)
+                    operationJobStore.succeed(operationJobId, "Edited video saved")
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            message = "Edited video saved. The original is unchanged.",
+                            error = null,
+                            savedVideoUri = completedUri.toString(),
+                        )
+                    }
+                } else {
+                    operationJobStore.fail(operationJobId, error.message ?: "Video edit failed")
+                    Timber.e(error, "Aura video edit failed: %s", operation.wireValue)
+                    createdVideoUri.get()?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+                    _state.update {
+                        it.copy(
+                            isProcessing = false,
+                            message = null,
+                            error = error.message ?: "Aura couldn't process this video.",
+                            savedVideoUri = null,
+                        )
+                    }
                 }
             } finally {
                 mask?.takeUnless { it.isRecycled }?.recycle()
@@ -299,53 +344,5 @@ class VideoEditorViewModel @Inject constructor(
         } ?: throw IOException("Aura no longer has permission to read this video.")
     }
 
-    private suspend fun saveVideoCopy(
-        source: File,
-        operation: VideoEditOperation,
-        onCreated: (Uri) -> Unit,
-    ): Uri = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "Aura_${operation.wireValue}_${stamp}_${UUID.randomUUID().toString().take(8)}.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.TITLE, "Aura ${operation.title}")
-            put(MediaStore.Video.Media.DATE_ADDED, now / 1_000L)
-            put(MediaStore.Video.Media.DATE_MODIFIED, now / 1_000L)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Aura AI Edits")
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-        }
-        val resolver = context.contentResolver
-        val destination = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("Android couldn't create the edited video in Movies/Aura AI Edits.")
-        onCreated(destination)
-        try {
-            resolver.openOutputStream(destination, "w")?.use { output ->
-                source.inputStream().buffered().use { input ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                }
-            } ?: throw IOException("Android couldn't open the edited video destination.")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val published = resolver.update(
-                    destination,
-                    ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-                    null,
-                    null,
-                )
-                check(published > 0) { "Android couldn't publish the edited video in the gallery." }
-            }
-            destination
-        } catch (error: Throwable) {
-            runCatching { resolver.delete(destination, null, null) }
-            throw error
-        }
-    }
+
 }

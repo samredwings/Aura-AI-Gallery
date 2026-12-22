@@ -1,8 +1,8 @@
 package ai.sakana.aura.gallery.presentation
 
-import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -16,6 +16,7 @@ import ai.sakana.aura.gallery.data.export.ExifOrientationTransform
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.data.local.MediaVersionEntity
 import ai.sakana.aura.gallery.data.provider.GeneratedImagePayload
+import ai.sakana.aura.gallery.data.provider.MediaStoreVideoPublisher
 import ai.sakana.aura.gallery.data.provider.HuggingFaceCredentialStore
 import ai.sakana.aura.gallery.data.provider.HuggingFaceImageClient
 import ai.sakana.aura.gallery.data.provider.HuggingFaceVideoClient
@@ -39,6 +40,7 @@ import java.io.File
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 data class ImageStudioUiState(
@@ -77,6 +79,7 @@ class ImageStudioViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val imageClient: HuggingFaceImageClient,
     private val videoClient: HuggingFaceVideoClient,
+    private val videoPublisher: MediaStoreVideoPublisher,
     private val credentialStore: HuggingFaceCredentialStore,
     private val mediaVersionDao: MediaVersionDao,
     private val operationJobStore: OperationJobStore,
@@ -259,6 +262,8 @@ class ImageStudioViewModel @Inject constructor(
         generationJob = viewModelScope.launch {
             var savedUri: Uri? = null
             var generatedVideoFile: File? = null
+            val createdVideoUri = AtomicReference<Uri?>(null)
+            val publishedVideoUri = AtomicReference<Uri?>(null)
             operationJobStore.markRunning(operationJobId, "Preparing image-to-video request")
             try {
                 val sourceBytes = withContext(Dispatchers.IO) { prepareSourceImage(Uri.parse(sourceImageUri)) }
@@ -279,27 +284,34 @@ class ImageStudioViewModel @Inject constructor(
                     outputFile = temporaryVideo,
                 )
                 _state.value = _state.value.copy(status = "Validating and saving a new MP4…")
-                savedUri = withContext(Dispatchers.IO) { saveGeneratedVideo(temporaryVideo, jobId) }
-                try {
-                    withContext(Dispatchers.IO) {
-                        mediaVersionDao.insertVersion(
-                            MediaVersionEntity(
-                                sourceContentUri = sourceImageUri,
-                                versionContentUri = savedUri.toString(),
-                                operation = OPERATION_IMAGE_TO_VIDEO,
-                                prompt = request.prompt.trim().take(2_000),
-                                modelId = "hf-inference:fal-ai:$model",
-                                createdAtEpochMillis = System.currentTimeMillis(),
-                            ),
-                        )
-                    }
-                } catch (error: Exception) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        context.contentResolver.delete(requireNotNull(savedUri), null, null)
-                    }
-                    savedUri = null
-                    throw error
-                }
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                savedUri = videoPublisher.save(
+                    sourceFile = temporaryVideo,
+                    displayName = "Aura_I2V_${stamp}_${jobId.take(8)}.mp4",
+                    relativePath = "${Environment.DIRECTORY_MOVIES}/Aura AI Generated",
+                    onCreated = createdVideoUri::set,
+                    onPublished = publishedVideoUri::set,
+                )
+                // The publisher callback records the URI before dispatching back from IO. This
+                // remains available if cancellation lands at the withContext return boundary.
+                publishedVideoUri.set(savedUri)
+                val historyRecorded = recordGeneratedVideoHistory(
+                    persist = {
+                        withContext(Dispatchers.IO) {
+                            mediaVersionDao.insertVersion(
+                                MediaVersionEntity(
+                                    sourceContentUri = sourceImageUri,
+                                    versionContentUri = requireNotNull(savedUri).toString(),
+                                    operation = OPERATION_IMAGE_TO_VIDEO,
+                                    prompt = request.prompt.trim().take(2_000),
+                                    modelId = "hf-inference:fal-ai:$model",
+                                    createdAtEpochMillis = System.currentTimeMillis(),
+                                ),
+                            )
+                        }
+                    },
+                    onFailure = { error -> Timber.w(error, "Generated MP4 was saved, but its edit-history row could not be recorded") },
+                )
                 temporaryVideo.delete()
                 operationJobStore.succeed(operationJobId, "Generated MP4 saved")
                 _state.value = _state.value.copy(
@@ -308,25 +320,64 @@ class ImageStudioViewModel @Inject constructor(
                     savedUri = savedUri.toString(),
                     savedIsVideo = true,
                     isTokenConfigured = true,
-                    status = "Generated video saved to Movies/Aura AI Generated. The source image is unchanged.",
+                    status = if (historyRecorded) {
+                        "Generated video saved to Movies/Aura AI Generated. The source image is unchanged."
+                    } else {
+                        "Generated video saved to Movies/Aura AI Generated. The source image is unchanged. Edit-history details could not be saved."
+                    },
                 )
             } catch (cancelled: CancellationException) {
-                operationJobStore.cancel(operationJobId, "Image-to-video generation cancelled")
+                val committedUri = publishedVideoUri.get()
                 generatedVideoFile?.delete()
-                savedUri?.let { uri -> withContext(NonCancellable + Dispatchers.IO) { context.contentResolver.delete(uri, null, null) } }
+                if (committedUri != null) {
+                    // The MP4 is already published. A cancelled return/history step must not
+                    // remove a complete gallery item or hide it from the refresh callback.
+                    operationJobStore.succeed(operationJobId, "Generated MP4 saved")
+                    _state.value = _state.value.copy(
+                        isGenerating = false,
+                        error = null,
+                        savedUri = committedUri.toString(),
+                        savedIsVideo = true,
+                        isTokenConfigured = true,
+                        status = "Generated video saved to Movies/Aura AI Generated. The source image is unchanged.",
+                    )
+                } else {
+                    operationJobStore.cancel(operationJobId, "Image-to-video generation cancelled")
+                    createdVideoUri.get()?.let { uri ->
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            context.contentResolver.delete(uri, null, null)
+                        }
+                    }
+                }
                 throw cancelled
             } catch (error: Exception) {
+                val committedUri = publishedVideoUri.get()
                 generatedVideoFile?.delete()
-                operationJobStore.fail(operationJobId, error.message ?: "Image-to-video generation failed")
-                Timber.w(error, "Hugging Face image-to-video request failed")
-                _state.value = _state.value.copy(
-                    isGenerating = false,
-                    error = error.message ?: "Image-to-video generation failed.",
-                    savedUri = null,
-                    savedIsVideo = false,
-                    isTokenConfigured = credentialStore.isConfigured(),
-                    secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
-                )
+                if (committedUri != null) {
+                    // Publication is the durable result. A later bookkeeping error must not
+                    // silently erase the user's finished video.
+                    Timber.w(error, "Generated MP4 is present in MediaStore despite a later finalization error")
+                    operationJobStore.succeed(operationJobId, "Generated MP4 saved")
+                    _state.value = _state.value.copy(
+                        isGenerating = false,
+                        error = null,
+                        savedUri = committedUri.toString(),
+                        savedIsVideo = true,
+                        isTokenConfigured = true,
+                        status = "Generated video saved to Movies/Aura AI Generated. The source image is unchanged. Edit-history details could not be saved.",
+                    )
+                } else {
+                    operationJobStore.fail(operationJobId, error.message ?: "Image-to-video generation failed")
+                    Timber.w(error, "Hugging Face image-to-video request failed")
+                    _state.value = _state.value.copy(
+                        isGenerating = false,
+                        error = error.message ?: "Image-to-video generation failed.",
+                        savedUri = null,
+                        savedIsVideo = false,
+                        isTokenConfigured = credentialStore.isConfigured(),
+                        secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
+                    )
+                }
             } finally {
                 if (_state.value.isGenerating) _state.value = _state.value.copy(isGenerating = false, status = "Image-to-video generation stopped.")
                 generationJob = null
@@ -368,34 +419,6 @@ class ImageStudioViewModel @Inject constructor(
             }
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
-        }
-    }
-
-    private fun saveGeneratedVideo(sourceFile: File, jobId: String): Uri {
-        require(sourceFile.isFile && sourceFile.length() >= 12L) { "The generated MP4 is empty or incomplete." }
-        val resolver = context.contentResolver
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "Aura_I2V_${stamp}_${jobId.take(8)}.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Aura AI Generated")
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-        }
-        val uri = requireNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)) { "Android couldn't create a gallery entry for the generated video." }
-        try {
-            requireNotNull(resolver.openOutputStream(uri, "w")) { "Android couldn't open the generated video destination." }.use { output ->
-                sourceFile.inputStream().buffered().use { input -> input.copyTo(output) }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
-                check(resolver.update(uri, ready, null, null) > 0) { "Android couldn't publish the generated video." }
-            }
-            return uri
-        } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw error
         }
     }
 
