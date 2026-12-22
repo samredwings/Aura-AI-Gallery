@@ -6,12 +6,12 @@ import com.google.gson.JsonParser
 
 /** Bounded local gallery references for Agent chat. Media bytes never enter the text model. */
 object AgentAttachmentPolicy {
-    const val MAX_ATTACHMENTS = 6
+    const val MAX_ATTACHMENTS = 9
     private const val MAX_URI_LENGTH = 512
 
     fun sanitize(items: List<MediaItem>): List<MediaItem> =
         items.asSequence()
-            .filterNot(MediaItem::isTrashed)
+            .filter { !it.isTrashed && !it.isAuraTrashed && it.isSystemTrashed != true }
             .filter { it.contentUri.startsWith("content://") && it.contentUri.length <= MAX_URI_LENGTH }
             .distinctBy(MediaItem::contentUri)
             .take(MAX_ATTACHMENTS)
@@ -19,7 +19,7 @@ object AgentAttachmentPolicy {
 
     fun encodeUris(uris: List<String>): String {
         val array = JsonArray()
-        sanitizeUris(uris).forEach(array::add)
+        sanitizeUris(uris).forEach { array.add(it) }
         return array.toString()
     }
 
@@ -60,7 +60,7 @@ object AgentAttachmentPolicy {
 
     private fun sanitizeUris(uris: List<String>): List<String> =
         uris.asSequence()
-            .map(String::trim)
+            .map { it.trim() }
             .filter { it.startsWith("content://") && it.length <= MAX_URI_LENGTH }
             .distinct()
             .take(MAX_ATTACHMENTS)

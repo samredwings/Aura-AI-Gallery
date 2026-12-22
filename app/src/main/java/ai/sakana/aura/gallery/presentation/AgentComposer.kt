@@ -2,11 +2,13 @@ package ai.sakana.aura.gallery.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,8 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.design.JetBrainsMono
@@ -76,11 +85,26 @@ internal fun AgentComposer(
                     AssistChip(
                         onClick = { onRemoveAttachment(media.contentUri) },
                         label = {
-                            Text(
-                                "${if (media.isVideo) "VIDEO" else "PHOTO"} · ${media.displayName ?: "Untitled"}",
-                                maxLines = 1,
-                                fontSize = 8.sp,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                AgentAttachmentThumbnail(media, Modifier.size(38.dp))
+                                Column {
+                                    Text(
+                                        if (media.isVideo) "VIDEO" else "PHOTO",
+                                        maxLines = 1,
+                                        fontSize = 7.sp,
+                                        color = AuraTokens.PaperFaint,
+                                    )
+                                    Text(
+                                        media.displayName ?: "Untitled",
+                                        maxLines = 1,
+                                        fontSize = 8.sp,
+                                    )
+                                }
+                                Icon(Icons.Outlined.Close, contentDescription = "Remove ${media.displayName ?: "attachment"}", modifier = Modifier.size(13.dp))
+                            }
                         },
                     )
                 }
@@ -132,6 +156,27 @@ internal fun AgentComposer(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun AgentAttachmentThumbnail(item: MediaItem, modifier: Modifier = Modifier) {
+    if (item.isVideo) {
+        VideoFrameThumbnail(item = item, modifier = modifier.clip(RoundedCornerShape(8.dp)))
+    } else {
+        val context = LocalContext.current
+        val request = remember(item.contentUri) {
+            ImageRequest.Builder(context)
+                .data(item.contentUri.toUri())
+                .crossfade(false)
+                .build()
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = item.displayName ?: "Attached photo",
+            modifier = modifier.clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Crop,
+        )
     }
 }
 

@@ -10,17 +10,19 @@ class AgentAttachmentPolicyTest {
     @Test
     fun filtersDuplicateInvalidTrashedAndExcessMediaReferences() {
         val input = buildList {
-            repeat(8) { add(media("content://media/external/images/media/$it")) }
+            repeat(12) { add(media("content://media/external/images/media/$it")) }
             add(media("content://media/external/images/media/0"))
             add(media("file:///private/photo.jpg"))
             add(media("content://media/external/images/media/trashed", trashed = true))
+            add(media("content://media/external/images/media/aura-trashed", auraTrashed = true))
+            add(media("content://media/external/images/media/system-trashed", systemTrashed = true))
         }
 
         val safe = AgentAttachmentPolicy.sanitize(input)
 
         assertEquals(AgentAttachmentPolicy.MAX_ATTACHMENTS, safe.size)
         assertEquals(safe.size, safe.map(MediaItem::contentUri).distinct().size)
-        assertTrue(safe.none(MediaItem::isTrashed))
+        assertTrue(safe.none { it.isTrashed || it.isAuraTrashed || it.isSystemTrashed == true })
         assertTrue(safe.all { it.contentUri.startsWith("content://") })
     }
 
@@ -48,7 +50,13 @@ class AgentAttachmentPolicyTest {
         assertFalse(prompt.contains("content://"))
     }
 
-    private fun media(uri: String, name: String = "photo.jpg", trashed: Boolean = false) = MediaItem(
+    private fun media(
+        uri: String,
+        name: String = "photo.jpg",
+        trashed: Boolean = false,
+        auraTrashed: Boolean = false,
+        systemTrashed: Boolean? = null,
+    ) = MediaItem(
         id = 1L,
         contentUri = uri,
         displayName = name,
@@ -59,5 +67,7 @@ class AgentAttachmentPolicyTest {
         height = 600,
         isFavorite = false,
         isTrashed = trashed,
+        isAuraTrashed = auraTrashed,
+        isSystemTrashed = systemTrashed,
     )
 }

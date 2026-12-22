@@ -521,7 +521,8 @@ internal fun LocalAgentScreen(
                                         }
                                     },
                                 )
-                                Column(Modifier.weight(1f)) {
+                                AgentAttachmentThumbnail(media, Modifier.size(48.dp))
+                                Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                     Text(
                                         media.displayName ?: "Untitled media",
                                         color = AuraTokens.Paper,
