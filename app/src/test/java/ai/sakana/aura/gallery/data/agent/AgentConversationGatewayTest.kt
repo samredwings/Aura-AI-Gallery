@@ -257,6 +257,28 @@ class AgentConversationGatewayTest {
         assertFalse(gateway.isReady)
     }
 
+    @Test
+    fun mismatchedNativeToolResultsDiscardThePendingSessionInsteadOfLeavingItStuck() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val session = runtime.sessions.single()
+        session.nextTurn = AgentConversationTurn(
+            text = "I can search for that.",
+            toolCalls = listOf(AgentNativeToolCall("search_media", mapOf("query" to "summer"))),
+        )
+        gateway.sendTurn("Find a summer photo")
+        session.leavePendingOnNullToolResponse = true
+
+        val failure = runCatching {
+            gateway.sendToolResponses(listOf("open_latest_media" to """{"ok":true}"""))
+        }.exceptionOrNull()
+
+        assertTrue("A mismatched response must be rejected", failure is IllegalStateException)
+        assertFalse("The invalid native session must not remain ready", gateway.isReady)
+        assertTrue("The pending session must be cancelled", session.cancelled)
+    }
+
     private class FakeRuntime : AgentConversationRuntime {
         val sessions = mutableListOf<FakeSession>()
         val prompts = mutableListOf<String>()
@@ -296,6 +318,7 @@ class AgentConversationGatewayTest {
         var receivedToolResponses: List<Pair<String, String>>? = null
         var toolResponseTurn: AgentConversationTurn? = null
         var nextTurn: AgentConversationTurn? = null
+        var leavePendingOnNullToolResponse: Boolean = false
         private var nativeToolCallsPending = false
         override val hasPendingNativeToolCalls: Boolean get() = nativeToolCallsPending
         override fun currentTokenCount(): Int? = tokenCount
@@ -306,6 +329,7 @@ class AgentConversationGatewayTest {
         }
         override suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
             receivedToolResponses = results
+            if (leavePendingOnNullToolResponse) return null
             return toolResponseTurn.also { turn ->
                 nativeToolCallsPending = turn?.toolCalls?.isNotEmpty() == true
             }
