@@ -1,10 +1,14 @@
 package ai.sakana.aura.gallery.design
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +64,39 @@ val Manrope = FontFamily(
 val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono, weight = FontWeight.Normal),
     Font(R.font.jetbrains_mono, weight = FontWeight.Medium),
+)
+
+/** Shared component radii; screens may use smaller geometry only for dense media overlays. */
+object AuraShapeTokens {
+    val Compact = RoundedCornerShape(8.dp)
+    val Control = RoundedCornerShape(12.dp)
+    val Card = RoundedCornerShape(16.dp)
+    val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val Hero = RoundedCornerShape(28.dp)
+}
+
+object AuraElevationTokens {
+    val None: Dp = 0.dp
+    val Raised: Dp = 2.dp
+    val Floating: Dp = 6.dp
+    val Overlay: Dp = 12.dp
+}
+
+/** Centralized timing values so motion can be tuned and disabled consistently. */
+object AuraMotionTokens {
+    const val InstantMillis = 0
+    const val ShortMillis = 120
+    const val StandardMillis = 220
+    const val EmphasizedMillis = 360
+}
+
+/** Material defaults derived from the shared Aura geometry. */
+internal val AuraMaterialShapes = Shapes(
+    extraSmall = AuraShapeTokens.Compact,
+    small = AuraShapeTokens.Compact,
+    medium = AuraShapeTokens.Control,
+    large = AuraShapeTokens.Card,
+    extraLarge = AuraShapeTokens.Sheet,
 )
 
 internal val AuraTypography = Typography(
@@ -146,6 +183,7 @@ fun AuraTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = AuraColorScheme,
         typography = AuraTypography,
+        shapes = AuraMaterialShapes,
         content = content,
     )
 }

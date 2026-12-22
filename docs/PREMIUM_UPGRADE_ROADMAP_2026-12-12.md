@@ -43,7 +43,7 @@ S0 evidence from the implementation workspace: :app:check, debug and release JVM
 ### S2 — Premium visual feel and accessibility
 
 - [x] Fix the measured faint-text contrast and 12sp metadata floor.
-- [ ] Split palette, semantic colors, shapes, typography, elevations and motion into a coherent theme system.
+- [ ] Finish a fully mode-aware theme system. Palette/typography are centralized in AuraDesignSystem; shared shape, elevation and motion tokens are now defined and MaterialTheme uses the shared shapes. Semantic-color migration and light-mode token conversion remain open.
 - [ ] Add a light theme and ensure screenshots cover both theme modes.
 - [ ] Apply 48dp interactive targets, clear TalkBack labels, keyboard focus and reduced-motion behavior.
 - [ ] Add AuraScaffold, AuraTopBar, AuraEmptyState, AuraPermissionGate and AuraErrorSurface where they reduce actual duplication.
@@ -51,10 +51,10 @@ S0 evidence from the implementation workspace: :app:check, debug and release JVM
 
 ### S3 — Scale and media performance
 
-The 13 December 1,001-item API 35 emulator run failed the 95%-within-16-ms target (0% of 2,146 sampled frames); cold start and initial MediaStore scan also exceeded their recorded limits. This is emulator-only evidence and does not replace three warm physical-device runs. See [the detailed measurement](performance/scrolling-1000-items-2026-12-13.md).
+The 13 December 1,001-item API 35 emulator run failed the 95%-within-16-ms target (0% of 2,146 sampled frames); cold start and initial MediaStore scan also exceeded their recorded limits. This is emulator-only evidence and does not replace three warm physical-device runs. See [the detailed measurement](performance/scrolling-1000-items-2026-12-13.md). Video thumbnail decoding is bounded to two concurrent native decoders and 24 MiB of cached bitmap allocations; this is a targeted memory/concurrency safeguard, not evidence that the 1,000-item scroll target is met.
 
 - [ ] Move large MediaStore collections to a Room-backed Paging 3 presentation pipeline and reconcile refreshes without duplicating originals.
-- [ ] Bound thumbnail loading/caching and use Coil's appropriate media/video components.
+- [x] Bound thumbnail loading/caching: photo tiles use Coil AsyncImage; video tiles use a 24 MiB byte-bounded LRU bitmap cache and a two-permit native decode gate. LRU eviction and concurrency limits have Android/JVM coverage. Paging 3 remains a separate open item.
 - [ ] Add Baseline Profiles and JankStats/benchmark instrumentation.
 - [ ] Measure memory pressure, concurrent local model residency and cancellation behavior on real device classes.
 - [ ] Preserve the existing 1,000+ media physical-device acceptance target (at least 95% of sampled frames within 16ms over three warm runs); use 20,000 items as a scale test target, not a claim about current results.
@@ -98,6 +98,8 @@ The tag workflow additionally requires a current-main tag, protected signing sec
 ## Implementation history
 
 - **23 December 2026 — App language selection:** Added System default, English and Japanese selection to Settings. Android 13+ uses the platform per-app LocaleManager; earlier Android versions apply the saved locale before Activity creation. A policy test covers supported tags and safe fallback. This does not mark localization complete: remaining Compose copy still needs extraction and native Japanese review.
+
+- **23 December 2026 — Shared design tokens and thumbnail evidence:** Centralized shared shape, elevation and motion tokens in AuraDesignSystem and wired shared Material shapes. Confirmed the existing gallery thumbnail path uses Coil for photos and a 24 MiB byte-bounded LRU plus two-slot native decode gate for videos; eviction and concurrency tests cover those safeguards. Light-mode conversion, full semantic-color migration, Paging 3, and physical-device performance acceptance remain open.
 
 - **23 December 2026 — Room-backed edit-job lifecycle integration:** Room v19 now persists Agent edit requests, proposed plans, attachment references, approval, editor-open, processing, preview-ready, commit, cancellation and failure states. Editor actions are linked by the persisted pending-action ID; approval is checked again before editor routing. AI Erase records its result as review-ready before save. Video Studio records explicit Cloud upload consent only after Apply is tapped, then persists processing and the saved new-version URI. Interrupted processing jobs are recovered as `INTERRUPTED`. Video Studio now holds the generated MP4 for full playback review before publishing; Save New Copy and Discard are explicit user choices. Agent messages now carry persistent attachment thumbnails and durable edit-job result cards with before/after thumbnails, Open, Share and Try Again actions. The S1 exit criterion (complete editing and commit without leaving Agent) remains open because the editing surfaces still open as dedicated screens.
 
