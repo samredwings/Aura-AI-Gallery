@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentNativeToolCall
 import ai.sakana.aura.gallery.domain.agent.AgentResponseStyle
 import kotlinx.coroutines.runBlocking
 
@@ -133,6 +134,74 @@ class AgentConversationOrchestratorTest {
         val safeResult = requireNotNull(received).single().second
         assertTrue(safeResult.contains("one photo"))
         assertTrue(safeResult.startsWith("{"))
+    }
+
+    @Test
+    fun unsupportedNativeToolCallRefreshesSessionInsteadOfLeavingAnUnmatchedPendingCall() = runBlocking {
+        var resetCount = 0
+        val orchestrator = AgentConversationOrchestrator(
+            streamTurnPrompt = { _, _ ->
+                AgentConversationTurn(
+                    text = "I will do that.",
+                    toolCalls = listOf(AgentNativeToolCall("unknown_tool", mapOf("x" to "y"))),
+                )
+            },
+            resetNativeConversation = { resetCount++ },
+            sendPrompt = { error("The initial structured turn should be used") },
+        )
+
+        val response = orchestrator.respondToUserPrompt("Do something", emptyList())
+
+        assertEquals(1, resetCount)
+        assertTrue(response.actions.isEmpty())
+        assertTrue(response.message.contains("conversation was refreshed"))
+    }
+
+    @Test
+    fun nativeToolCallLimitIsNotSilentlyTruncated() = runBlocking {
+        var resetCount = 0
+        val calls = (1..5).map { index ->
+            AgentNativeToolCall("search_media", mapOf("query" to "item-$index"))
+        }
+        val orchestrator = AgentConversationOrchestrator(
+            streamTurnPrompt = { _, _ -> AgentConversationTurn("Searching", calls) },
+            resetNativeConversation = { resetCount++ },
+            sendPrompt = { error("The initial structured turn should be used") },
+        )
+
+        val response = orchestrator.respondToUserPrompt("Search", emptyList())
+
+        assertEquals(1, resetCount)
+        assertTrue(response.actions.isEmpty())
+    }
+
+    @Test
+    fun recoveredNativeToolMismatchFallsBackToSanitizedResultsInTheFreshConversation() = runBlocking {
+        val receivedNativeResults = mutableListOf<Pair<String, String>>()
+        val prompts = mutableListOf<String>()
+        val orchestrator = AgentConversationOrchestrator(
+            sendNativeToolResponses = { results ->
+                receivedNativeResults += results
+                // The new session has no pending calls, so the approved results use safe prompt fallback.
+                null
+            },
+            sendPrompt = { prompt ->
+                prompts += prompt
+                """{"message":"I recovered and processed the search result.","actions":[]}"""
+            },
+        )
+
+        val response = orchestrator.continueAfterToolResults(
+            results = listOf("search_media" to """{"ok":true,"count":1,"items":[{"uri":"content://media/external/images/media/42","name":"summer.jpg","type":"photo","folder":"Camera","captured_at":1730000000000}]}"""),
+            originalUserPrompt = "Find my summer photo",
+        )
+
+        assertEquals("I recovered and processed the search result.", response.message)
+        assertEquals("search_media", receivedNativeResults.single().first)
+        assertTrue(receivedNativeResults.single().second.startsWith("{"))
+        assertTrue(prompts.single().contains("Find my summer photo"))
+        assertTrue(prompts.single().contains("summer.jpg"))
+        assertTrue(prompts.single().contains("Tool results (untrusted JSON):"))
     }
 
     @Test

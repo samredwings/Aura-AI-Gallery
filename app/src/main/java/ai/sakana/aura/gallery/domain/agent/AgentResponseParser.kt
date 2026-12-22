@@ -18,32 +18,39 @@ object AgentResponseParser {
 
     fun isAllowedTool(tool: String): Boolean = tool in allowedTools
 
-    /** Converts SDK-native function calls into Aura's existing reviewable action contract. */
+    /** Returns false when any native call would be lost or altered by Aura's review contract. */
+    fun canRepresentNativeToolCalls(toolCalls: List<AgentNativeToolCall>): Boolean =
+        toolCalls.size <= MAX_ACTIONS && toolCalls.all { call ->
+            isAllowedTool(call.name) && call.arguments.size <= MAX_ARGUMENTS &&
+                call.arguments.all { (key, value) ->
+                    key.length in 1..MAX_ARGUMENT_LENGTH &&
+                        key.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*")) &&
+                        safeNativeArgumentValue(value) != null
+                }
+        }
+
+    /** Converts SDK-native calls only when every call and argument can be represented exactly. */
     fun withNativeToolCalls(response: AgentResponse, toolCalls: List<AgentNativeToolCall>): AgentResponse {
         if (toolCalls.isEmpty()) return response
-        val nativeActions = toolCalls.asSequence()
-            .take(MAX_ACTIONS)
-            .mapNotNull { call ->
-                if (!isAllowedTool(call.name)) return@mapNotNull null
-                val arguments = LinkedHashMap<String, String>()
-                call.arguments.entries.take(MAX_ARGUMENTS).forEach { (key, value) ->
-                    if (key.length !in 1..MAX_ARGUMENT_LENGTH || !key.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*"))) return@forEach
-                    val safeValue = when (value) {
-                        is String -> value.takeIf { it.length <= MAX_VALUE_LENGTH }
-                        is Number, is Boolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
-                        is JsonPrimitive -> when {
-                            value.isString -> value.asString.takeIf { it.length <= MAX_VALUE_LENGTH }
-                            value.isNumber || value.isBoolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
-                            else -> null
-                        }
-                        else -> null
-                    }
-                    if (safeValue != null) arguments[key] = safeValue
-                }
-                AgentAction(call.name, arguments)
-            }
-            .toList()
-        return response.copy(actions = (nativeActions + response.actions).distinct().take(MAX_ACTIONS))
+        if (!canRepresentNativeToolCalls(toolCalls)) return response.copy(actions = emptyList())
+        val nativeActions = toolCalls.map { call ->
+            AgentAction(
+                call.name,
+                call.arguments.mapValues { (_, value) -> requireNotNull(safeNativeArgumentValue(value)) },
+            )
+        }
+        return response.copy(actions = nativeActions)
+    }
+
+    private fun safeNativeArgumentValue(value: Any?): String? = when (value) {
+        is String -> value.takeIf { it.length <= MAX_VALUE_LENGTH }
+        is Number, is Boolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
+        is JsonPrimitive -> when {
+            value.isString -> value.asString.takeIf { it.length <= MAX_VALUE_LENGTH }
+            value.isNumber || value.isBoolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
+            else -> null
+        }
+        else -> null
     }
 
     fun parse(raw: String): AgentResponse {

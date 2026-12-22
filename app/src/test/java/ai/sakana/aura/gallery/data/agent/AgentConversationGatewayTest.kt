@@ -5,6 +5,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentNativeToolCall
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -193,6 +194,59 @@ class AgentConversationGatewayTest {
     }
 
     @Test
+    fun mismatchedNativeToolResultsRebuildTheSessionAndAllowSafePromptFallback() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val firstSession = runtime.sessions.single()
+        firstSession.nextTurn = AgentConversationTurn(
+            text = "I can search for that.",
+            toolCalls = listOf(AgentNativeToolCall("search_media", mapOf("query" to "summer"))),
+        )
+        gateway.sendTurn("Find a summer photo")
+        firstSession.leavePendingOnNullToolResponse = true
+        var recoveryCount = 0
+
+        val result = gateway.sendToolResponsesWithRecovery(
+            listOf("open_latest_media" to """{"ok":true}"""),
+        ) {
+            recoveryCount++
+            gateway.initialize("/models/recovered.task", "/cache", "rebuilt history")
+        }
+
+        assertEquals(1, recoveryCount)
+        assertTrue(firstSession.cancelled)
+        assertNull(result)
+        assertTrue(gateway.isReady)
+        assertFalse(gateway.hasPendingNativeToolCalls)
+        assertEquals(2, runtime.sessions.size)
+    }
+
+    @Test
+    fun cancellationWhileSendingNativeToolResultsDiscardsTheSession() = runBlocking {
+        val runtime = FakeRuntime()
+        val gateway = AgentConversationGateway(runtime)
+        gateway.initialize("/models/aura.task", "/cache", "system")
+        val session = runtime.sessions.single()
+        session.nextTurn = AgentConversationTurn(
+            text = "I can search for that.",
+            toolCalls = listOf(AgentNativeToolCall("search_media", mapOf("query" to "summer"))),
+        )
+        gateway.sendTurn("Find a summer photo")
+        session.cancelWhenSendingToolResponse = true
+
+        val failure = runCatching {
+            gateway.sendToolResponsesWithRecovery(listOf("search_media" to "{}")) {
+                error("Cancellation must not trigger model recovery")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is kotlinx.coroutines.CancellationException)
+        assertTrue(session.cancelled)
+        assertFalse(gateway.isReady)
+    }
+
+    @Test
     fun pendingNativeToolCallSurvivesTheApprovalBoundaryEvenAboveTheRebuildThreshold() = runBlocking {
         val runtime = FakeRuntime().apply { currentTokenCount = AgentConversationBudgetPolicy.REBUILD_AT_TOKENS }
         val gateway = AgentConversationGateway(runtime)
@@ -319,6 +373,7 @@ class AgentConversationGatewayTest {
         var toolResponseTurn: AgentConversationTurn? = null
         var nextTurn: AgentConversationTurn? = null
         var leavePendingOnNullToolResponse: Boolean = false
+        var cancelWhenSendingToolResponse: Boolean = false
         private var nativeToolCallsPending = false
         override val hasPendingNativeToolCalls: Boolean get() = nativeToolCallsPending
         override fun currentTokenCount(): Int? = tokenCount
@@ -329,6 +384,7 @@ class AgentConversationGatewayTest {
         }
         override suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
             receivedToolResponses = results
+            if (cancelWhenSendingToolResponse) throw kotlinx.coroutines.CancellationException("simulated native tool-response cancellation")
             if (leavePendingOnNullToolResponse) return null
             return toolResponseTurn.also { turn ->
                 nativeToolCallsPending = turn?.toolCalls?.isNotEmpty() == true

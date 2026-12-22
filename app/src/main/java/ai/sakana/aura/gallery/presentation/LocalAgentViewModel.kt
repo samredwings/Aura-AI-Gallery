@@ -23,6 +23,8 @@ import ai.sakana.aura.gallery.data.agent.AgentConversationGateway
 import ai.sakana.aura.gallery.data.agent.AgentConversationOrchestrator
 import ai.sakana.aura.gallery.data.agent.AgentConversationRuntime
 import ai.sakana.aura.gallery.data.agent.AgentConversationTurn
+import ai.sakana.aura.gallery.data.agent.AgentMemoryTrimPolicy
+import ai.sakana.aura.gallery.data.agent.AgentNativeToolResponseMismatchException
 import ai.sakana.aura.gallery.data.agent.AgentPreferencesStore
 import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentMemoryDao
@@ -147,6 +149,7 @@ class LocalAgentViewModel @Inject constructor(
         streamPrompt = ::streamModelMessage,
         streamTurnPrompt = ::streamModelTurn,
         sendNativeToolResponses = ::sendNativeToolResponses,
+        resetNativeConversation = ::resetNativeConversation,
         sendPrompt = ::sendModelMessage,
     )
     private var activeTurnJob: Job? = null
@@ -178,16 +181,15 @@ class LocalAgentViewModel @Inject constructor(
                 Timber.i("AURA_MODEL_LIFECYCLE event=trim_memory level=%d generating=%s", level, _state.value.isGeneratingResponse)
                 requestModelUnload(AgentModelUnloadReason.APP_BACKGROUND)
             }
-            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL && _state.value.isGeneratingResponse) {
-                activeTurnJob?.cancel()
+            if (AgentMemoryTrimPolicy.shouldCancelActiveGeneration(level) && _state.value.isGeneratingResponse) {
+                cancelActiveTurnForMemoryPressure()
             }
         }
 
         @Deprecated("Android no longer dispatches this callback on recent API levels; retained for older devices.")
         override fun onLowMemory() {
             Timber.w("AURA_MODEL_LIFECYCLE event=low_memory generating=%s", _state.value.isGeneratingResponse)
-            activeTurnJob?.cancel()
-            requestModelUnload(AgentModelUnloadReason.MEMORY_PRESSURE)
+            cancelActiveTurnForMemoryPressure()
         }
 
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
@@ -720,10 +722,62 @@ class LocalAgentViewModel @Inject constructor(
                 retryStarted = true
                 Timber.w(error, "Local model tool-response send failed; rebuilding the on-device conversation once")
                 _state.update { it.copy(isRetrying = true, isModelReady = false, isLoadingModel = false) }
-                loadModel()
+                if (error is AgentNativeToolResponseMismatchException) {
+                    prepareConversationForTurn(currentUserPrompt = null)
+                } else {
+                    loadModel()
+                }
             }
         } finally {
             if (retryStarted) _state.update { it.copy(isRetrying = false) }
+        }
+    }
+
+    private suspend fun resetNativeConversation() {
+        modelIdleUnloadJob?.cancel()
+        unloadAfterCurrentTurnReason = null
+        conversationGateway.cancel()
+        _state.update { current ->
+            current.copy(
+                isModelReady = false,
+                isLoadingModel = false,
+                modelRuntimeStatus = "Refreshing local chat context…",
+            )
+        }
+        prepareConversationForTurn(currentUserPrompt = null)
+    }
+
+    private fun cancelActiveTurnForMemoryPressure() {
+        val activeJob = activeTurnJob
+        activeTurnJob = null
+        val operationToCancel = if (activeJob != null) activeOperationJobId.also { activeOperationJobId = null } else null
+        activeJob?.cancel(CancellationException("Aura Agent generation cancelled to release memory."))
+        modelIdleUnloadJob?.cancel()
+        unloadAfterCurrentTurnReason = AgentModelUnloadReason.MEMORY_PRESSURE
+        _state.update { current ->
+            if (activeJob == null) {
+                current.copy(
+                    isModelReady = false,
+                    isLoadingModel = false,
+                    modelRuntimeStatus = "Unloaded · Android memory pressure",
+                )
+            } else {
+                current.copy(
+                    isThinking = false,
+                    isGeneratingResponse = false,
+                    isModelReady = false,
+                    isLoadingModel = false,
+                    isRetrying = false,
+                    streamingMessage = null,
+                    isProcessingPendingActions = false,
+                    modelRuntimeStatus = "Unloaded · Android memory pressure",
+                )
+            }
+        }
+        modelScope.launch {
+            operationToCancel?.let { operationJobStore.cancel(it, "Aura Agent stopped by Android memory pressure") }
+            conversationGateway.cancel()
+            requestModelUnload(AgentModelUnloadReason.MEMORY_PRESSURE)
         }
     }
 

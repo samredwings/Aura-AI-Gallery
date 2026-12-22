@@ -24,6 +24,8 @@ data class AgentConversationTurn(
     val toolCalls: List<AgentNativeToolCall> = emptyList(),
 )
 
+internal class AgentNativeToolResponseMismatchException(message: String) : IllegalStateException(message)
+
 interface AgentConversationSession {
     suspend fun sendMessage(prompt: String): String
 
@@ -112,7 +114,11 @@ private class LiteRtAgentConversationSession(
 
     override suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
         if (pendingNativeToolNames.isEmpty()) return null
-        if (results.map { it.first }.sorted() != pendingNativeToolNames.sorted()) return null
+        if (results.map { it.first }.sorted() != pendingNativeToolNames.sorted()) {
+            throw AgentNativeToolResponseMismatchException(
+                "Approved Aura actions do not match the native tool calls pending in this conversation.",
+            )
+        }
         val responses = results.map { (name, safeJson) ->
             Content.ToolResponse(name, JsonParser.parseString(safeJson))
         }
@@ -190,8 +196,30 @@ internal class AgentConversationGateway(
     suspend fun streamTurn(prompt: String, onText: (String) -> Unit): AgentConversationTurn =
         requireNotNull(session) { "The local conversation is not ready." }.streamTurn(prompt, onText)
 
-    suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? =
-        session?.sendToolResponses(results)
+    suspend fun sendToolResponses(results: List<Pair<String, String>>): AgentConversationTurn? {
+        val activeSession = session ?: return null
+        return try {
+            val response = activeSession.sendToolResponses(results)
+            if (response == null && activeSession.hasPendingNativeToolCalls) {
+                throw AgentNativeToolResponseMismatchException(
+                    "Aura could not provide a complete response for the native tool calls pending in this conversation.",
+                )
+            }
+            response
+        } catch (cancelled: CancellationException) {
+            if (session === activeSession) {
+                runCatching { activeSession.cancel() }
+                session = null
+            }
+            throw cancelled
+        } catch (mismatch: AgentNativeToolResponseMismatchException) {
+            if (session === activeSession) {
+                runCatching { activeSession.cancel() }
+                session = null
+            }
+            throw mismatch
+        }
+    }
 
     /**
      * Retries exactly once after a recoverable LiteRT state error. Cancellation and ordinary
@@ -204,6 +232,7 @@ internal class AgentConversationGateway(
         try {
             return sendMessage(prompt)
         } catch (cancelled: CancellationException) {
+            cancel()
             throw cancelled
         } catch (error: Exception) {
             if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
@@ -247,7 +276,13 @@ internal class AgentConversationGateway(
         try {
             return sendToolResponses(results)
         } catch (cancelled: CancellationException) {
+            cancel()
             throw cancelled
+        } catch (mismatch: AgentNativeToolResponseMismatchException) {
+            cancel()
+            recover(mismatch)
+            if (!isReady) throw mismatch
+            return sendToolResponses(results)
         } catch (error: Exception) {
             if (!AgentInferenceRetryPolicy.shouldRetry(error)) throw error
             close()

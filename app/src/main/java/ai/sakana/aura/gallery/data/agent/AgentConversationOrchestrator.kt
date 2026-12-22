@@ -13,6 +13,7 @@ internal class AgentConversationOrchestrator(
     private val streamPrompt: (suspend (String, (String) -> Unit) -> String)? = null,
     private val streamTurnPrompt: (suspend (String, (String) -> Unit) -> AgentConversationTurn)? = null,
     private val sendNativeToolResponses: (suspend (List<Pair<String, String>>) -> AgentConversationTurn?)? = null,
+    private val resetNativeConversation: (suspend () -> Unit)? = null,
     private val sendPrompt: suspend (String) -> String,
 ) {
     private suspend fun send(prompt: String, onMessageDelta: (String) -> Unit): AgentConversationTurn {
@@ -24,8 +25,16 @@ internal class AgentConversationOrchestrator(
             .let(::AgentConversationTurn)
     }
 
-    private fun parseTurn(turn: AgentConversationTurn): AgentResponse =
-        AgentResponseParser.withNativeToolCalls(AgentResponseParser.parse(turn.text), turn.toolCalls)
+    private suspend fun parseTurn(turn: AgentConversationTurn): AgentResponse {
+        if (turn.toolCalls.isNotEmpty() && !AgentResponseParser.canRepresentNativeToolCalls(turn.toolCalls)) {
+            resetNativeConversation?.invoke()
+            return AgentResponse(
+                message = "This model requested a tool action Aura cannot safely execute. The local conversation was refreshed; please retry your request.",
+                actions = emptyList(),
+            )
+        }
+        return AgentResponseParser.withNativeToolCalls(AgentResponseParser.parse(turn.text), turn.toolCalls)
+    }
     suspend fun respondToUserPrompt(
         userPrompt: String,
         skills: List<Pair<String, String>>,
