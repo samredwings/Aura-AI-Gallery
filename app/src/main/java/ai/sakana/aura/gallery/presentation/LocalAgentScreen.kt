@@ -82,6 +82,7 @@ import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
+import ai.sakana.aura.gallery.data.local.AgentEditJobEntity
 import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.io.Reader
@@ -110,6 +111,9 @@ internal fun LocalAgentScreen(
     onImportSkill: (String, String, String?) -> Unit,
     onApproveActions: () -> Unit,
     onDismissActions: () -> Unit,
+    onOpenEditResult: (AgentEditJobEntity) -> Unit,
+    onShareEditResult: (AgentEditJobEntity) -> Unit,
+    onRetryEditJob: (AgentEditJobEntity) -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
     val threadListState = rememberLazyListState()
@@ -328,6 +332,10 @@ internal fun LocalAgentScreen(
             listState = threadListState,
             scrollConnection = userScrollConnection,
             messages = state.messages,
+            editJobs = state.editJobs,
+            onOpenEditResult = onOpenEditResult,
+            onShareEditResult = onShareEditResult,
+            onRetryEditJob = onRetryEditJob,
             streamingMessage = state.streamingMessage,
             isThinking = state.isThinking && state.pendingActions.isEmpty(),
             isLoadingModel = state.isLoadingModel,
@@ -352,7 +360,7 @@ internal fun LocalAgentScreen(
                         letterSpacing = 0.8.sp,
                     )
                     state.editJobs
-                        .filterNot { it.stage in setOf("COMMITTED", "DISCARDED", "CANCELLED") }
+                        .filter { it.requestMessageId == null && it.stage !in setOf("COMMITTED", "DISCARDED", "CANCELLED") }
                         .take(3)
                         .forEach { job ->
                             Surface(color = AuraTokens.Surface1, shape = RoundedCornerShape(10.dp)) {

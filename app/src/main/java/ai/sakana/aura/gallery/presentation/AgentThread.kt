@@ -45,6 +45,7 @@ import coil3.request.crossfade
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
+import ai.sakana.aura.gallery.data.local.AgentEditJobEntity
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import java.text.DateFormat
 import java.util.Date
@@ -55,6 +56,10 @@ internal fun AgentThread(
     listState: LazyListState,
     scrollConnection: NestedScrollConnection,
     messages: List<AgentChatEntry>,
+    editJobs: List<AgentEditJobEntity>,
+    onOpenEditResult: (AgentEditJobEntity) -> Unit,
+    onShareEditResult: (AgentEditJobEntity) -> Unit,
+    onRetryEditJob: (AgentEditJobEntity) -> Unit,
     streamingMessage: String?,
     isThinking: Boolean,
     isLoadingModel: Boolean,
@@ -73,7 +78,22 @@ internal fun AgentThread(
         ) {
             item(key = "agent-thread-header") { headerContent() }
             items(items = messages, key = { message -> message.id }) { message ->
-                AgentMessageBubble(message)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    AgentMessageBubble(message)
+                    editJobs
+                        .filter { it.requestMessageId == message.id }
+                        .forEach { job ->
+                            AgentEditJobCard(
+                                job = job,
+                                onOpen = { onOpenEditResult(job) },
+                                onShare = { onShareEditResult(job) },
+                                onRetry = { onRetryEditJob(job) },
+                            )
+                        }
+                }
             }
             if (!streamingMessage.isNullOrBlank()) {
                 item(key = "streaming") { AgentStreamingBubble(streamingMessage) }
@@ -157,6 +177,72 @@ private fun AgentMessageBubble(message: AgentChatEntry) {
                 Spacer(Modifier.height(4.dp))
                 Text(message.text, color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp)
                 Text(agentMessageTimestamp(message.createdAtEpochMillis), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 7.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentEditJobCard(
+    job: AgentEditJobEntity,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Surface(
+        color = AuraTokens.Surface1,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 38.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (job.stage == "COMMITTED") "EDIT RESULT" else "EDIT JOB",
+                    color = AuraTokens.Safelight,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.6.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(job.stage.replace('_', ' '), color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+            }
+            when (job.stage) {
+                "COMMITTED" -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        job.committedVersionContentUri?.let { AgentMessageAttachment(it) }
+                        Column(Modifier.weight(1f)) {
+                            Text("Saved as a new copy", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
+                            Text("The original file is unchanged.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = onOpen) { Text("OPEN", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+                        TextButton(onClick = onShare) { Text("SHARE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+                    }
+                }
+                "FAILED", "INTERRUPTED" -> {
+                    Text(
+                        job.errorMessage ?: "The edit did not finish. Your original media is unchanged.",
+                        color = AuraTokens.PaperMuted,
+                        fontFamily = Manrope,
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = onRetry) { Text("TRY AGAIN", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp) }
+                    }
+                }
+                "DISCARDED", "CANCELLED" -> {
+                    Text("No new media was saved. The original remains unchanged.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp)
+                }
+                else -> {
+                    Text(
+                        job.errorMessage ?: "Aura is preparing this edit in the selected editor.",
+                        color = AuraTokens.PaperMuted,
+                        fontFamily = Manrope,
+                        fontSize = 9.sp,
+                    )
+                }
             }
         }
     }

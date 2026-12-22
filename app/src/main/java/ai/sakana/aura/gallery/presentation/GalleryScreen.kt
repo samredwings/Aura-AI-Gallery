@@ -59,6 +59,7 @@ import ai.sakana.aura.gallery.domain.grouping.MediaAlbum
 import ai.sakana.aura.gallery.domain.grouping.GalleryCollectionGrouping
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
+import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
@@ -1363,6 +1364,47 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             }
                         },
                         onDismissActions = agentViewModel::dismissPendingActions,
+                        onOpenEditResult = { job ->
+                            val uri = job.committedVersionContentUri ?: return@LocalAgentScreen
+                            val mime = context.contentResolver.getType(Uri.parse(uri)).orEmpty()
+                            if (mime.startsWith("video/") || uri.contains("/video/")) {
+                                openSavedVideo(uri, "Agent edit")
+                            } else {
+                                openSavedVersion(uri, "Agent edit")
+                            }
+                        },
+                        onShareEditResult = { job ->
+                            val uri = job.committedVersionContentUri?.let(Uri::parse)
+                            if (uri != null) {
+                                val mime = context.contentResolver.getType(uri)
+                                    ?: if (uri.toString().contains("/video/")) "video/mp4" else "image/jpeg"
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = mime
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    clipData = android.content.ClipData.newUri(context.contentResolver, "Aura edited media", uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share edited copy")) }
+                                    .onFailure { error -> Timber.w(error, "Unable to share saved Agent edit") }
+                            }
+                        },
+                        onRetryEditJob = { job ->
+                            val attachmentUris = AgentAttachmentPolicy.decodeUris(job.attachmentUrisJson)
+                            val retryMedia = attachmentUris.mapNotNull { uri ->
+                                visibleItems.firstOrNull { it.contentUri == uri }
+                            }
+                            val plannedSource = runCatching {
+                                org.json.JSONObject(job.planJson ?: "{}").optString("sourceContentUri")
+                            }.getOrNull()
+                            val contextMedia = visibleItems.firstOrNull { it.contentUri == plannedSource }
+                                ?: retryMedia.firstOrNull()
+                            if (contextMedia == null && retryMedia.isEmpty()) {
+                                agentViewModel.addSystemMessage("The media for this edit is no longer accessible. Open it from the gallery, then try again.")
+                            } else {
+                                agentContextMedia = contextMedia
+                                agentViewModel.sendMessage(job.requestText, contextMedia, retryMedia)
+                            }
+                        },
                     )
                 }
                 Destination.PEOPLE -> ScreenErrorBoundary(screenName = "People", onRetry = { viewModel.analyzeLibrary(visibleItems) }) {
