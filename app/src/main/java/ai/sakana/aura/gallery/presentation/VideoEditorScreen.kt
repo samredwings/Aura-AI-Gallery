@@ -125,6 +125,8 @@ internal fun VideoEditorScreen(
 
     LaunchedEffect(item.contentUri) { viewModel.refreshConfiguration() }
     LaunchedEffect(item.contentUri, playheadMillis) {
+        // Coalesce rapid scrub updates so native frame extraction is not started for every slider tick.
+        kotlinx.coroutines.delay(70)
         val result = loadVideoFrame(context, item.contentUri.toUri(), playheadMillis)
         result.onSuccess { loaded ->
             durationMillis = loaded.durationMillis
@@ -183,11 +185,15 @@ internal fun VideoEditorScreen(
         }
 
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 15.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(item.displayName ?: "Selected video", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             if (state.reviewVideoPath != null) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(item.displayName ?: "Selected video", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text("REVIEW EDITED VIDEO", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 0.8.sp)
                 Text(
                     "Preview the complete result before saving it. The original is unchanged and the result is still temporary.",
@@ -245,7 +251,13 @@ internal fun VideoEditorScreen(
                         Text(if (state.isProcessing) "SAVING…" else "SAVE NEW COPY", fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                }
             } else {
+                Column(
+                    modifier = Modifier.weight(0.52f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(item.displayName ?: "Selected video", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             if (previewFrame != null && !previewFrame!!.isRecycled) {
                 val frame = previewFrame!!
                 val ratio = frame.width.toFloat() / max(1, frame.height).toFloat()
@@ -311,21 +323,26 @@ internal fun VideoEditorScreen(
                     onValueChange = { playheadMillis = it.toLong().coerceIn(0L, durationMillis) },
                     valueRange = 0f..durationMillis.toFloat(),
                 )
-                if (selectedOperation != VideoEditOperation.AUDIO_REPLACE) {
-                    Text("EDIT RANGE · ${formatVideoTime(startMillis)} — ${formatVideoTime(endMillis)}", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    Text("Start", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
-                    Slider(value = startMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
-                        startMillis = it.toLong().coerceIn(0L, (endMillis - 500L).coerceAtLeast(0L))
-                    }, valueRange = 0f..durationMillis.toFloat())
-                    Text("End", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
-                    Slider(value = endMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
-                        endMillis = it.toLong().coerceIn((startMillis + 500L).coerceAtMost(durationMillis), durationMillis)
-                    }, valueRange = 0f..durationMillis.toFloat())
-                } else {
-                    Text("FULL VIDEO · SOUNDTRACK REPLACEMENT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                }
             }
+                }
 
+                Column(
+                    modifier = Modifier.weight(0.48f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    if (durationMillis > 0L && selectedOperation != VideoEditOperation.AUDIO_REPLACE) {
+                        Text("EDIT RANGE · ${formatVideoTime(startMillis)} — ${formatVideoTime(endMillis)}", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        Text("Start", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
+                        Slider(value = startMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
+                            startMillis = it.toLong().coerceIn(0L, (endMillis - 500L).coerceAtLeast(0L))
+                        }, valueRange = 0f..durationMillis.toFloat())
+                        Text("End", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
+                        Slider(value = endMillis.toFloat().coerceIn(0f, durationMillis.toFloat()), onValueChange = {
+                            endMillis = it.toLong().coerceIn((startMillis + 500L).coerceAtMost(durationMillis), durationMillis)
+                        }, valueRange = 0f..durationMillis.toFloat())
+                    } else if (durationMillis > 0L) {
+                        Text("FULL VIDEO · SOUNDTRACK REPLACEMENT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
             Text("AI TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 VideoEditOperation.entries.forEach { operation ->
@@ -504,6 +521,7 @@ internal fun VideoEditorScreen(
                 }
             }
             Spacer(Modifier.height(18.dp))
+                }
             }
         }
     }
