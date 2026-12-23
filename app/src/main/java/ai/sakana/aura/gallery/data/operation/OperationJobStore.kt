@@ -61,11 +61,7 @@ internal object OperationJobRecovery {
                 status = OperationJobStatus.INTERRUPTED,
                 updatedAtEpochMillis = nowEpochMillis,
                 finishedAtEpochMillis = nowEpochMillis,
-                message = if (outcomes == null) {
-                    "The app restarted before this operation finished. No action was resumed."
-                } else {
-                    "The app restarted before this operation finished. ${outcomes.summary()} No action was resumed."
-                },
+                message = "The app restarted before this operation finished. No action was resumed.",
                 error = outcomes?.encode() ?: "Interrupted by app restart; review the gallery before retrying.",
             )
         }
@@ -161,7 +157,7 @@ class OperationJobStore @Inject constructor(
         job.copy(
             status = status,
             finishedAtEpochMillis = System.currentTimeMillis(),
-            message = if (outcomes == null) "Failed" else "Aura could not complete the remaining work. ${outcomes.summary()}",
+            message = if (outcomes == null) "Failed" else "Aura could not complete the remaining work.",
             error = outcomes?.encode() ?: error.take(MAX_ERROR_LENGTH),
         )
     }
