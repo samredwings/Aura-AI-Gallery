@@ -656,7 +656,6 @@ internal fun AuraEditorScreen(
             confirmButton = { TextButton(onClick = { showAiEditInfo = false }) { Text("OK") } },
         )
     }
-    }
 }
 
 @Composable
