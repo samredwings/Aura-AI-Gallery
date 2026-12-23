@@ -49,8 +49,8 @@ class EditorCropRulesTest {
             1f,
             0.5f,
         )
-        assertEquals(0.78f, result?.left)
-        assertEquals(0.8f, result?.right)
+        assertEquals(0.78f, result?.left ?: -1f, 0.0001f)
+        assertEquals(0.8f, result?.right ?: -1f, 0.0001f)
         assertNull(
             EditorCropRules.resizeFreeformCrop(
                 NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.8f),
