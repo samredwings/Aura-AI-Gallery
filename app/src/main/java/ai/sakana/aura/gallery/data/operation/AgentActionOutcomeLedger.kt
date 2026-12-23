@@ -19,6 +19,7 @@ internal data class AgentActionOutcomeLedger(
 
     val terminalStatus: OperationJobStatus
         get() = when {
+            totalCount == 0 -> OperationJobStatus.FAILED
             failedCount == 0 -> OperationJobStatus.SUCCEEDED
             successfulCount == 0 -> OperationJobStatus.FAILED
             else -> OperationJobStatus.PARTIAL
