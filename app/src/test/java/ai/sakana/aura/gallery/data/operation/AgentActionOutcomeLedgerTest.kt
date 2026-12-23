@@ -6,6 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentActionOutcomeLedgerTest {
+    @Test fun empty_outcome_ledger_cannot_be_marked_successful() {
+        assertEquals(OperationJobStatus.FAILED, AgentActionOutcomeLedger().terminalStatus)
+    }
+
     @Test fun all_successful_tool_results_complete_as_succeeded() {
         val ledger = AgentActionOutcomeLedger().plus(listOf(
             "search_media" to """{"ok":true,"count":2,"items":[]}""",
