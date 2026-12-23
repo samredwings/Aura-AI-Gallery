@@ -1173,6 +1173,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             selected = emptySet()
                         }
                     },
+                    onClearSelection = { selected = emptySet() },
                     onChooseMedia = chooseMedia,
                     onRequestAccess = requestAccess,
                     onDismissError = viewModel::clearError,
