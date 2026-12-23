@@ -496,6 +496,7 @@ private fun FreeformCropPreviewOverlay(
     // A changing pointerInput key would cancel the active gesture on every crop update.
     val latestSelection = rememberUpdatedState(selection)
     val latestOnSelectionChange = rememberUpdatedState(onSelectionChange)
+    val latestLockedAspectRatio = rememberUpdatedState(lockedAspectRatio)
 
     Canvas(
         modifier.pointerInput(sourceWidth, sourceHeight) {
@@ -569,7 +570,7 @@ private fun FreeformCropPreviewOverlay(
                             dragAmount.x / imageWidth,
                             dragAmount.y / imageHeight,
                         )
-                    } else if (lockedAspectRatio != null) {
+                    } else if (latestLockedAspectRatio.value != null) {
                         EditorCropRules.resizeFreeformCropWithAspect(
                             current,
                             FreeformCropHandle.entries[activeHandle],
@@ -577,7 +578,7 @@ private fun FreeformCropPreviewOverlay(
                             y,
                             sourceWidth,
                             sourceHeight,
-                            lockedAspectRatio,
+                            latestLockedAspectRatio.value!!,
                         )
                     } else {
                         EditorCropRules.resizeFreeformCrop(
