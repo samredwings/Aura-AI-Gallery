@@ -72,7 +72,9 @@ object EditorCropRules {
         val bottom = current.bottom * sourceHeight
         val x = normalizedX.coerceIn(0f, 1f) * sourceWidth
         val y = normalizedY.coerceIn(0f, 1f) * sourceHeight
-        val minWidth = maxOf(minimumExtent * sourceWidth, minimumExtent * sourceHeight * targetAspectRatio)
+        // A small pixel cushion avoids floating-point rounding below the normalized minimum
+        // when the rectangle is converted back from source pixels.
+        val minWidth = maxOf(minimumExtent * sourceWidth, minimumExtent * sourceHeight * targetAspectRatio) + 2f
         val minHeight = minWidth / targetAspectRatio
 
         fun result(newLeft: Float, newTop: Float, newRight: Float, newBottom: Float): NormalizedCropRect? {
