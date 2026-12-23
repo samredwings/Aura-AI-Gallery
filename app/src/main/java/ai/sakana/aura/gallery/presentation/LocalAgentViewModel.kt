@@ -699,9 +699,9 @@ class LocalAgentViewModel @Inject constructor(
             ?: operationJobStore.start("AGENT_ACTION", message = "Continuing approved Aura actions").also { activeOperationJobId = it }
         _state.update { it.copy(isThinking = true, isGeneratingResponse = true, streamingMessage = null, pendingActions = emptyList()) }
         activeTurnJob = modelScope.launch {
-            operationJobStore.markRunning(operationJobId, "Returning approved action results to Aura", preserveError = true)
-            operationJobStore.recordAgentActionResults(operationJobId, results)
             try {
+                operationJobStore.markRunning(operationJobId, "Returning approved action results to Aura", preserveError = true)
+                operationJobStore.recordAgentActionResults(operationJobId, results)
                 chatHistoryReady.await()
                 bundledSkillsReady.await()
                 prepareConversationForTurn(currentUserPrompt = originalPrompt)
