@@ -61,7 +61,7 @@ The 13 December 1,001-item API 35 emulator run failed the 95%-within-16-ms targe
 
 ### S4 — Store and privacy release
 
-- [ ] Add Room-backed custom album metadata and membership (create, rename, delete, add/remove; reference MediaStore originals rather than copying assets).
+- [x] Add Room-backed custom album metadata and membership (create, rename, delete, add/remove; reference MediaStore originals rather than copying assets). Room v20 stores custom album records and `content://` membership references; Albums supports create, rename, delete and membership editing. Partial-photo grants preserve hidden membership entries; deleting an album removes only its membership rows, never source media.
 - [ ] Consolidate provider status and Auto / On-device only / Online only policy with explicit per-operation cloud approval. Do not show LocalDream as available until its real adapter and model lifecycle exist.
 - [ ] Add locale selection/resources, app data-safety declarations, model-license/provenance audit and opt-in crash reporting.
 - [x] Replace deprecated Security Crypto encrypted preferences with a Keystore-backed AES-GCM credential store; migrate securely and fail closed with no plaintext fallback. The Colab bridge and Hugging Face token stores now use independent Android Keystore keys, versioned AES-GCM envelopes, authenticated store/field context, atomic migration markers and retry/explicit-clear recovery; Android instrumentation tests cover migration, ciphertext privacy, tampering, field swapping and lost-key behavior.
@@ -71,12 +71,7 @@ The 13 December 1,001-item API 35 emulator run failed the 95%-within-16-ms targe
 
 ## Database migration sequencing
 
-The premium source brief assigns both agent_edit_jobs and custom album tables to Room v15. That is a version collision. Implement the migrations sequentially instead:
-
-1. **Room v15:** Agent edit jobs and their status/proposal/result metadata.
-2. **Room v16:** custom albums and membership.
-
-Do not edit historical schema snapshots by hand. Export and commit the generated schemas, provide additive migrations, and test the entire migration chain from supported historical versions before updating the database version.
+The premium source brief assigns both agent_edit_jobs and custom album tables to Room v15. That historical note is superseded by the live main-branch migration chain: Room v19 now contains the durable edit-job lifecycle, and custom album metadata/membership are added additively in **Room v20**. Do not rewrite historical migration snapshots. Export and commit the generated v20 schema, register `MIGRATION_19_20`, and retain upgrade tests that prove existing media survives while album deletion cascades only its membership rows.
 
 ## Non-negotiable product and safety invariants
 
@@ -96,6 +91,8 @@ Do not edit historical schema snapshots by hand. Export and commit the generated
 The tag workflow additionally requires a current-main tag, protected signing secrets, signature checks, Bundletool validation, R8 mapping retention, release metadata and artifact checksums.
 
 ## Implementation history
+
+- **23 December 2026 — Room-backed custom albums:** Added Room v20 `custom_albums` and `custom_album_memberships` tables, generated schema snapshot and additive v19→v20 migration. The Albums screen now supports create, rename, delete and add/remove membership for custom albums. Membership is stored as validated `content://` references; source MediaStore items remain untouched, deletion cascades only membership rows, and entries hidden by partial-photo permission are retained when editing the visible selection. Added domain validation tests, Room repository instrumentation tests and a migration test. On Android 15 emulator, all three repository tests and the v19→v20 migration test passed. Full local `:app:check`, debug/release JVM tests, lint and Roborazzi verification passed. Also corrected existing compile errors in Agent preview lifecycle wiring and Settings resource/horizontal-scroll imports discovered during the first local build.
 
 - **23 December 2026 — App language selection:** Added System default, English and Japanese selection to Settings. Android 13+ uses the platform per-app LocaleManager; earlier Android versions apply the saved locale before Activity creation. A policy test covers supported tags and safe fallback. This does not mark localization complete: remaining Compose copy still needs extraction and native Japanese review.
 

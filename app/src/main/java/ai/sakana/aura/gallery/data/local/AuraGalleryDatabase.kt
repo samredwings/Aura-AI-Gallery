@@ -6,8 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentMemoryEntity::class, AgentEditJobEntity::class],
-    version = 19,
+    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentMemoryEntity::class, AgentEditJobEntity::class, CustomAlbumEntity::class, CustomAlbumMembershipEntity::class],
+    version = 20,
     exportSchema = true,
 )
 abstract class AuraGalleryDatabase : RoomDatabase() {
@@ -20,9 +20,19 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun agentMessageDao(): AgentMessageDao
     abstract fun agentPendingActionDao(): AgentPendingActionDao
     abstract fun agentEditJobDao(): AgentEditJobDao
+    abstract fun customAlbumDao(): CustomAlbumDao
     abstract fun generationIntelligenceDao(): GenerationIntelligenceDao
 
     companion object {
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `custom_albums` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_custom_albums_updatedAtEpochMillis` ON `custom_albums` (`updatedAtEpochMillis`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `custom_album_memberships` (`albumId` TEXT NOT NULL, `contentUri` TEXT NOT NULL, `addedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`albumId`, `contentUri`), FOREIGN KEY(`albumId`) REFERENCES `custom_albums`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_custom_album_memberships_contentUri` ON `custom_album_memberships` (`contentUri`)")
+            }
+        }
+
         val MIGRATION_18_19 = object : Migration(18, 19) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `agent_edit_jobs` (`id` TEXT NOT NULL, `requestMessageId` INTEGER, `requestText` TEXT NOT NULL, `attachmentUrisJson` TEXT NOT NULL, `stage` TEXT NOT NULL, `planJson` TEXT, `previewContentUri` TEXT, `committedVersionContentUri` TEXT, `providerId` TEXT, `requiresCloudApproval` INTEGER NOT NULL, `cloudApprovedAtEpochMillis` INTEGER, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, `errorMessage` TEXT, PRIMARY KEY(`id`))")

@@ -2,9 +2,15 @@ package ai.sakana.aura.gallery.domain.grouping
 
 import ai.sakana.aura.gallery.domain.model.MediaItem
 
-data class MediaAlbum(val title: String, val items: List<MediaItem>, val isVirtual: Boolean = false) {
+data class MediaAlbum(
+    val title: String,
+    val items: List<MediaItem>,
+    val isVirtual: Boolean = false,
+    val customAlbumId: String? = null,
+    val customMemberUris: List<String> = emptyList(),
+) {
     val stableKey: String
-        get() = if (isVirtual) {
+        get() = customAlbumId?.let { "custom:$it" } ?: if (isVirtual) {
             "virtual:$title"
         } else {
             val folderPath = items.firstOrNull()?.relativePath?.trim('/')?.ifBlank { title } ?: title

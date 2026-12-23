@@ -10,6 +10,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.lifecycle.viewModelScope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.customalbum.CustomAlbum
+import ai.sakana.aura.gallery.domain.repository.CustomAlbumRepository
 import ai.sakana.aura.gallery.domain.agent.ShotCandidate
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.domain.agent.ShotSequenceGrouper
@@ -122,6 +124,7 @@ class GalleryViewModel @Inject constructor(
     private val deleteAiSet: DeleteAiSetUseCase,
     private val galleryErrorReporter: GalleryErrorReporter,
     private val editHistoryRepository: EditHistoryRepository,
+    private val customAlbumRepository: CustomAlbumRepository,
 ) : ViewModel() {
     val sceneClusters: StateFlow<List<SceneCluster>> = observeSceneClusters().stateIn(
         scope = viewModelScope,
@@ -129,6 +132,11 @@ class GalleryViewModel @Inject constructor(
         initialValue = emptyList(),
     )
     val aiSets: StateFlow<List<AiSet>> = observeAiSets().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+    val customAlbums: StateFlow<List<CustomAlbum>> = customAlbumRepository.observeAlbums().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -904,6 +912,37 @@ class GalleryViewModel @Inject constructor(
 
     fun deleteAiSet(setId: String) = launchAiSetOperation("delete AI Set") {
         deleteAiSet.invoke(setId)
+    }
+
+    fun createCustomAlbum(name: String) = launchCustomAlbumOperation("create custom album") {
+        customAlbumRepository.createAlbum(name)
+    }
+
+    fun renameCustomAlbum(albumId: String, name: String) = launchCustomAlbumOperation("rename custom album") {
+        customAlbumRepository.renameAlbum(albumId, name)
+    }
+
+    fun replaceCustomAlbumMedia(albumId: String, mediaUris: List<String>) =
+        launchCustomAlbumOperation("update custom album media") {
+            customAlbumRepository.replaceAlbumMedia(albumId, mediaUris)
+        }
+
+    fun deleteCustomAlbum(albumId: String) = launchCustomAlbumOperation("delete custom album") {
+        customAlbumRepository.deleteAlbum(albumId)
+    }
+
+    private fun launchCustomAlbumOperation(label: String, operation: suspend () -> Any?) {
+        viewModelScope.launch {
+            try {
+                operation()
+                Timber.i("Custom album operation completed: %s", label)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Custom album operation failed: %s", label)
+                _errorMessage.value = error.message ?: "The custom album couldn't be updated."
+            }
+        }
     }
 
     private fun launchAiSetOperation(label: String, operation: suspend () -> Unit) {

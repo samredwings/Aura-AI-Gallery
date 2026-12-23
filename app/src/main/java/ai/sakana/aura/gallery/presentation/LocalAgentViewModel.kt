@@ -1381,7 +1381,7 @@ class LocalAgentViewModel @Inject constructor(
     ) {
         if (id.isNullOrBlank()) return
         modelScope.launch {
-            val previewRecorded = !markPreviewReadyBeforeCommit || editJobRepository.markPreviewReady(id)
+            val previewRecorded = !markPreviewReadyBeforeCommit || editJobRepository.markPreviewReady(id, committedVersionContentUri)
             if (!previewRecorded || !editJobRepository.commit(id, committedVersionContentUri)) {
                 _state.update { it.copy(modelError = "The edited copy was saved, but Aura couldn't update its reviewed edit-job history.") }
             }

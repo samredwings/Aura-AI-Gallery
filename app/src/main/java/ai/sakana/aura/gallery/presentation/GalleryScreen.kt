@@ -118,18 +118,26 @@ private val MediaItemRouteSaver: Saver<MediaItem?, Any> = mapSaver(
 
 private val MediaAlbumRouteSaver: Saver<MediaAlbum?, Any> = mapSaver(
     save = { album -> album?.let {
-        mapOf("title" to it.title, "virtual" to it.isVirtual, "key" to it.stableKey)
+        mapOf(
+            "title" to it.title,
+            "virtual" to it.isVirtual,
+            "key" to it.stableKey,
+            "customId" to it.customAlbumId,
+            "memberUris" to it.customMemberUris,
+        )
     } ?: emptyMap() },
     restore = { saved ->
         val title = saved["title"] as? String
         if (title.isNullOrBlank()) null else {
             val isVirtual = saved["virtual"] as? Boolean ?: false
             val key = saved["key"] as? String ?: "virtual:$title"
-            val members = if (isVirtual) emptyList() else listOf(
+            val customId = saved["customId"] as? String
+            val members = if (isVirtual || customId != null) emptyList() else listOf(
                 MediaItem(Long.MIN_VALUE, "content://aura/album-restore", null, null, 0L, 0L, 0, 0, false,
                     relativePath = key.removePrefix("folder:")),
             )
-            MediaAlbum(title, members, isVirtual)
+            val memberUris = (saved["memberUris"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+            MediaAlbum(title, members, isVirtual, customId, memberUris)
         }
     },
 )
@@ -271,6 +279,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val error by viewModel.errorMessage.collectAsState()
     val sceneClusters by viewModel.sceneClusters.collectAsState()
     val savedAiSets by viewModel.aiSets.collectAsState()
+    val savedCustomAlbums by viewModel.customAlbums.collectAsState()
     val detectedFaces by viewModel.detectedFaces.collectAsState()
     val personClusters by viewModel.personClusters.collectAsState()
     val savedPeople by viewModel.savedPeople.collectAsState()
@@ -293,6 +302,21 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             set.mediaUris.size >= 2 && set.mediaUris.all(visibleContentUris::contains)
         }
     }
+    val visibleCustomAlbums = remember(savedCustomAlbums, visibleItems) {
+        savedCustomAlbums.map { album ->
+            val memberUris = album.mediaUris.toHashSet()
+            MediaAlbum(
+                title = album.name,
+                items = visibleItems.filter { it.contentUri in memberUris },
+                isVirtual = false,
+                customAlbumId = album.id,
+                customMemberUris = album.mediaUris,
+            )
+        }
+    }
+    val displayedAlbums = remember(visibleItems, visibleCustomAlbums) {
+        GalleryCollectionGrouping.buildAlbums(visibleItems) + visibleCustomAlbums
+    }
     val recognitionProgress by viewModel.recognitionProgress.collectAsState()
     val duplicateReviewState by viewModel.duplicateReviewState.collectAsState()
     val exportProgress by viewModel.exportProgress.collectAsState()
@@ -305,10 +329,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         selected.singleOrNull()?.let { uri -> visibleItems.firstOrNull { it.contentUri == uri } }
     }
     var activeAlbum by rememberSaveable(stateSaver = MediaAlbumRouteSaver) { mutableStateOf<MediaAlbum?>(null) }
-    LaunchedEffect(visibleItems, activeAlbum?.stableKey) {
+    LaunchedEffect(displayedAlbums, activeAlbum?.stableKey) {
         val restoredKey = activeAlbum?.stableKey ?: return@LaunchedEffect
-        val resolved = GalleryCollectionGrouping.buildAlbums(visibleItems).firstOrNull { it.stableKey == restoredKey }
-        if (resolved != null && activeAlbum != resolved) activeAlbum = resolved
+        val resolved = displayedAlbums.firstOrNull { it.stableKey == restoredKey }
+        if (resolved != null && activeAlbum != resolved) {
+            activeAlbum = resolved
+        } else if (resolved == null && restoredKey.startsWith("custom:")) {
+            activeAlbum = null
+        }
     }
     var showRecentlyDeleted by remember { mutableStateOf(false) }
     var viewing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
@@ -1230,9 +1258,16 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         BackHandler { activeAlbum = null }
         ScreenErrorBoundary(screenName = "Album detail", onRetry = { activeAlbum = null }) {
             AlbumDetailScreen(
-            album = activeAlbum!!,
-            onBack = { activeAlbum = null },
-            onOpen = { viewing = it },
+                album = activeAlbum!!,
+                allMediaItems = visibleItems,
+                onBack = { activeAlbum = null },
+                onOpen = { viewing = it },
+                onRenameCustomAlbum = viewModel::renameCustomAlbum,
+                onDeleteCustomAlbum = { albumId ->
+                    viewModel.deleteCustomAlbum(albumId)
+                    activeAlbum = null
+                },
+                onReplaceCustomAlbumMedia = viewModel::replaceCustomAlbumMedia,
             )
         }
         return
@@ -1276,6 +1311,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 Destination.ALBUMS -> ScreenErrorBoundary(screenName = "Albums", errorMessage = error, onRetry = viewModel::refresh, onDismissError = viewModel::clearError) {
                     AlbumsScreen(
                     items = visibleItems,
+                    customAlbums = visibleCustomAlbums,
+                    onCreateCustomAlbum = viewModel::createCustomAlbum,
                     onOpenAlbum = { activeAlbum = it },
                     onRecentlyDeleted = { showRecentlyDeleted = true },
                     deletedCount = visibleTrashedItems.size,

@@ -459,6 +459,46 @@ class AuraGalleryDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration19To20_addsCustomAlbumsWithoutChangingMediaAndCascadesMembershipsOnly() {
+        val originalUri = "content://aura/migration-v19-v20"
+        helper.createDatabase(TEST_DATABASE, 19).apply {
+            insertMedia(originalUri)
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            20,
+            true,
+            AuraGalleryDatabase.MIGRATION_19_20,
+        )
+        try {
+            assertMediaPreserved(migrated, originalUri)
+            assertTableExists(migrated, "custom_albums")
+            assertTableExists(migrated, "custom_album_memberships")
+            assertIndexExists(migrated, "index_custom_albums_updatedAtEpochMillis")
+            assertIndexExists(migrated, "index_custom_album_memberships_contentUri")
+            // MigrationTestHelper exposes a raw SQLite connection; enable FK checks explicitly
+            // so this assertion verifies the declared ON DELETE CASCADE behavior.
+            migrated.execSQL("PRAGMA foreign_keys = ON")
+            migrated.execSQL(
+                "INSERT INTO custom_albums (id, name, createdAtEpochMillis, updatedAtEpochMillis) VALUES ('custom-1', 'Trip', 10, 20)",
+            )
+            migrated.execSQL(
+                "INSERT INTO custom_album_memberships (albumId, contentUri, addedAtEpochMillis) VALUES ('custom-1', ?, 30)",
+                arrayOf(originalUri),
+            )
+            migrated.execSQL("DELETE FROM custom_albums WHERE id = 'custom-1'")
+            migrated.query(
+                "SELECT contentUri FROM custom_album_memberships WHERE albumId = 'custom-1'",
+            ).use { cursor -> assertTrue("Album membership should cascade", !cursor.moveToFirst()) }
+            assertMediaPreserved(migrated, originalUri)
+        } finally {
+            migrated.close()
+        }
+    }
+
     private fun assertIndexExists(database: SupportSQLiteDatabase, indexName: String) {
         database.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?", arrayOf(indexName)).use { cursor ->
             assertTrue("Expected index $indexName after migration", cursor.moveToFirst())
