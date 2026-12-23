@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
 class AgentActionDispatcherTest {
@@ -59,6 +60,34 @@ class AgentActionDispatcherTest {
 
         assertEquals(newer, opened)
         assertTrue(JsonParser.parseString(results.single().second).asJsonObject.get("ok").asBoolean)
+    }
+
+    @Test
+    fun completedToolResultsArePublishedBeforeLaterActionCancellation() = runBlocking {
+        val published = mutableListOf<Pair<String, String>>()
+        var refreshCalls = 0
+        var wasCancelled = false
+
+        try {
+            AgentActionDispatcher().execute(
+                listOf(action("refresh_library"), action("find_continuation_shots")),
+                AgentActionDispatchContext(
+                    callbacks = AgentActionCallbacks(
+                        refreshLibrary = { refreshCalls++ },
+                        findContinuationShotSuggestions = { throw CancellationException("stop remaining actions") },
+                    ),
+                ),
+                onActionResult = published::add,
+            )
+        } catch (_: CancellationException) {
+            wasCancelled = true
+        }
+
+        assertTrue(wasCancelled)
+        assertEquals(1, refreshCalls)
+        assertEquals(1, published.size)
+        assertEquals("refresh_library", published.single().first)
+        assertTrue(JsonParser.parseString(published.single().second).asJsonObject.get("ok").asBoolean)
     }
 
     @Test
