@@ -151,7 +151,9 @@ class OperationJobStore @Inject constructor(
 
     fun fail(id: String, error: String) = update(id) { job ->
         val outcomes = AgentActionOutcomeLedger.decode(job.error)
-        val status = if (outcomes?.successfulCount?.let { it > 0 } == true) {
+        val status = if (outcomes?.failedCount?.let { it > 0 } == true &&
+            outcomes.successfulCount > 0
+        ) {
             OperationJobStatus.PARTIAL
         } else {
             OperationJobStatus.FAILED
