@@ -143,6 +143,15 @@ internal fun AuraEditorScreen(
     val freeformCropRect = remember(freeformLeft, freeformTop, freeformRight, freeformBottom) {
         NormalizedCropRect(freeformLeft, freeformTop, freeformRight, freeformBottom)
     }
+    val rotatedCropSourceSize = remember(item.width, item.height, rotationDegrees) {
+        EditorCropPreviewRules.rotatedSourceSize(item.width, item.height, rotationDegrees)
+    }
+    fun updateCropSelection(rect: NormalizedCropRect) {
+        freeformLeft = rect.left
+        freeformTop = rect.top
+        freeformRight = rect.right
+        freeformBottom = rect.bottom
+    }
     var selectedAiTool by rememberSaveable(item.contentUri) { mutableStateOf("") }
     var activeToneTool by rememberSaveable(item.contentUri) { mutableStateOf(ToneTool.BRIGHTNESS) }
     var showPresetsPanel by rememberSaveable(item.contentUri) { mutableStateOf(false) }
@@ -193,33 +202,20 @@ internal fun AuraEditorScreen(
                 contentScale = ContentScale.Fit,
                 colorFilter = if (compareOriginal) null else ColorFilter.colorMatrix(matrix),
             )
-            if (editorMode == EditorMode.CROP && !compareOriginal) {
-                val previewSourceSize = EditorCropPreviewRules.rotatedSourceSize(
-                    sourceWidth = item.width,
-                    sourceHeight = item.height,
-                    rotationDegrees = rotationDegrees,
+            if (
+                editorMode == EditorMode.CROP &&
+                !compareOriginal &&
+                rotatedCropSourceSize != null &&
+                (freeformCropEnabled || cropAspectRatio != null)
+            ) {
+                FreeformCropPreviewOverlay(
+                    sourceWidth = rotatedCropSourceSize.width,
+                    sourceHeight = rotatedCropSourceSize.height,
+                    selection = freeformCropRect,
+                    lockedAspectRatio = cropAspectRatio.takeUnless { freeformCropEnabled },
+                    onSelectionChange = ::updateCropSelection,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                if (previewSourceSize != null && freeformCropEnabled) {
-                    FreeformCropPreviewOverlay(
-                        sourceWidth = previewSourceSize.width,
-                        sourceHeight = previewSourceSize.height,
-                        selection = freeformCropRect,
-                        onSelectionChange = { rect ->
-                            freeformLeft = rect.left
-                            freeformTop = rect.top
-                            freeformRight = rect.right
-                            freeformBottom = rect.bottom
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (previewSourceSize != null && cropAspectRatio != null) {
-                    CropPreviewOverlay(
-                        sourceWidth = previewSourceSize.width,
-                        sourceHeight = previewSourceSize.height,
-                        targetAspectRatio = cropAspectRatio!!,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
             }
             Text(
                 if (compareOriginal) "ORIGINAL" else "PREVIEW",
@@ -351,29 +347,57 @@ internal fun AuraEditorScreen(
                         }
                         EditorMode.CROP -> {
                             Text("Rotate and crop", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Choose a crop shape. The bright frame in the preview is the exact area that will be exported. The original file is never overwritten.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
+                            Text(
+                                "Choose a ratio, then drag inside the frame to reposition it. Drag an edge or corner to resize; ratio presets stay locked to their selected shape.",
+                                color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp,
+                            )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Original" to null, "1:1" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f)).forEach { (label, ratio) ->
                                     Box(Modifier.weight(1f)) {
                                         HairlineButton(
                                             text = if (!freeformCropEnabled && cropAspectRatio == ratio) "✓ $label" else label,
-                                            onClick = { freeformCropEnabled = false; cropAspectRatio = ratio },
+                                            onClick = {
+                                                if (ratio == null) {
+                                                    freeformCropEnabled = false
+                                                    cropAspectRatio = null
+                                                } else {
+                                                    rotatedCropSourceSize?.let { sourceSize ->
+                                                        EditorCropRules.centerCropNormalized(
+                                                            sourceSize.width,
+                                                            sourceSize.height,
+                                                            ratio,
+                                                        )?.let(::updateCropSelection)
+                                                        freeformCropEnabled = false
+                                                        cropAspectRatio = ratio
+                                                    }
+                                                }
+                                            },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                 }
                             }
                             HairlineButton(
-                                if (freeformCropEnabled) "✓ FREEFORM · DRAG THE CORNERS" else "FREEFORM CROP",
+                                if (freeformCropEnabled) "✓ FREEFORM" else "FREEFORM CROP",
                                 {
                                     freeformCropEnabled = true
                                     cropAspectRatio = null
                                 },
                                 Modifier.fillMaxWidth(),
                             )
-                            if (freeformCropEnabled) {
-                                Text("Drag any bright corner on the preview to choose the exact crop. The selection is exported in source-photo coordinates.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
-                            }
+                            Text(
+                                if (freeformCropEnabled) {
+                                    "Freeform: drag inside the crop to move it; drag any of the 8 handles to resize."
+                                } else if (cropAspectRatio != null) {
+                                    "Ratio locked: move the crop freely; resize from any edge or corner without changing the selected ratio."
+                                } else {
+                                    "Original frame selected. Choose a ratio or switch to freeform crop."
+                                },
+                                color = AuraTokens.PaperFaint,
+                                fontFamily = Manrope,
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp,
+                            )
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Box(Modifier.weight(1f)) {
@@ -441,7 +465,7 @@ internal fun AuraEditorScreen(
                 Box(Modifier.weight(1f)) {
                     HairlineButton(
                         if (isExporting) "Saving version…" else "Save as latest version",
-                        { onSaveCopy(matrix, params, rotationDegrees, if (freeformCropEnabled) null else cropAspectRatio, freeformCropRect.takeIf { freeformCropEnabled }) },
+                        { onSaveCopy(matrix, params, rotationDegrees, null, freeformCropRect.takeIf { freeformCropEnabled || cropAspectRatio != null }) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isExporting,
                     )
@@ -466,6 +490,7 @@ private fun FreeformCropPreviewOverlay(
     selection: NormalizedCropRect,
     onSelectionChange: (NormalizedCropRect) -> Unit,
     modifier: Modifier = Modifier,
+    lockedAspectRatio: Float? = null,
 ) {
     // Keep the pointer coroutine alive while selection state changes during a drag.
     // A changing pointerInput key would cancel the active gesture on every crop update.
@@ -543,6 +568,16 @@ private fun FreeformCropPreviewOverlay(
                             current,
                             dragAmount.x / imageWidth,
                             dragAmount.y / imageHeight,
+                        )
+                    } else if (lockedAspectRatio != null) {
+                        EditorCropRules.resizeFreeformCropWithAspect(
+                            current,
+                            FreeformCropHandle.entries[activeHandle],
+                            x,
+                            y,
+                            sourceWidth,
+                            sourceHeight,
+                            lockedAspectRatio,
                         )
                     } else {
                         EditorCropRules.resizeFreeformCrop(
