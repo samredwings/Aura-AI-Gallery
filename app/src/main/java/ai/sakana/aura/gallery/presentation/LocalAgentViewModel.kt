@@ -699,7 +699,8 @@ class LocalAgentViewModel @Inject constructor(
             ?: operationJobStore.start("AGENT_ACTION", message = "Continuing approved Aura actions").also { activeOperationJobId = it }
         _state.update { it.copy(isThinking = true, isGeneratingResponse = true, streamingMessage = null, pendingActions = emptyList()) }
         activeTurnJob = modelScope.launch {
-            operationJobStore.markRunning(operationJobId, "Returning approved action results to Aura")
+            operationJobStore.markRunning(operationJobId, "Returning approved action results to Aura", preserveError = true)
+            operationJobStore.recordAgentActionResults(operationJobId, results)
             try {
                 chatHistoryReady.await()
                 bundledSkillsReady.await()
@@ -723,7 +724,7 @@ class LocalAgentViewModel @Inject constructor(
                 }
                 persistPendingActions(actions)
                 if (actions.isNotEmpty()) operationJobStore.awaitingReview(operationJobId, "Further gallery actions need approval")
-                else operationJobStore.succeed(operationJobId, "Approved Aura actions completed")
+                else operationJobStore.completeAgentActions(operationJobId)
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
                     current.copy(pendingActions = actions, isProcessingPendingActions = false, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
@@ -864,7 +865,7 @@ class LocalAgentViewModel @Inject constructor(
             ?: operationJobStore.start("AGENT_ACTION", message = "Executing user-approved Aura actions").also { activeOperationJobId = it }
         _state.update { it.copy(isProcessingPendingActions = true, modelError = null) }
         modelScope.launch {
-            operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions")
+            operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions", preserveError = true)
             try {
                 chatHistoryReady.await()
                 val candidates = pendingActionDao.takePendingActions().mapNotNull { row ->
