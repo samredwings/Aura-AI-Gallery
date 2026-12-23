@@ -69,4 +69,26 @@ class AgentActionOutcomeLedgerTest {
         assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V1:"))
         assertEquals(ledger, AgentActionOutcomeLedger.decode(encoded))
     }
+
+    @Test fun user_cancellation_remains_cancelled_and_preserves_the_outcome_summary() {
+        val ledger = AgentActionOutcomeLedger().plus(listOf(
+            "search_media" to """{"ok":true,"items":[]}""",
+            "open_video_editor" to """{"ok":false,"error":"No video found"}""",
+        ))
+        val job = OperationJob(
+            id = "agent",
+            operation = "AGENT_TURN",
+            status = OperationJobStatus.RUNNING,
+            createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 2,
+            error = ledger.encode(),
+        )
+
+        val cancelled = OperationJobOutcomePolicy.cancelled(job, "Cancelled by user", 99)
+
+        assertEquals(OperationJobStatus.CANCELLED, cancelled.status)
+        assertEquals(99L, cancelled.finishedAtEpochMillis)
+        assertTrue(cancelled.message.orEmpty().contains("1 approved action(s) succeeded; 1 failed"))
+        assertEquals(ledger.encode(), cancelled.error)
+    }
 }
