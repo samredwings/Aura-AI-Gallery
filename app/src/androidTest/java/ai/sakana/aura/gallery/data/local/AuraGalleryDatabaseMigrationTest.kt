@@ -542,6 +542,26 @@ class AuraGalleryDatabaseMigrationTest {
             assertTrue("Expected column $columnName in $tableName after migration", found)
         }
     }
+    @Test
+    fun migration20To21_addsOperationJobsAndKeepsMedia() {
+        helper.createDatabase(TEST_DATABASE, 20).apply {
+            execSQL(
+                "INSERT INTO custom_albums (id, name, createdAtEpochMillis, updatedAtEpochMillis) " +
+                    "VALUES ('album-1', 'Kept', 1, 1)",
+            )
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(TEST_DATABASE, 21, true, AuraGalleryDatabase.MIGRATION_20_21)
+        try {
+            assertTableExists(migrated, "operation_jobs")
+            migrated.query("SELECT COUNT(*) FROM custom_albums").use { cursor ->
+                assertTrue(cursor.moveToFirst() && cursor.getInt(0) == 1)
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
     private fun assertTableMissing(database: SupportSQLiteDatabase, tableName: String) {
         database.query(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",

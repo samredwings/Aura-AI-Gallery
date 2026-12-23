@@ -39,4 +39,7 @@
     <string name="nav_optimize_subtitle">ストレージと重複の分析</string>
     <string name="nav_settings">設定</string>
     <string name="nav_settings_subtitle">プライバシーとアプリ設定</string>
+    <string name="crash_recovery_title">Aura が再起動しました</string>
+    <string name="crash_recovery_message">前回、Aura は予期せず終了しました。元の写真や動画は変更されていません。アプリは安全に再起動しました。もう一度操作をお試しください。</string>
+    <string name="action_continue">続行</string>
 </resources>

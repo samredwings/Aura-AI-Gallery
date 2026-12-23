@@ -352,8 +352,14 @@ class VideoEditorViewModel @Inject constructor(
                     displayName = displayName,
                     relativePath = "${Environment.DIRECTORY_MOVIES}/Aura AI Edits",
                     title = title,
-                    onCreated = createdUri::set,
-                    onPublished = publishedUri::set,
+                    onCreated = { uri ->
+                        createdUri.set(uri)
+                        operationJobStore.recordPendingOutput(operationId, uri.toString())
+                    },
+                    onPublished = { uri ->
+                        publishedUri.set(uri)
+                        operationJobStore.recordPublishedOutput(operationId, uri.toString())
+                    },
                 )
                 publishedUri.set(savedUri)
                 currentCoroutineContext().ensureActive()

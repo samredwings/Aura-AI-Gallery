@@ -116,13 +116,52 @@ class HuggingFaceVideoClient @Inject constructor(
         val videoUrl = result.optJSONObject("video")?.optString("url")?.takeIf(String::isNotBlank)
             ?: throw IOException("The provider completed the request but returned no video URL.")
         val parsedVideoUrl = runCatching { videoUrl.toHttpUrl() }.getOrElse { throw IOException("The provider returned an invalid video URL.", it) }
-        require(parsedVideoUrl.isHttps && parsedVideoUrl.host.isNotBlank()) { "The provider returned an insecure video URL." }
-        val downloadRequest = Request.Builder().url(parsedVideoUrl).header("Accept", "video/mp4, application/octet-stream").get().build()
-        val downloadClient = httpClient.newBuilder().followRedirects(true).followSslRedirects(true).build()
+        require(
+            parsedVideoUrl.isHttps &&
+                parsedVideoUrl.host.isNotBlank() &&
+                parsedVideoUrl.encodedUsername.isEmpty() &&
+                parsedVideoUrl.encodedPassword.isEmpty() &&
+                VideoHostRules.isAllowed(parsedVideoUrl.host, parsedVideoUrl.host),
+        ) { "The provider returned an insecure or disallowed video URL." }
+        val downloadClient = httpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
         outputFile.parentFile?.mkdirs()
         outputFile.delete()
         try {
-            executeCancellable(downloadClient.newCall(downloadRequest)) { response ->
+            var currentUrl = parsedVideoUrl
+            var redirects = 0
+            val seenUrls = mutableSetOf(currentUrl.toString())
+            while (true) {
+                val request = Request.Builder()
+                    .url(currentUrl)
+                    .header("Accept", "video/mp4, application/octet-stream")
+                    .get()
+                    .build()
+                val nextUrl: okhttp3.HttpUrl? = executeCancellable(downloadClient.newCall(request)) { response ->
+                    if (response.isRedirect) {
+                        val location = response.header("Location")?.takeIf(String::isNotBlank)
+                            ?: throw IOException("The video redirect response did not include a target URL.")
+                        val resolved = currentUrl.resolve(location)
+                            ?: throw IOException("The video redirect target URL is invalid.")
+                        if (!resolved.isHttps || resolved.host.isBlank()) {
+                            throw IOException("Blocked insecure HTTPS-to-HTTP video redirect.")
+                        }
+                        if (resolved.encodedUsername.isNotEmpty() || resolved.encodedPassword.isNotEmpty()) {
+                            throw IOException("Blocked video redirect containing URL credentials.")
+                        }
+                        if (!VideoHostRules.isAllowed(parsedVideoUrl.host, resolved.host)) {
+                            throw IOException("Blocked video redirect to an unapproved host.")
+                        }
+                        if (++redirects > MAX_REDIRECTS) {
+                            throw IOException("The video download exceeded the maximum number of redirects.")
+                        }
+                        if (!seenUrls.add(resolved.toString())) {
+                            throw IOException("Detected a redirect loop while downloading the generated video.")
+                        }
+                        return@executeCancellable resolved
+                    }
                 if (!response.isSuccessful) throw IOException("The generated video could not be downloaded (HTTP ${response.code}).")
                 val contentType = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
                 if (contentType.isNotBlank() && contentType != "video/mp4" && contentType != "application/octet-stream") {
@@ -153,6 +192,10 @@ class HuggingFaceVideoClient @Inject constructor(
                     }
                 }
                 if (!GeneratedVideoRules.isMp4(header)) throw IOException("The provider response is not a valid MP4 video (missing the ftyp file type box).")
+                null
+            }
+            if (nextUrl == null) break
+            currentUrl = nextUrl
             }
             outputFile
         } catch (error: Throwable) {
@@ -218,6 +261,7 @@ class HuggingFaceVideoClient @Inject constructor(
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val VIDEO_TIMEOUT_NANOS = TimeUnit.MINUTES.toNanos(18)
         const val POLL_INTERVAL_MS = 1_000L
+        const val MAX_REDIRECTS = 5
         const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
         const val MAX_VIDEO_BYTES = 350 * 1024 * 1024
         const val MAX_JSON_BYTES = 1 * 1024 * 1024
@@ -235,4 +279,19 @@ internal object GeneratedVideoRules {
     fun isMp4(bytes: ByteArray): Boolean =
         bytes.size >= 12 && bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() &&
             bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte()
+}
+
+
+/** Explicit provider boundary for result URLs and every redirect in the generated-video path. */
+internal object VideoHostRules {
+    private val exactHosts = setOf("router.huggingface.co", "huggingface.co", "fal.media")
+    private val trustedSuffixes = setOf(".huggingface.co", ".hf.co", ".fal.media")
+
+    fun isAllowed(initialHost: String, targetHost: String): Boolean =
+        isTrustedProviderHost(initialHost) && isTrustedProviderHost(targetHost)
+
+    private fun isTrustedProviderHost(host: String): Boolean {
+        val normalized = host.lowercase()
+        return normalized in exactHosts || trustedSuffixes.any(normalized::endsWith)
+    }
 }

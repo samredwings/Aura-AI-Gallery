@@ -6,12 +6,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentMemoryEntity::class, AgentEditJobEntity::class, CustomAlbumEntity::class, CustomAlbumMembershipEntity::class],
-    version = 20,
+    entities = [MediaItemEntity::class, SceneEmbeddingEntity::class, DetectedFaceEntity::class, FaceEmbeddingEntity::class, AiSetEntity::class, AiSetMembershipEntity::class, PersonClusterEntity::class, EditHistoryEntity::class, RecognitionProgressEntity::class, MediaVersionEntity::class, AgentSkillEntity::class, AgentMessageEntity::class, GenerationProvenanceEntity::class, MediaRelationshipEntity::class, GenerationCharacterEntity::class, GenerationCharacterMemberEntity::class, GenerationVisualFeatureEntity::class, AgentPendingActionEntity::class, GenerationCharacterReferenceEntity::class, AgentMemoryEntity::class, AgentEditJobEntity::class, CustomAlbumEntity::class, CustomAlbumMembershipEntity::class, OperationJobEntity::class],
+    version = 21,
     exportSchema = true,
 )
 abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun mediaItemDao(): MediaItemDao
+    abstract fun operationJobDao(): OperationJobDao
     abstract fun mediaRecognitionDao(): MediaRecognitionDao
     abstract fun editHistoryDao(): EditHistoryDao
     abstract fun mediaVersionDao(): MediaVersionDao
@@ -24,6 +25,13 @@ abstract class AuraGalleryDatabase : RoomDatabase() {
     abstract fun generationIntelligenceDao(): GenerationIntelligenceDao
 
     companion object {
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `operation_jobs` (`id` TEXT NOT NULL, `operation` TEXT NOT NULL, `status` TEXT NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, `startedAtEpochMillis` INTEGER, `finishedAtEpochMillis` INTEGER, `progress` INTEGER NOT NULL, `sourceContentUri` TEXT, `pendingOutputUri` TEXT, `publishedOutputUri` TEXT, `message` TEXT, `error` TEXT, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_operation_jobs_createdAtEpochMillis` ON `operation_jobs` (`createdAtEpochMillis`)")
+            }
+        }
+
         val MIGRATION_19_20 = object : Migration(19, 20) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `custom_albums` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))")

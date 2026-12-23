@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,7 +73,7 @@ fun ImageStudioScreen(
     var modelId by rememberSaveable { mutableStateOf("stabilityai/stable-diffusion-3-medium-diffusers") }
     var prompt by rememberSaveable { mutableStateOf("") }
     var negativePrompt by rememberSaveable { mutableStateOf("") }
-    var tokenDraft by rememberSaveable { mutableStateOf("") }
+    var tokenDraft by remember { mutableStateOf("") }
     var resolution by rememberSaveable { mutableIntStateOf(768) }
     var steps by rememberSaveable { mutableIntStateOf(28) }
     var guidance by rememberSaveable { mutableFloatStateOf(3.5f) }
@@ -94,7 +95,7 @@ fun ImageStudioScreen(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { tokenDraft = ""; onBack() }) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper)
             }
             Column(Modifier.weight(1f)) {
@@ -154,7 +155,7 @@ fun ImageStudioScreen(
                             fontSize = 8.sp,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { showTokenEntry = !showTokenEntry }) {
+                        TextButton(onClick = { if (showTokenEntry) tokenDraft = ""; showTokenEntry = !showTokenEntry }) {
                             Text(if (showTokenEntry) "CLOSE" else if (state.isTokenConfigured) "REPLACE TOKEN" else "ADD TOKEN", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp)
                         }
                     }

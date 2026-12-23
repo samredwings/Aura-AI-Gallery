@@ -52,6 +52,27 @@ jobs:
           bash tools/check-kotlin-integrity.sh
       - name: Verify tag-derived release version policy
         run: bash tools/test-release-version.sh
+      - name: Run Python contract guard tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v \
+            tools/test_compose_string_resources.py \
+            tools/test_workflow_action_pins.py \
+            tools/test_database_sql_escaping.py
+      - name: Validate added Compose string resources on pull requests
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${PR_BASE_SHA:-}" || -z "${PR_HEAD_SHA:-}" ]]; then
+            echo "::error::Missing trusted pull request base/head SHA for Compose string resource check."
+            exit 1
+          fi
+          python3 tools/check_compose_string_resources.py "$PR_BASE_SHA" "$PR_HEAD_SHA"
       - name: Install FFmpeg and Pillow for media contract tests
         run: |
           sudo apt-get update

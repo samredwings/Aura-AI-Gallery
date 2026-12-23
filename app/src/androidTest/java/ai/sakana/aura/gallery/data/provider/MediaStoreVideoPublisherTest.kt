@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,29 @@ class MediaStoreVideoPublisherTest {
     }
 
     @Test
+    fun rejectsAnFtypHeaderWithoutAPlayableVideoTrack() = runBlocking {
+        val source = sourceFile(
+            byteArrayOf(
+                0, 0, 0, 24, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
+                'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
+            ) + ByteArray(4_096) { (it % 251).toByte() },
+        )
+        var rejected = false
+        try {
+            MediaStoreVideoPublisher(context).save(
+                sourceFile = source,
+                displayName = "Aura_Invalid_MediaStore.mp4",
+                relativePath = "Movies/Aura AI Generated",
+            )
+        } catch (_: IOException) {
+            rejected = true
+        } finally {
+            source.delete()
+        }
+        assertTrue("An MP4 signature alone must not pass playability validation", rejected)
+    }
+
+    @Test
     fun editedVideoUsesTheVideoStudioFolderAndTitle() = runBlocking {
         val bytes = validMp4Bytes()
         val source = sourceFile(bytes)
@@ -137,8 +161,6 @@ class MediaStoreVideoPublisherTest {
             writeBytes(bytes)
         }
 
-    private fun validMp4Bytes(): ByteArray = byteArrayOf(
-        0, 0, 0, 24, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
-        'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
-    ) + ByteArray(4_096) { (it % 251).toByte() }
+    private fun validMp4Bytes(): ByteArray =
+        context.assets.open("publisher-test-fixture.mp4").use { it.readBytes() }
 }
