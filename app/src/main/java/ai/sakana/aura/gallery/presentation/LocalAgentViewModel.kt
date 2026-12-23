@@ -54,6 +54,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -162,6 +163,7 @@ class LocalAgentViewModel @Inject constructor(
         sendPrompt = ::sendModelMessage,
     )
     private var activeTurnJob: Job? = null
+    private var activeApprovalJob: Job? = null
     private var activeOperationJobId: String? = null
     private var modelIdleUnloadJob: Job? = null
     @Volatile private var unloadAfterCurrentTurnReason: AgentModelUnloadReason? = null
@@ -806,12 +808,16 @@ class LocalAgentViewModel @Inject constructor(
     private fun cancelActiveTurnForMemoryPressure() {
         val activeJob = activeTurnJob
         activeTurnJob = null
-        val operationToCancel = if (activeJob != null) activeOperationJobId.also { activeOperationJobId = null } else null
+        val approvalJob = activeApprovalJob
+        activeApprovalJob = null
+        val hasActiveWork = activeJob != null || approvalJob != null
+        val operationToCancel = if (hasActiveWork) activeOperationJobId.also { activeOperationJobId = null } else null
         activeJob?.cancel(CancellationException("Aura Agent generation cancelled to release memory."))
+        approvalJob?.cancel(CancellationException("Aura Agent approved actions cancelled to release memory."))
         modelIdleUnloadJob?.cancel()
         unloadAfterCurrentTurnReason = AgentModelUnloadReason.MEMORY_PRESSURE
         _state.update { current ->
-            if (activeJob == null) {
+            if (!hasActiveWork) {
                 current.copy(
                     isModelReady = false,
                     isLoadingModel = false,
@@ -819,13 +825,14 @@ class LocalAgentViewModel @Inject constructor(
                 )
             } else {
                 current.copy(
-                    isThinking = false,
+                    isThinking = current.pendingActions.isNotEmpty(),
                     isGeneratingResponse = false,
                     isModelReady = false,
                     isLoadingModel = false,
                     isRetrying = false,
                     streamingMessage = null,
                     isProcessingPendingActions = false,
+                    modelError = "Aura stopped active work to release device memory. Check operation history before retrying.",
                     modelRuntimeStatus = "Unloaded · Android memory pressure",
                 )
             }
@@ -869,11 +876,17 @@ class LocalAgentViewModel @Inject constructor(
 
     /** Consumes a proposal only after the user taps Approve. Restored rows never execute themselves. */
     fun approvePendingActions(onApproved: suspend (List<PendingAgentAction>) -> Unit) {
-        if (_state.value.pendingActions.isEmpty() || _state.value.isProcessingPendingActions) return
+        if (
+            _state.value.pendingActions.isEmpty() ||
+            _state.value.isProcessingPendingActions ||
+            activeApprovalJob?.isActive == true
+        ) return
         val operationJobId = activeOperationJobId?.takeUnless { operationJobStore.get(it)?.status?.isTerminal == true }
             ?: operationJobStore.start("AGENT_ACTION", message = "Executing user-approved Aura actions").also { activeOperationJobId = it }
-        _state.update { it.copy(isProcessingPendingActions = true, modelError = null) }
-        viewModelScope.launch {
+        _state.update {
+            it.copy(isProcessingPendingActions = true, isGeneratingResponse = true, modelError = null)
+        }
+        val approvalJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions", preserveError = true)
             try {
                 chatHistoryReady.await()
@@ -903,8 +916,9 @@ class LocalAgentViewModel @Inject constructor(
                     current.copy(
                         pendingActions = emptyList(),
                         isProcessingPendingActions = false,
-                        // Keep the composer locked until the approved tool results return.
+                        // The composer shows Stop while this separately scoped action batch runs.
                         isThinking = approved.isNotEmpty(),
+                        isGeneratingResponse = approved.isNotEmpty(),
                         modelError = when {
                             approved.isEmpty() -> "These actions are no longer available. Ask Aura to prepare them again."
                             rejectedEditJobs > 0 -> "Some edit actions could not be approved and were safely skipped."
@@ -922,7 +936,7 @@ class LocalAgentViewModel @Inject constructor(
                         isGeneratingResponse = false,
                         streamingMessage = null,
                         modelError = if (current.pendingActions.isEmpty()) {
-                            "Approval was cancelled. Check operation history and review the gallery before retrying."
+                            "Approval was cancelled. Some approved actions may already have completed; check operation history before retrying."
                         } else {
                             current.modelError
                         },
@@ -942,12 +956,19 @@ class LocalAgentViewModel @Inject constructor(
                         pendingActions = remaining,
                         isProcessingPendingActions = false,
                         isThinking = remaining.isNotEmpty(),
+                        isGeneratingResponse = false,
+                        streamingMessage = null,
                         modelError = error.message
                             ?: "Aura couldn't finish approval. Check operation history before retrying; the action may not have run.",
                     )
                 }
             }
         }
+        activeApprovalJob = approvalJob
+        approvalJob.invokeOnCompletion {
+            if (activeApprovalJob === approvalJob) activeApprovalJob = null
+        }
+        approvalJob.start()
     }
 
     /** Explicitly discards an unapproved proposal without running any of its tools. */
@@ -994,6 +1015,26 @@ class LocalAgentViewModel @Inject constructor(
 
     /** Stops the active native generation and recreates the local session for the next turn. */
     fun stopGeneration() {
+        val approvalJob = activeApprovalJob?.takeIf { it.isActive }
+        if (approvalJob != null) {
+            activeApprovalJob = null
+            activeOperationJobId?.let {
+                operationJobStore.cancel(it, "Aura Agent approved action execution stopped by user")
+            }
+            activeOperationJobId = null
+            approvalJob.cancel(CancellationException("Aura Agent approved action execution stopped by user."))
+            _state.update { current ->
+                current.copy(
+                    isThinking = current.pendingActions.isNotEmpty(),
+                    isGeneratingResponse = false,
+                    isProcessingPendingActions = false,
+                    streamingMessage = null,
+                    modelError = "Approved actions stopped. Some may have completed; check operation history before retrying.",
+                )
+            }
+            return
+        }
+
         val job = activeTurnJob ?: return
         activeTurnJob = null
         activeOperationJobId?.let { operationJobStore.cancel(it, "Aura Agent generation stopped") }
@@ -1632,6 +1673,8 @@ class LocalAgentViewModel @Inject constructor(
         context.unregisterComponentCallbacks(memoryCallbacks)
         modelIdleUnloadJob?.cancel()
         activeTurnJob?.cancel()
+        activeApprovalJob?.cancel()
+        activeApprovalJob = null
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.LOCAL_LLM.id}")
             .removeObserver(llmDownloadObserver)
         workManager.getWorkInfosForUniqueWorkLiveData("aura-local-model-${AgentModelCatalog.INPAINTING.id}")
