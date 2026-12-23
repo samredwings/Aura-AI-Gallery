@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 20 December 2026
+**Last reconciled:** 24 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -9,10 +9,19 @@ This roadmap describes the current Android source, not the historic account bran
 ## Current repository and CI status
 
 - Repair work is committed directly to `main`; do not create a new branch for each commit. Keep each repair wave scoped, tested and documented.
-- Current code checkpoint: [`73fd446e8c47b9b662bbeb96d7aec14435b26fce`](https://github.com/samredwings/Aura-AI-Gallery/commit/73fd446e8c47b9b662bbeb96d7aec14435b26fce). Android verification run [#674](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50616139941) was queued for that exact SHA; do not treat an earlier SHA's pass as verification of later commits.
+- Current code checkpoint: [`279c326cc26be91660c98c2781c697b60b45fc00`](https://github.com/samredwings/Aura-AI-Gallery/commit/279c326cc26be91660c98c2781c697b60b45fc00). Remediation PRs [#26](https://github.com/samredwings/Aura-AI-Gallery/pull/26) and [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) are merged. Exact-SHA Android verification [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain verification [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) both passed on this commit.
 - The workflow runs source integrity, Colab contract suites (including FFmpeg speed-ramp/PiP and inpaint-region tests), Kotlin compilation, unit tests, lint, Roborazzi visual baselines, universal debug packaging and minified release/R8 checks. Release verification checks ONNX JNI wrapper descriptors in minified DEX, confirms the ORT telemetry provider is absent, and keeps R8 mapping files as private workflow artifacts.
-- Build configuration: JDK 21 in CI, Java 17 source/target compatibility, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The built-in Local Agent model is Qwen3.5 0.8B.
+- Build configuration: JDK 21 in CI, Java 17 source/target compatibility, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v21 and LiteRT-LM 0.20.1. The built-in Local Agent model is Qwen3.5 0.8B.
 - CI is not device acceptance. Interactive permission flows, real-device frame/memory/thermal behavior, labelled recognition/edit quality, compatible-device Qwen inference, live Colab and Hugging Face provider behavior, ONNX network capture and signed store-ready publication remain open.
+
+## 24 December 2026 — AURA-11/AURA-12 integration and exact-main verification
+
+- Merged PR #27 adds AURA-11 device snapshot/evidence/gfxinfo tooling and AURA-12 strict Gradle dependency verification, resolved CycloneDX SBOM, OSV scanning, license extraction and dependency-delta policy checks. PR #26 supplies the preceding security/media, backup/recovery and CI contract remediation.
+- Android run #719 passed on exact main SHA `279c326cc26be91660c98c2781c697b60b45fc00`: compile/test/lint, Roborazzi baselines, debug/release APK/AAB checks, Room schemas v7/v15/v18/v19/v20/v21, API 35 migration instrumentation and API 34/API 36 instrumentation.
+- Supply-chain run #9 passed on the same SHA, including supply-chain policy/evidence tests, strict Gradle dependency verification, resolved CycloneDX generation, license extraction, OSV scan and evidence upload.
+- The main aggregate OSV inventory contains 84 package/version records (2 critical, 38 high, 40 medium, 4 low). This is not a runtime reachability determination or release clearance. The two critical Netty records and other configuration-specific findings remain subject to dependency-path and packaging triage. Gradle dependency locking/reviewed lockfiles are not yet implemented.
+- AURA-11 tooling is integrated; physical PERF-01/MEM/permission/Agent/provider/network/accessibility/backup/signing acceptance remains external and open. The historical API 35 emulator scroll benchmark still misses the 95%-within-16-ms gate and cannot substitute for physical-device evidence.
+
 
 
 ## 20 December 2026 — Cross-audit remediation
@@ -40,14 +49,14 @@ This roadmap describes the current Android source, not the historic account bran
 **Status: Done with evidence for the current Android build pipeline.**
 
 - [x] Keep a checked-in Gradle 8.13 wrapper.
-- [x] Build the Android application with AGP 8.13.2, Kotlin 2.3.20 and JDK 17.
+- [x] Build the Android application with AGP 8.13.2 and Kotlin 2.3.20; use JDK 21 in CI with Java 17 bytecode compatibility.
 - [x] Use one :app module, Hilt, Jetpack Compose and Room.
 - [x] Keep the application ID ai.sakana.aura.gallery and SDK floor at API 26.
 - [x] Add GitHub Actions build, lint, unit-test, debug APK and minified release APK jobs.
 - [x] Upload universal and ARM64 debug APK artifacts from pull requests and main pushes (14-day retention).
 - [x] Add a tag-triggered signed-release workflow; GitHub signing secrets and first tagged release remain required for publication.
 - [x] Generate the Android version code/name from the GitHub Actions run number with a local development fallback.
-- [x] Commit the authentic Room v7 migration baseline and current generated Room schema v18; retain historical v7 and v11–v17 snapshots needed by migration tests.
+- [x] Commit the authentic Room v7 migration baseline and current generated Room schema v21; retain intermediate versioned snapshots required by migration tests.
 - [x] Make CI fail when schema generation changes a tracked snapshot or produces an uncommitted schema.
 
 The main-push verification workflow builds a minified unsigned release APK for R8 validation. The ONNX release contract inspects minified DEX descriptors and merged manifest telemetry configuration. R8 mapping.txt is retained as a private workflow artifact, not a public GitHub Release asset. A separate version-tag workflow signs and publishes a release APK when the documented GitHub signing secrets are configured.
@@ -263,7 +272,7 @@ The current runtime gate uses `ActivityManager.MemoryInfo.totalMem`, `ActivityMa
 - [ ] Never claim fake IDs, mock media, simulated backup or untested success as working product behavior.
 - [x] Keep Room migrations explicit; no destructive migration fallback.
 - [ ] Never commit credentials, signing keys, private media or user tokens.
-- [x] Keep README, this roadmap and docs/PROJECT_PLAN.md aligned with the 3 December implementation changes; recheck after each subsequent feature commit.
+- [x] Keep README and this roadmap aligned with the active main source checkpoint and acceptance status; recheck after each subsequent integration wave.
 - [x] Retain obsolete account/build handoff records under `docs/archive/` as provenance, not active implementation instructions.
 - [ ] Commit and push completed work to main and verify the remote commit.
 

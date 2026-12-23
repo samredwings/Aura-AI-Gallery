@@ -1,6 +1,6 @@
 # Device and product acceptance plan (AURA-11)
 
-**Status as of 23 December 2026:** protocol and evidence tooling prepared; no physical-device, paid-provider, live Colab, network-capture, accessibility, backup/restore or signed-release acceptance has been performed in this work. The historical API 35 emulator benchmark remains unchanged and failed its target: `docs/performance/scrolling-1000-items-2026-12-13.md` records 0/2,146 frames within 16 ms. It is not physical-device evidence.
+**Status as of 24 December 2026:** AURA-11 protocol and evidence tooling are merged on main at `279c326cc26be91660c98c2781c697b60b45fc00`; evidence-validator, device-snapshot and gfxinfo analyzer tests passed in supply-chain run #9, and Android instrumentation passed in run #719. No physical-device, paid-provider, live Colab, network-capture, accessibility, second-device backup/restore or signed-release acceptance has been performed. The historical API 35 emulator benchmark remains unchanged and failed its target: `docs/performance/scrolling-1000-items-2026-12-13.md` records 0/2,146 frames within 16 ms. It is not physical-device evidence.
 
 Labels used below: **Implemented** means a script/schema exists; **CI-executed** means its test was run in CI; **Manual/external** means a human operator, physical phone, account or provider session is required. A generated report is not proof that a device test ran.
 

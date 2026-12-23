@@ -1,8 +1,14 @@
 # Supply-chain hardening (AURA-12)
 
-**Inspection source:** `samredwings/Aura-AI-Gallery` `main` at `29953a6c27807a91d6b4582ae890ca3d8de661e5`, inspected 23 December 2026. The original inventory/scan is preserved as a historical record at that source tree. The follow-on candidate subsequently passed Android and supply-chain CI on `a09cce0`; the current Guava/protobuf remediation requires its own exact-SHA CI run before merge.
+**Original inspection source:** `samredwings/Aura-AI-Gallery` `main` at `29953a6c27807a91d6b4582ae890ca3d8de661e5`, inspected 23 December 2026. This is historical provenance for the initial inventory. The AURA-11/AURA-12 integration is now merged through PR [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) at main SHA `279c326cc26be91660c98c2781c697b60b45fc00`; exact-main Android run [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain run [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) both passed.
 
 Labels: **Finding** = observed in source or a real scanner/build result; **Implemented** = script/config/report exists in the proposed integration; **Locally verified** = command was actually run in an isolated checkout; **External/CI pending** = not yet run by GitHub Actions after integration.
+
+## Current main integration and verification — 24 December 2026
+
+The AURA-12 controls described below are merged on `main` at `279c326cc26be91660c98c2781c697b60b45fc00`. Supply-chain run #9 passed its exact-SHA policy/evidence tests, strict Gradle dependency verification, CycloneDX generation, license extraction and OSV scan. The Android run #719 also passed on that same commit, including the Room v21 schema gate and API 35/34/36 emulator instrumentation.
+
+The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records remain documented for explicit triage. Dependency locking and reviewed lockfiles remain a separate unimplemented follow-up.
 
 ## Repository and toolchain findings
 
@@ -59,14 +65,14 @@ Both completed successfully on Gradle 8.13/JDK 21. The JSON SBOM was CycloneDX 1
 
 ### 3. Exact-SBOM vulnerability scan (baseline finding, not release clearance)
 
-OSV-Scanner **2.8.1** was built from the pinned upstream source commit `1ee9155198d8701459969e99cf07c9520a7f2111` (the v2.8.1 release commit) and run against that generated SBOM. This local research run used Go auto-toolchain selection; the candidate GitHub workflow instead downloads the official Linux release binary and verifies it against the release `SHA256SUMS` file:
+OSV-Scanner **2.8.1** was built from the pinned upstream source commit `1ee9155198d8701459969e99cf07c9520a7f2111` (the v2.8.1 release commit) and run against that generated SBOM. This local research run used Go auto-toolchain selection; the merged GitHub workflow downloads the official Linux release binary and verifies it against the release `SHA256SUMS` file:
 
 ```bash
 osv-scanner scan --format json -L build/reports/cyclonedx/bom.json \
   > build/reports/osv/current-raw.json
 ```
 
-**Current candidate scan after runtime remediation:** 84 package/version vulnerability records, 42 unique advisory IDs; severity records: 2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW. The two CRITICAL records remain GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` versions 4.1.93.Final and 4.1.110.Final. The exact machine-readable report is in the workflow artifact; read it together with this summary.
+**Current main-branch aggregate scan after runtime remediation:** 84 package/version vulnerability records, 42 unique advisory IDs; severity records: 2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW. The two CRITICAL records remain GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` versions 4.1.93.Final and 4.1.110.Final. The exact machine-readable report is in the workflow artifact; read it together with this summary.
 
 **Release-runtime fixes applied:** `releaseRuntimeClasspath` now resolves `com.google.guava:guava:33.7.2-android` (instead of 33.5.0-android) and `com.google.protobuf:protobuf-javalite:4.27.5` (instead of 4.26.1). These are the patched releases for CVE-2026-102554 and CVE-2024-7254 respectively. The Guava advisory remains visible in the aggregate SBOM for older `*-jre` versions 32.0.1, 33.2.1 and 33.3.1; the protobuf advisory remains for `protobuf-java` and `protobuf-kotlin` 3.24.4. `dependencyInsight` confirmed those are not the selected Guava/protobuf-javalite coordinates on Aura's release runtime graph. They remain build/test/other-configuration triage, not a claim that the full aggregate SBOM is vulnerability-free.
 

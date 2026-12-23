@@ -1,16 +1,25 @@
 # AURA-11 / AURA-12 integration status
 
-**Date:** 23 December 2026  
+**Date:** 24 December 2026  
 **Repository:** `samredwings/Aura-AI-Gallery`  
-**Source reviewed:** `29953a6c27807a91d6b4582ae890ca3d8de661e5`  
-**Scope:** Perplexity handoff AURA-11 and AURA-12. This document describes the candidate deliverables and tests completed in an isolated checkout. The candidate has not been merged to `main`; GitHub Actions for the exact integration commit remain the authoritative verification. The generated 423,255-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
+**Current main source:** `279c326cc26be91660c98c2781c697b60b45fc00`  
+**Scope:** Perplexity handoff AURA-11 and AURA-12. PR [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) merged this integration into `main` as commit `279c326cc26be91660c98c2781c697b60b45fc00`. Android run [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain run [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) both passed on that exact SHA. The generated 423,255-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
 
 ## Summary
 
-- AURA-11: repeatable physical-device acceptance protocol, device snapshot capture, raw gfxinfo framestats percentile analyzer, evidence schema and strict evidence validator are prepared. Physical-device and external acceptance remain **not run**.
-- AURA-12: strict Gradle dependency verification metadata, resolved CycloneDX SBOM generation, OSV scanning, conservative license map, delta-aware policy checks and a separate least-privilege dependency workflow are prepared. The resolved scan found existing baseline findings that require component-level triage.
-- The original AURA-11/AURA-12 bundle does not modify Android production Kotlin/Java, provider, Room, backup source or `release.yml`. The combined PR also carries a narrow `android.yml` CI retry for the pinned SFace model fetch.
+- AURA-11: the physical-device acceptance protocol, device snapshot capture, raw gfxinfo framestats percentile analyzer, evidence schema and strict evidence validator are merged. Their automated tests passed in supply-chain run #9. Physical-device and other external acceptance remain **not run**.
+- AURA-12: strict Gradle dependency verification metadata, resolved CycloneDX SBOM generation, OSV scanning, conservative license map, delta-aware policy checks and the least-privilege dependency workflow are merged. The exact-main supply-chain workflow passed; its aggregate scan still reports 84 package/version findings requiring configuration and reachability triage.
+- PR #27 also updates Android CI with a checksum-verified retry for the pinned SFace model fetch and updates Room schema verification/upload from v20 to v21.
 - No API token, keystore, signing credential, R8 mapping or private user media is included.
+
+## Merged-main verification — 24 December 2026
+
+| Gate | Exact source | Result |
+|---|---|---|
+| Android verification run [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) | `279c326cc26be91660c98c2781c697b60b45fc00` | Passed: compile/test/lint, Roborazzi baselines, APK/AAB checks, Room v7/v15/v18/v19/v20/v21 checks, API 35 Room migration instrumentation, API 34 instrumentation and API 36 instrumentation. |
+| Supply-chain run [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) | `279c326cc26be91660c98c2781c697b60b45fc00` | Passed: supply-chain/evidence/action-pin tests, strict Gradle verification, CycloneDX SBOM generation, license extraction, OSV scan and artifact upload. |
+
+The main-branch OSV scan normalized **84 package/version records** (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). This is an aggregate dependency-configuration inventory, not proof that each finding is packaged in the release APK or reachable at runtime. The two CRITICAL records are GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` 4.1.93.Final and 4.1.110.Final. Keep the finding list visible and complete component/configuration/variant/dependency-path/packaging/reachability triage; do not suppress findings merely to make CI green.
 
 ## Exact local verification results
 
@@ -35,7 +44,7 @@ The first strict Android validation attempt exposed missing checksums for AAPT2 
 
 The PR #27 GitHub Actions runs exposed missing metadata-only records for Guava parent POMs, Jackson parent/BOM/dataformats POMs, JUnit BOM module descriptors, the Android AAPT2 JAR/POM, and kotlinx-coroutines BOM POMs 1.10.2 and 1.6.4. These came from KSP/AGP detached configurations, the CycloneDX init-script classpath and Android's unified test-platform configuration. The final metadata was regenerated from the exact `:app:cyclonedxDirectBom` / `cyclonedxBom` task graph in a clean Gradle cache; hashes were resolved from downloaded artifacts and strict verification remains enabled.
 
-The restored XML is now 423,255 bytes and the compressed archive is pinned by `restore_gradle_verification_metadata.py`. The supply-chain regression test asserts all 22 CI-observed artifact hashes, including the two coroutines BOMs, Guava 33.7.2 Android artifacts/POM, and protobuf 4.27.5 artifacts/POM; it reads the compressed archive directly and does not depend on workflow step ordering. Clean-cache strict validation passed for `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, `:app:verifyRoborazziDebug`, `:app:compileDebugAndroidTestKotlin`, `:app:cyclonedxDirectBom`, and `cyclonedxBom`. Separate strict runs also passed `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease`. The follow-on exact-head Android and supply-chain GitHub Actions checks for commit `a09cce0` passed, including all 87 Room/emulator instrumentation tests and the 87-test API 34 and API 36 matrix suites.
+The restored XML is now 423,255 bytes and the compressed archive is pinned by `restore_gradle_verification_metadata.py`. The supply-chain regression test asserts all 22 CI-observed artifact hashes, including the two coroutines BOMs, Guava 33.7.2 Android artifacts/POM, and protobuf 4.27.5 artifacts/POM; it reads the compressed archive directly and does not depend on workflow step ordering. Clean-cache strict validation passed for `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, `:app:verifyRoborazziDebug`, `:app:compileDebugAndroidTestKotlin`, `:app:cyclonedxDirectBom`, and `cyclonedxBom`. Separate strict runs also passed `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease`. The follow-on exact-head Android and supply-chain checks on predecessor `a09cce0` passed. The authoritative post-merge evidence is the exact-main Android run #719 and supply-chain run #9 recorded above.
 
 The Android publisher instrumentation fixture lookup was corrected: the MP4 test asset lives in the instrumentation APK, so the test now opens it through `InstrumentationRegistry.getInstrumentation().context` rather than the target app context. The hosted API 35 Room/migration emulator job completed 87/87 tests with zero failures; API 34 and API 36 matrix jobs each completed 87/87 tests with zero failures. The instrumentation diagnostics parser was also corrected so the substring `Message:` in a passing test name cannot be mistaken for a UTP error field.
 
@@ -64,8 +73,8 @@ The workflow deliberately treats the current main findings as baseline evidence.
 4. TalkBack/accessibility; install/update; encrypted backup/restore on a second device.
 5. Signed APK/AAB verification with the authorized release key owner; R8 mapping remains private.
 6. Gradle dependency locking and reviewed lockfiles (proposed but not implemented).
-7. Hosted CI passed on predecessor `a09cce0`; the commit containing the new Guava/protobuf constraints and verification metadata must receive its own exact-SHA Android and supply-chain runs before merge.
+7. Exact-main Android run #719 and supply-chain run #9 passed on merged SHA `279c326cc26be91660c98c2781c697b60b45fc00`; continue to require exact-SHA CI after each later main commit.
 
 ## Integration constraint
 
-The original master plan keeps `main` as the single integration branch and requires an exact source SHA plus its own GitHub Actions run after each accepted wave. This candidate must be committed as one atomic AURA-11/AURA-12 wave, then the new main SHA and associated Android + supply-chain runs must be recorded. Do not claim release readiness while any external gate above remains open.
+The integration policy keeps `main` as the single integration branch and requires an exact source SHA plus its own GitHub Actions run after each accepted wave. This AURA-11/AURA-12 wave is merged on `main` at `279c326cc26be91660c98c2781c697b60b45fc00`; Android run #719 and supply-chain run #9 passed on that exact SHA. Do not claim release readiness while any external gate above remains open.
