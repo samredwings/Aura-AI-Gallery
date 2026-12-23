@@ -8,14 +8,19 @@ class EditorCropRulesTest {
     @Test
     fun movingFreeformSelectionKeepsItsSizeAndClampsToImageBounds() {
         val initial = NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.8f)
-        assertEquals(
-            NormalizedCropRect(0.4f, 0.4f, 1f, 1f),
-            EditorCropRules.moveFreeformCrop(initial, 0.5f, 0.5f),
-        )
-        assertEquals(
-            NormalizedCropRect(0f, 0f, 0.6f, 0.6f),
-            EditorCropRules.moveFreeformCrop(initial, -0.5f, -0.5f),
-        )
+        val movedToBottomRight = EditorCropRules.moveFreeformCrop(initial, 0.5f, 0.5f)
+            ?: error("A valid crop should remain movable.")
+        assertEquals(0.4f, movedToBottomRight.left, 0.0001f)
+        assertEquals(0.4f, movedToBottomRight.top, 0.0001f)
+        assertEquals(1f, movedToBottomRight.right, 0.0001f)
+        assertEquals(1f, movedToBottomRight.bottom, 0.0001f)
+
+        val movedToTopLeft = EditorCropRules.moveFreeformCrop(initial, -0.5f, -0.5f)
+            ?: error("A valid crop should remain movable.")
+        assertEquals(0f, movedToTopLeft.left, 0.0001f)
+        assertEquals(0f, movedToTopLeft.top, 0.0001f)
+        assertEquals(0.6f, movedToTopLeft.right, 0.0001f)
+        assertEquals(0.6f, movedToTopLeft.bottom, 0.0001f)
         assertNull(EditorCropRules.moveFreeformCrop(initial, Float.NaN, 0f))
     }
 
