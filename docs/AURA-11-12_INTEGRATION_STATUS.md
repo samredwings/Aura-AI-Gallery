@@ -3,7 +3,7 @@
 **Date:** 23 December 2026  
 **Repository:** `samredwings/Aura-AI-Gallery`  
 **Source reviewed:** `29953a6c27807a91d6b4582ae890ca3d8de661e5`  
-**Scope:** Perplexity handoff AURA-11 and AURA-12. This document describes the candidate deliverables and tests completed in an isolated checkout. The candidate has not been merged to `main`; GitHub Actions for the exact integration commit remain the authoritative verification. The generated 420,462-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
+**Scope:** Perplexity handoff AURA-11 and AURA-12. This document describes the candidate deliverables and tests completed in an isolated checkout. The candidate has not been merged to `main`; GitHub Actions for the exact integration commit remain the authoritative verification. The generated 422,461-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
 
 ## Summary
 
@@ -35,7 +35,9 @@ The first strict Android validation attempt exposed missing checksums for AAPT2 
 
 The first PR #27 GitHub Actions runs exposed missing metadata-only records for Guava parent POMs, Jackson parent/BOM/dataformats POMs, JUnit BOM module descriptors, and the Android AAPT2 JAR/POM. These came from the KSP/AGP detached configuration and the CycloneDX init-script classpath. The checksums were taken from the artifacts resolved into a clean Gradle cache and added as ordinary SHA-256 verification entries; strict verification remains enabled and no artifacts were trusted wholesale.
 
-The restored XML is now 420,462 bytes and the compressed archive is pinned by `restore_gradle_verification_metadata.py`. The supply-chain regression test asserts all 13 CI-observed artifact hashes. Clean-cache strict validation passed for `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, `:app:verifyRoborazziDebug`, `:app:compileDebugAndroidTestKotlin`, and `cyclonedxBom`. Separate strict runs also passed `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease`. These are local validation results; the corrective GitHub Actions runs for the follow-on commit are still required.
+The restored XML is now 420,462 bytes and the compressed archive is pinned by `restore_gradle_verification_metadata.py`. The supply-chain regression test asserts all 14 CI-observed artifact hashes, including `kotlinx-coroutines-bom-1.10.2.pom`; it reads the compressed archive directly and does not depend on workflow step ordering. Clean-cache strict validation passed for `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, `:app:verifyRoborazziDebug`, `:app:compileDebugAndroidTestKotlin`, and `cyclonedxBom`. Separate strict runs also passed `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease`. These are local validation results; the corrective GitHub Actions runs for the follow-on commit are still required.
+
+The Android publisher instrumentation fixture lookup was also corrected: the MP4 test asset lives in the instrumentation APK, so the test now opens it through `InstrumentationRegistry.getInstrumentation().context` rather than the target app context. The instrumented test APK was rebuilt locally and its archive was inspected to confirm `assets/publisher-test-fixture.mp4` is packaged. The connected emulator suite was not run in this sandbox because no Android emulator/device is attached; the updated exact-SHA GitHub Actions run remains required to prove the three former MediaStore test failures are resolved.
 
 ## Vulnerability scan interpretation
 

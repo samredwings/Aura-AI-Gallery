@@ -143,7 +143,8 @@ class SupplyChainPolicyTests(unittest.TestCase):
 
     def test_verification_metadata_covers_artifacts_seen_on_ci_runners(self):
         namespace = {"gradle": "https://schema.gradle.org/dependency-verification"}
-        root = ET.parse(ROOT / "gradle/verification-metadata.xml").getroot()
+        with gzip.open(ROOT / "gradle/verification-metadata.xml.gz", "rb") as metadata:
+            root = ET.parse(metadata).getroot()
         recorded = {}
         for artifact in root.findall(".//gradle:artifact", namespace):
             checksum = artifact.find("gradle:sha256", namespace)
@@ -163,6 +164,7 @@ class SupplyChainPolicyTests(unittest.TestCase):
             "junit-bom-6.1.3.module": "9f5d57dadcfa07f7b38efcfb22b052ece188922a1df76b5a98e44a1df7a7701b",
             "aapt2-8.13.2-14304508-linux.jar": "839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6",
             "aapt2-8.13.2-14304508.pom": "7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112",
+            "kotlinx-coroutines-bom-1.10.2.pom": "faf0c6538e53ddc0499a63664d8e763c216580b2e18e722ccbdf1b431a6afe26",
         }
         for filename, expected_sha256 in required.items():
             with self.subTest(artifact=filename):
