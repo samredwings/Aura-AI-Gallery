@@ -152,6 +152,34 @@ internal fun AuraEditorScreen(
         freeformRight = rect.right
         freeformBottom = rect.bottom
     }
+    fun rotateCrop(clockwise: Boolean) {
+        val nextRotation = EditorCropRules.normalizeRotation(rotationDegrees + if (clockwise) 90 else -90)
+        rotationDegrees = nextRotation
+        if (freeformCropEnabled) {
+            val rotatedSelection = if (clockwise) {
+                NormalizedCropRect(
+                    left = 1f - freeformCropRect.bottom,
+                    top = freeformCropRect.left,
+                    right = 1f - freeformCropRect.top,
+                    bottom = freeformCropRect.right,
+                )
+            } else {
+                NormalizedCropRect(
+                    left = freeformCropRect.top,
+                    top = 1f - freeformCropRect.right,
+                    right = freeformCropRect.bottom,
+                    bottom = 1f - freeformCropRect.left,
+                )
+            }
+            updateCropSelection(rotatedSelection)
+        } else {
+            cropAspectRatio?.let { ratio ->
+                EditorCropPreviewRules.rotatedSourceSize(item.width, item.height, nextRotation)?.let { size ->
+                    EditorCropRules.centerCropNormalized(size.width, size.height, ratio)?.let(::updateCropSelection)
+                }
+            }
+        }
+    }
     var selectedAiTool by rememberSaveable(item.contentUri) { mutableStateOf("") }
     var activeToneTool by rememberSaveable(item.contentUri) { mutableStateOf(ToneTool.BRIGHTNESS) }
     var showPresetsPanel by rememberSaveable(item.contentUri) { mutableStateOf(false) }
@@ -401,10 +429,10 @@ internal fun AuraEditorScreen(
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Box(Modifier.weight(1f)) {
-                                    HairlineButton("↶ Rotate left", { rotationDegrees = EditorCropRules.normalizeRotation(rotationDegrees - 90) }, Modifier.fillMaxWidth())
+                                    HairlineButton("↶ Rotate left", { rotateCrop(clockwise = false) }, Modifier.fillMaxWidth())
                                 }
                                 Box(Modifier.weight(1f)) {
-                                    HairlineButton("Rotate right ↷", { rotationDegrees = EditorCropRules.normalizeRotation(rotationDegrees + 90) }, Modifier.fillMaxWidth())
+                                    HairlineButton("Rotate right ↷", { rotateCrop(clockwise = true) }, Modifier.fillMaxWidth())
                                 }
                             }
                             Text(
