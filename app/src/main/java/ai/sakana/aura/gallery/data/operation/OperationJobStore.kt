@@ -76,8 +76,8 @@ internal object OperationJobOutcomePolicy {
             status = OperationJobStatus.CANCELLED,
             updatedAtEpochMillis = nowEpochMillis,
             finishedAtEpochMillis = nowEpochMillis,
-            message = if (outcomes == null || outcomes.totalCount == 0) message else "$message. ${outcomes.summary()}",
-            error = outcomes?.takeIf { it.failedCount > 0 }?.encode(),
+            message = message,
+            error = outcomes?.takeIf { it.totalCount > 0 }?.encode(),
         )
     }
 }
