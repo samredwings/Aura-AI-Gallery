@@ -224,15 +224,17 @@ internal fun AuraEditorScreen(
         ) {
             // Fit the post-rotation image bounds into the viewport. The child is measured
             // in source orientation, then rotated around its center to these exact bounds.
-            val imageAspectRatio = rotatedCropSourceSize?.let {
-                it.width.toFloat() / it.height.toFloat()
-            } ?: (item.width.toFloat() / item.height.coerceAtLeast(1))
+            val isQuarterTurn = !compareOriginal &&
+                EditorCropRules.normalizeRotation(rotationDegrees) in setOf(90, 270)
+            val imageAspectRatio = if (isQuarterTurn) {
+                item.height.coerceAtLeast(1).toFloat() / item.width.coerceAtLeast(1)
+            } else {
+                item.width.coerceAtLeast(1).toFloat() / item.height.coerceAtLeast(1)
+            }
             val viewportAspectRatio = maxWidth.value / maxHeight.value.coerceAtLeast(1f)
             val fitToHeight = viewportAspectRatio > imageAspectRatio
             val previewWidth = if (fitToHeight) maxHeight * imageAspectRatio else maxWidth
             val previewHeight = if (fitToHeight) maxHeight else maxWidth / imageAspectRatio
-            val isQuarterTurn = !compareOriginal &&
-                EditorCropRules.normalizeRotation(rotationDegrees) in setOf(90, 270)
             val sourceLayoutWidth = if (isQuarterTurn) previewHeight else previewWidth
             val sourceLayoutHeight = if (isQuarterTurn) previewWidth else previewHeight
 
