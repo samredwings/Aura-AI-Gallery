@@ -261,8 +261,15 @@ internal fun VideoEditorScreen(
             if (previewFrame != null && !previewFrame!!.isRecycled) {
                 val frame = previewFrame!!
                 val ratio = frame.width.toFloat() / max(1, frame.height).toFloat()
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).heightIn(min = 112.dp, max = 230.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(max = 230.dp)
+                            .aspectRatio(ratio, matchHeightConstraintsFirst = true),
+                    ) {
                         Image(
                             bitmap = frame.asImageBitmap(),
                             contentDescription = "Video frame at ${formatVideoTime(playheadMillis)}",
@@ -307,7 +314,11 @@ internal fun VideoEditorScreen(
                     }
                 }
             } else {
-                Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(12.dp)).background(AuraTokens.Surface1), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).heightIn(min = 112.dp, max = 230.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(AuraTokens.Surface1),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (frameError == null) CircularProgressIndicator(color = AuraTokens.Safelight)
                     else Text(frameError.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
                 }
