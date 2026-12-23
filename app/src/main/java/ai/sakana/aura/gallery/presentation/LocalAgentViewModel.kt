@@ -693,6 +693,12 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
+    /** Persists each approved tool as soon as it finishes, so cancellation retains partial outcomes. */
+    fun recordApprovedToolResult(tool: String, result: String) {
+        val operationJobId = activeOperationJobId ?: return
+        operationJobStore.recordAgentActionResults(operationJobId, listOf(tool to result))
+    }
+
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
         if (results.isEmpty()) return
         val operationJobId = activeOperationJobId?.takeUnless { operationJobStore.get(it)?.status?.isTerminal == true }
@@ -701,7 +707,7 @@ class LocalAgentViewModel @Inject constructor(
         activeTurnJob = modelScope.launch {
             try {
                 operationJobStore.markRunning(operationJobId, "Returning approved action results to Aura", preserveError = true)
-                operationJobStore.recordAgentActionResults(operationJobId, results)
+                // The dispatcher persisted each result as it completed. Do not count the batch twice.
                 chatHistoryReady.await()
                 bundledSkillsReady.await()
                 prepareConversationForTurn(currentUserPrompt = originalPrompt)
