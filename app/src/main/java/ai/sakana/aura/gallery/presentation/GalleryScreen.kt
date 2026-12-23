@@ -316,6 +316,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val duplicateReviewState by viewModel.duplicateReviewState.collectAsState()
     val exportProgress by viewModel.exportProgress.collectAsState()
     var destination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
+    var settingsReturnDestination by rememberSaveable { mutableStateOf(Destination.EXPLORE) }
     val photosGridState = rememberLazyGridState()
     var agentReturnDestination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
@@ -449,6 +450,11 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         destination = Destination.AGENT
     }
 
+    fun openSettings() {
+        settingsReturnDestination = destination.takeUnless { it == Destination.SETTINGS } ?: Destination.EXPLORE
+        destination = Destination.SETTINGS
+    }
+
     fun applyAgentNavigation(screen: String): String {
         when (screen.trim().lowercase(Locale.ROOT).replace(' ', '_')) {
             "photos", "library", "gallery", "favorites", "favourites", "videos" -> {
@@ -465,7 +471,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             "people" -> destination = Destination.PEOPLE
             "ai_sets", "sets" -> destination = Destination.AI_SETS
             "optimize", "duplicates" -> destination = Destination.OPTIMIZE
-            "settings" -> destination = Destination.SETTINGS
+            "settings" -> openSettings()
             "recently_deleted", "trash", "recycle_bin" -> showRecentlyDeleted = true
             "agent" -> openAgent(agentContextMedia ?: agentShortcutMedia)
             else -> error("Aura doesn't have a screen named $screen.")
@@ -774,7 +780,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     },
                     showTrashConfirmation = { pendingTrashItems = it },
                     restoreFromTrash = { matches -> coroutineScope.launch { restoreItemsFromTrash(matches) } },
-                    openSettings = { destination = Destination.SETTINGS },
+                    openSettings = ::openSettings,
                     queueWebSearch = { pendingWebSearchQuery = it },
                     failEditJob = { actionId, message -> agentViewModel.failEditJob(actionId, message) },
                 ),
@@ -1135,7 +1141,11 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     }
 
     BackHandler(enabled = destination != Destination.PHOTOS) {
-        GalleryDestinationNavigation.backTarget(destination, agentReturnDestination)?.let { destination = it }
+        GalleryDestinationNavigation.backTarget(
+            destination = destination,
+            agentReturnDestination = agentReturnDestination,
+            settingsReturnDestination = settingsReturnDestination,
+        )?.let { destination = it }
     }
 
     Scaffold(containerColor = AuraTokens.Void) { contentPadding ->
@@ -1240,7 +1250,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                             }
                         },
                         onRecentlyDeleted = { showRecentlyDeleted = true },
-                        onSettings = { destination = Destination.SETTINGS },
+                        onSettings = ::openSettings,
                     )
                 }
                 Destination.AGENT -> ScreenErrorBoundary(screenName = "Aura Agent", onRetry = { destination = agentReturnDestination }) {
@@ -1395,7 +1405,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     )
                 }
                 Destination.SETTINGS -> ScreenErrorBoundary(screenName = "Settings", errorMessage = error, onRetry = viewModel::refresh, onDismissError = viewModel::clearError) {
-                    SettingsScreen(context, visibleItems, onBack = { destination = Destination.EXPLORE })
+                    SettingsScreen(context, visibleItems, onBack = { destination = settingsReturnDestination })
                 }
             }
             // One direct Agent entry point is available across gallery destinations.
@@ -1493,7 +1503,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     showRecentlyDeleted = true
                 }
                 SheetNavigationRow(stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Outlined.Settings, selected = destination == Destination.SETTINGS) {
-                    destination = Destination.SETTINGS
+                    openSettings()
                     moreOpen = false
                 }
                 Spacer(Modifier.height(22.dp))
