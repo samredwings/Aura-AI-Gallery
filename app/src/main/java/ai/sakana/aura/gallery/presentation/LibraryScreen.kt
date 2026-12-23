@@ -275,6 +275,7 @@ internal fun LibraryScreen(
             }
             filtered.isEmpty() -> EmptyGallery(onChooseMedia)
             else -> DateGroupedMediaGrid(
+                modifier = Modifier.weight(1f),
                 gridState = gridState,
                 items = filtered,
                 refreshing = refreshing,
@@ -288,16 +289,88 @@ internal fun LibraryScreen(
         }
         if (selectedUris.isNotEmpty()) {
             val selectedItems = items.filter { it.contentUri in selectedUris }
-            Row(
-                Modifier.fillMaxWidth().background(AuraTokens.Surface2).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            val allFilteredSelected = filtered.isNotEmpty() &&
+                filtered.all { it.contentUri in selectedUris }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = AuraTokens.Surface2,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, AuraTokens.Hairline),
+                tonalElevation = 3.dp,
             ) {
-                Text("${selectedItems.size} selected", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { onShareSelected(selectedItems) }) { Text("Share") }
-                    TextButton(onClick = { onFavoriteSelected(selectedItems) }) { Text("Favorite") }
-                    TextButton(onClick = { onDeleteSelected(selectedItems) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${selectedItems.size} selected",
+                                color = AuraTokens.Paper,
+                                fontFamily = Manrope,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "Choose an action for the selected media",
+                                color = AuraTokens.PaperFaint,
+                                fontFamily = Manrope,
+                                fontSize = 8.sp,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                val changeItems = if (allFilteredSelected) {
+                                    filtered.filter { it.contentUri in selectedUris }
+                                } else {
+                                    filtered.filterNot { it.contentUri in selectedUris }
+                                }
+                                changeItems.forEach(onToggleSelected)
+                            },
+                        ) {
+                            Text(
+                                if (allFilteredSelected) "DESELECT VISIBLE" else "SELECT VISIBLE",
+                                color = AuraTokens.Safelight,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 8.sp,
+                            )
+                        }
+                        TextButton(
+                            onClick = { selectedItems.forEach(onToggleSelected) },
+                        ) {
+                            Text(
+                                "CLEAR",
+                                color = AuraTokens.PaperMuted,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 8.sp,
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { onShareSelected(selectedItems) }) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Share")
+                        }
+                        TextButton(onClick = { onFavoriteSelected(selectedItems) }) {
+                            Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Favorite")
+                        }
+                        TextButton(onClick = { onDeleteSelected(selectedItems) }) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
         }
@@ -339,6 +412,7 @@ internal fun DateGroupedMediaGrid(
     columnCount: Int = DEFAULT_GRID_COLUMNS,
     onColumnCountChange: (Int) -> Unit = {},
     gridState: LazyGridState = rememberLazyGridState(),
+    modifier: Modifier = Modifier,
 ) {
     val latestColumnCount by rememberUpdatedState(columnCount)
     val latestOnColumnCountChange by rememberUpdatedState(onColumnCountChange)
@@ -396,7 +470,7 @@ internal fun DateGroupedMediaGrid(
         onDispose { window?.let(PerformanceMetrics::stopScrollFrameMonitor) }
     }
     val groups = remember(items) { groupMediaByDate(items) }
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(GridDensityRules.clampColumns(columnCount)),
