@@ -61,6 +61,7 @@ import ai.sakana.aura.gallery.domain.editing.NormalizedVideoPoint
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlin.math.max
 
 private data class VideoPreviewInfo(
@@ -403,10 +404,85 @@ internal fun VideoEditorScreen(
             }
                 }
 
-                Column(
-                    modifier = Modifier.weight(0.48f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                Row(
+                    modifier = Modifier.weight(0.48f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Column(
+                        modifier = Modifier.width(102.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
+                        VideoEditOperation.entries.forEach { operation ->
+                            val selected = selectedOperation == operation
+                            Surface(
+                                onClick = {
+                                    selectedOperation = operation
+                                    strokes = emptyList()
+                                    activeStroke = emptyList()
+                                    if (operation == VideoEditOperation.AUDIO_REPLACE) {
+                                        startMillis = 0L
+                                        endMillis = durationMillis
+                                    }
+                                },
+                                color = if (selected) AuraTokens.Safelight.copy(alpha = 0.18f) else AuraTokens.Surface1,
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (selected) AuraTokens.Safelight else AuraTokens.Hairline,
+                                ),
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 9.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = when (operation) {
+                                            VideoEditOperation.TEXT_REMOVE, VideoEditOperation.TEXT_REPLACE -> Icons.Outlined.TextFields
+                                            VideoEditOperation.LIGHT_FIX -> Icons.Outlined.Brightness6
+                                            VideoEditOperation.RESTORE -> Icons.Outlined.DeleteSweep
+                                            VideoEditOperation.ENHANCE, VideoEditOperation.UPSCALE -> Icons.Outlined.AutoFixHigh
+                                            VideoEditOperation.SPEED_RAMP -> Icons.Outlined.Timelapse
+                                            VideoEditOperation.AUDIO_REPLACE -> Icons.Outlined.MusicNote
+                                            VideoEditOperation.PIP_OVERLAY -> Icons.Outlined.PictureInPictureAlt
+                                        },
+                                        contentDescription = null,
+                                        tint = if (selected) AuraTokens.Safelight else AuraTokens.PaperMuted,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                    Text(
+                                        operation.title,
+                                        color = if (selected) AuraTokens.Paper else AuraTokens.PaperMuted,
+                                        fontFamily = Manrope,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 2,
+                                        lineHeight = 10.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Text(
+                            selectedOperation.title.uppercase(),
+                            color = AuraTokens.Paper,
+                            fontFamily = Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        )
+                        Text(
+                            selectedOperation.description,
+                            color = AuraTokens.PaperMuted,
+                            fontFamily = Manrope,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                        )
                     if (durationMillis > 0L && selectedOperation != VideoEditOperation.AUDIO_REPLACE) {
                         Text("EDIT RANGE · ${formatVideoTime(startMillis)} — ${formatVideoTime(endMillis)}", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                         Text("Start", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp)
@@ -420,44 +496,6 @@ internal fun VideoEditorScreen(
                     } else if (durationMillis > 0L) {
                         Text("FULL VIDEO · SOUNDTRACK REPLACEMENT", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     }
-            Text("AI TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp, letterSpacing = 1.sp)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                VideoEditOperation.entries.forEach { operation ->
-                    val selected = selectedOperation == operation
-                    Surface(
-                        onClick = {
-                            selectedOperation = operation
-                            strokes = emptyList()
-                            activeStroke = emptyList()
-                            if (operation == VideoEditOperation.AUDIO_REPLACE) {
-                                startMillis = 0L
-                                endMillis = durationMillis
-                            }
-                        },
-                        color = if (selected) AuraTokens.Safelight.copy(alpha = 0.18f) else AuraTokens.Surface1,
-                        shape = RoundedCornerShape(9.dp),
-                    ) {
-                        Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(
-                                imageVector = when (operation) {
-                                    VideoEditOperation.TEXT_REMOVE, VideoEditOperation.TEXT_REPLACE -> Icons.Outlined.TextFields
-                                    VideoEditOperation.LIGHT_FIX -> Icons.Outlined.Brightness6
-                                    VideoEditOperation.RESTORE -> Icons.Outlined.DeleteSweep
-                                    VideoEditOperation.ENHANCE, VideoEditOperation.UPSCALE -> Icons.Outlined.AutoFixHigh
-                                    VideoEditOperation.SPEED_RAMP -> Icons.Outlined.Timelapse
-                                    VideoEditOperation.AUDIO_REPLACE -> Icons.Outlined.MusicNote
-                                    VideoEditOperation.PIP_OVERLAY -> Icons.Outlined.PictureInPictureAlt
-                                },
-                                contentDescription = null,
-                                tint = if (selected) AuraTokens.Safelight else AuraTokens.PaperMuted,
-                                modifier = Modifier.size(17.dp),
-                            )
-                            Text(operation.title, color = if (selected) AuraTokens.Paper else AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-            Text(selectedOperation.description, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp)
             if (sourceWidth > 0 && !sourceSizeSupported) {
                 Text("This source is ${sourceWidth}×${sourceHeight}. Colab supports source frames up to 2560 px per edge and 4.2 MP; choose a smaller video.", color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp)
             }
@@ -598,6 +636,7 @@ internal fun VideoEditorScreen(
                 }
             }
             Spacer(Modifier.height(18.dp))
+                    }
                 }
             }
         }
