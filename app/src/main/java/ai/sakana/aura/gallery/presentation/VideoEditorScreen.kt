@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.TextFields
@@ -385,7 +386,7 @@ internal fun VideoEditorScreen(
                         modifier = Modifier.size(36.dp),
                         enabled = playheadMillis > 0L,
                     ) {
-                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous frame", tint = AuraTokens.Paper)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Previous frame", tint = AuraTokens.Paper)
                     }
                     Slider(
                         modifier = Modifier.weight(1f),
@@ -398,7 +399,7 @@ internal fun VideoEditorScreen(
                         modifier = Modifier.size(36.dp),
                         enabled = playheadMillis < durationMillis,
                     ) {
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Next frame", tint = AuraTokens.Paper)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Next frame", tint = AuraTokens.Paper)
                     }
                 }
             }
