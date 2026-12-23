@@ -1163,6 +1163,16 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         selected = emptySet()
                     },
                     onDeleteSelected = { pendingTrashItems = it },
+                    customAlbums = visibleCustomAlbums,
+                    onAddToAlbum = { album, selectedItems ->
+                        album.customAlbumId?.let { albumId ->
+                            viewModel.replaceCustomAlbumMedia(
+                                albumId,
+                                (album.customMemberUris + selectedItems.map(MediaItem::contentUri)).distinct(),
+                            )
+                            selected = emptySet()
+                        }
+                    },
                     onChooseMedia = chooseMedia,
                     onRequestAccess = requestAccess,
                     onDismissError = viewModel::clearError,
