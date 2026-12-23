@@ -862,12 +862,12 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     /** Consumes a proposal only after the user taps Approve. Restored rows never execute themselves. */
-    fun approvePendingActions(onApproved: (List<PendingAgentAction>) -> Unit) {
+    fun approvePendingActions(onApproved: suspend (List<PendingAgentAction>) -> Unit) {
         if (_state.value.pendingActions.isEmpty() || _state.value.isProcessingPendingActions) return
         val operationJobId = activeOperationJobId?.takeUnless { operationJobStore.get(it)?.status?.isTerminal == true }
             ?: operationJobStore.start("AGENT_ACTION", message = "Executing user-approved Aura actions").also { activeOperationJobId = it }
         _state.update { it.copy(isProcessingPendingActions = true, modelError = null) }
-        modelScope.launch {
+        viewModelScope.launch {
             operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions", preserveError = true)
             try {
                 chatHistoryReady.await()
