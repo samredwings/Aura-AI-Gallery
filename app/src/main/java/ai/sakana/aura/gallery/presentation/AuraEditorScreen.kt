@@ -612,7 +612,7 @@ internal fun AuraEditorScreen(
                                 )
                             }
                             IconButton(onClick = { agentChatMinimized = true }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Outlined.Minimize, contentDescription = "Minimize Aura Agent", tint = AuraTokens.PaperMuted)
+                                Icon(Icons.Outlined.ExpandMore, contentDescription = "Minimize Aura Agent", tint = AuraTokens.PaperMuted)
                             }
                             IconButton(onClick = { showAgentChat = false }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Outlined.Close, contentDescription = "Close Aura Agent", tint = AuraTokens.PaperMuted)
