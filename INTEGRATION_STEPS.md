@@ -7,7 +7,7 @@ This bundle contains the new, isolated AURA-11/AURA-12 paths only. It does not r
 
 ## Required Gradle metadata file
 
-The SHA-256 Gradle verification metadata from the inspected repository tree is stored as `gradle/verification-metadata.xml.gz` to keep the transfer small. Its archive digest and the uncompressed 421,139-byte XML digest are pinned in `tools/supply_chain/restore_gradle_verification_metadata.py`. Both Android and supply-chain workflows restore it and verify both digests before any strict Gradle task. For local strict builds, first run `python3 tools/supply_chain/restore_gradle_verification_metadata.py` from the repository root.
+The SHA-256 Gradle verification metadata from the inspected repository tree is stored as `gradle/verification-metadata.xml.gz` to keep the transfer small. Its archive digest and the uncompressed 423,255-byte XML digest are pinned in `tools/supply_chain/restore_gradle_verification_metadata.py`. Both Android and supply-chain workflows restore it and verify both digests before any strict Gradle task. For local strict builds, first run `python3 tools/supply_chain/restore_gradle_verification_metadata.py` from the repository root.
 
 If the compressed archive is unavailable or its digest check fails, regenerate metadata from a clean Gradle user home so detached Android/KSP configurations and the CycloneDX init-script classpath are actually resolved. Review repository/artifact origins and run the repository regression test; it checks the checksums for the artifacts that previously failed on CI.
 
@@ -30,7 +30,7 @@ GRADLE_USER_HOME=/tmp/aura-gradle-home-clean ./gradlew --no-daemon \
   tools/supply_chain/cyclonedx.init.gradle.kts cyclonedxBom
 ```
 
-The metadata generator does not always emit parent POMs and init-script plugin descriptors from detached configurations. The regression test is therefore a required completeness check: it reads the canonical compressed archive directly (so it does not depend on an earlier workflow step restoring the XML) and verifies all 15 CI-observed artifact SHA-256 records, including Guava, Jackson, JUnit, AAPT2, and the kotlinx-coroutines BOMs (1.6.4 and 1.10.2). Do not remove those records or disable strict verification to work around a failure.
+The metadata generator does not always emit parent POMs and init-script plugin descriptors from detached configurations. The regression test is therefore a required completeness check: it reads the canonical compressed archive directly (so it does not depend on an earlier workflow step restoring the XML) and verifies all 22 CI-observed artifact SHA-256 records, including Guava, Jackson, JUnit, AAPT2, and the kotlinx-coroutines BOMs (1.6.4 and 1.10.2). Do not remove those records or disable strict verification to work around a failure.
 
 ## Apply and verify
 
@@ -44,4 +44,4 @@ The metadata generator does not always emit parent POMs and init-script plugin d
 
 Physical-device PERF/MEM runs, API 33/34/36 interactive permission acceptance, live Hugging Face and Colab tests, ONNX network capture, accessibility, second-device backup/restore, and signed APK/AAB verification were not run here. The evidence template is intentionally incomplete until a real operator supplies measurements and raw artifacts. The existing 13 December emulator failure remains historical and is not replaced by a claim of physical-device success.
 
-The resolved OSV scan against the inspected source SHA found 86 package/version records (2 critical, 40 high, 40 moderate, 4 low). These are baseline findings from the resolved Gradle SBOM, including build/test configurations; they are not proof every affected component ships in or is reachable from the production APK. Review the full report and dependency paths before fixing or suppressing anything. The current candidate adds no vulnerability suppressions or license exceptions.
+The resolved OSV scan after runtime dependency remediation found 84 package/version records (2 critical, 38 high, 40 medium, 4 low). Aura's release runtime now selects Guava 33.7.2-android and protobuf-javalite 4.27.5, fixing the package versions previously flagged for CVE-2026-102554 and CVE-2024-7254. Residual findings for older Guava JRE and protobuf full/Kotlin components remain visible in the aggregate SBOM's other configurations; they require separate reachability triage. These findings are not proof every affected component ships in or is reachable from the production APK. Review the full report and dependency paths before fixing or suppressing anything. The current candidate adds no vulnerability suppressions or license exceptions.

@@ -166,6 +166,14 @@ class SupplyChainPolicyTests(unittest.TestCase):
             "aapt2-8.13.2-14304508.pom": "7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112",
             "kotlinx-coroutines-bom-1.10.2.pom": "faf0c6538e53ddc0499a63664d8e763c216580b2e18e722ccbdf1b431a6afe26",
             "kotlinx-coroutines-bom-1.6.4.pom": "ab2614855fba66aa8a42514dbe3d5a884315ffe1ed63f5932e710a8006245ce1",
+            "guava-33.7.2-android.jar": "b949fe975a32421c1a2633c07a4f1578b462f2f467668aa0a4023c5ff7c4a808",
+            "guava-33.7.2-android.module": "95696fe70d074292b62bc730168a37925aff88add17d3ef028ec774dd9cd8836",
+            "guava-33.7.2-android.pom": "f7f6481d044bb0c3fd94f8be74a703c61dce54bc5d6c84bdcec9c1d9bfa27f1d",
+            "guava-parent-33.7.2-android.pom": "336126e77147a7bb849750b972f53870577b7427e0ff37d68aca1d1a728a6eb2",
+            "protobuf-bom-4.27.5.pom": "81dac9f71d29d1ab8494c5290d36f150a184bbd4585aa935593833b96cb622d9",
+            "protobuf-javalite-4.27.5.jar": "210b5eb69f95a5d2985001dce8535e2f0084a365ff73429c28189d14c9baea8b",
+            "protobuf-javalite-4.27.5.pom": "6688e3e3ef887f2265e5900960be96fb4349d066643096beeb4972f9957bf884",
+            "protobuf-parent-4.27.5.pom": "6459001fb7ead59235c1e74d9a6ebb8f418d26d6a46de6f2e7241f124fc57a03",
         }
         for filename, expected_sha256 in required.items():
             with self.subTest(artifact=filename):

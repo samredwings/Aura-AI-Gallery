@@ -3,7 +3,7 @@
 **Date:** 23 December 2026  
 **Repository:** `samredwings/Aura-AI-Gallery`  
 **Source reviewed:** `29953a6c27807a91d6b4582ae890ca3d8de661e5`  
-**Scope:** Perplexity handoff AURA-11 and AURA-12. This document describes the candidate deliverables and tests completed in an isolated checkout. The candidate has not been merged to `main`; GitHub Actions for the exact integration commit remain the authoritative verification. The generated 421,139-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
+**Scope:** Perplexity handoff AURA-11 and AURA-12. This document describes the candidate deliverables and tests completed in an isolated checkout. The candidate has not been merged to `main`; GitHub Actions for the exact integration commit remain the authoritative verification. The generated 423,255-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
 
 ## Summary
 
@@ -19,8 +19,8 @@ Environment: isolated clone of the public repository at source SHA `29953a6c...`
 | Command / check | Result |
 |---|---|
 | `./gradlew --version` | passed; Gradle 8.13/JDK21 |
-| `./gradlew --init-script /tmp/cyclonedx.init.gradle.kts cyclonedxBom` | passed; CycloneDX 1.6 SBOM, 465 components |
-| OSV-Scanner 2.8.1 on `bom.json` | executed; 86 findings (2 critical, 40 high, 40 moderate, 4 low); scanner exit 1 because findings were present |
+| `./gradlew --init-script /tmp/cyclonedx.init.gradle.kts cyclonedxBom` | passed; CycloneDX 1.6 SBOM, 464 components |
+| OSV-Scanner 2.8.1 on `bom.json` | executed; 84 findings (2 critical, 38 high, 40 medium, 4 low); scanner exit 1 because findings were present |
 | Gradle metadata generation plus `:app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug` | passed; candidate verification metadata generated |
 | Same four Gradle tasks with `--dependency-verification=strict` | passed; `BUILD SUCCESSFUL` |
 | `cyclonedxBom` with `--dependency-verification=strict` and the pinned init script | passed on current SHA and separate base SHA `2519e61...` |
@@ -35,13 +35,13 @@ The first strict Android validation attempt exposed missing checksums for AAPT2 
 
 The PR #27 GitHub Actions runs exposed missing metadata-only records for Guava parent POMs, Jackson parent/BOM/dataformats POMs, JUnit BOM module descriptors, the Android AAPT2 JAR/POM, and kotlinx-coroutines BOM POMs 1.10.2 and 1.6.4. These came from KSP/AGP detached configurations, the CycloneDX init-script classpath and Android's unified test-platform configuration. The final metadata was regenerated from the exact `:app:cyclonedxDirectBom` / `cyclonedxBom` task graph in a clean Gradle cache; hashes were resolved from downloaded artifacts and strict verification remains enabled.
 
-The restored XML is now 420,462 bytes and the compressed archive is pinned by `restore_gradle_verification_metadata.py`. The supply-chain regression test asserts all 15 CI-observed artifact hashes, including `kotlinx-coroutines-bom-1.6.4.pom` and `kotlinx-coroutines-bom-1.10.2.pom`; it reads the compressed archive directly and does not depend on workflow step ordering. Clean-cache strict validation passed for `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, `:app:verifyRoborazziDebug`, `:app:compileDebugAndroidTestKotlin`, `:app:cyclonedxDirectBom`, and `cyclonedxBom`. Separate strict runs also passed `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease`. These are local validation results; the corrective GitHub Actions runs for the follow-on commit are still required.
+The restored XML is now 423,255 bytes and the compressed archive is pinned by `restore_gradle_verification_metadata.py`. The supply-chain regression test asserts all 22 CI-observed artifact hashes, including the two coroutines BOMs, Guava 33.7.2 Android artifacts/POM, and protobuf 4.27.5 artifacts/POM; it reads the compressed archive directly and does not depend on workflow step ordering. Clean-cache strict validation passed for `:app:check`, `:app:testDebugUnitTest`, `:app:lint`, `:app:verifyRoborazziDebug`, `:app:compileDebugAndroidTestKotlin`, `:app:cyclonedxDirectBom`, and `cyclonedxBom`. Separate strict runs also passed `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease`. The follow-on exact-head Android and supply-chain GitHub Actions checks for commit `a09cce0` passed, including all 87 Room/emulator instrumentation tests and the 87-test API 34 and API 36 matrix suites.
 
-The Android publisher instrumentation fixture lookup was also corrected: the MP4 test asset lives in the instrumentation APK, so the test now opens it through `InstrumentationRegistry.getInstrumentation().context` rather than the target app context. The instrumented test APK was rebuilt locally and its archive was inspected to confirm `assets/publisher-test-fixture.mp4` is packaged. The connected emulator suite was not run in this sandbox because no Android emulator/device is attached; the updated exact-SHA GitHub Actions run remains required to prove the three former MediaStore test failures are resolved.
+The Android publisher instrumentation fixture lookup was corrected: the MP4 test asset lives in the instrumentation APK, so the test now opens it through `InstrumentationRegistry.getInstrumentation().context` rather than the target app context. The hosted API 35 Room/migration emulator job completed 87/87 tests with zero failures; API 34 and API 36 matrix jobs each completed 87/87 tests with zero failures. The instrumentation diagnostics parser was also corrected so the substring `Message:` in a passing test name cannot be mistaken for a UTP error field.
 
 ## Vulnerability scan interpretation
 
-The 86 OSV records are tied to the resolved SBOM for the exact inspected source tree. They are not proof that every affected dependency is shipped or reachable at runtime: the SBOM includes resolvable build/test configurations. The two critical records are GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` 4.1.93.Final and 4.1.110.Final. High findings include additional Netty advisories and protobuf packages. The report must be triaged by configuration, variant, dependency path, packaging and runtime reachability. No suppression was added.
+The updated aggregate SBOM contains 84 OSV package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). Aura’s release runtime now selects Guava `33.7.2-android` and protobuf-javalite `4.27.5`, remediating the runtime versions affected by CVE-2026-102554 and CVE-2024-7254. The aggregate SBOM still reports older Guava JRE and protobuf full/Kotlin artifacts in other configurations; they are not selected on `releaseRuntimeClasspath` and remain separate reachability triage. The two CRITICAL records remain GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` 4.1.93.Final and 4.1.110.Final. The report must be triaged by configuration, variant, dependency path, packaging and runtime reachability. No suppression was added.
 
 The workflow deliberately treats the current main findings as baseline evidence. For a PR, it scans both base and candidate SBOMs and fails only on new/escalated critical/high findings or unapproved new/changed license metadata. This avoids blocking unrelated changes on pre-existing findings while keeping the baseline visible.
 
@@ -64,7 +64,7 @@ The workflow deliberately treats the current main findings as baseline evidence.
 4. TalkBack/accessibility; install/update; encrypted backup/restore on a second device.
 5. Signed APK/AAB verification with the authorized release key owner; R8 mapping remains private.
 6. Gradle dependency locking and reviewed lockfiles (proposed but not implemented).
-7. GitHub Actions run(s) for the exact integration commit, including the new supply-chain workflow. A local build pass is not a substitute for this exact-SHA CI evidence.
+7. Hosted CI passed on predecessor `a09cce0`; the commit containing the new Guava/protobuf constraints and verification metadata must receive its own exact-SHA Android and supply-chain runs before merge.
 
 ## Integration constraint
 

@@ -359,6 +359,14 @@ ksp {
 }
 
 dependencies {
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android") {
+            because("Fix CVE-2026-102554 in the MediaPipe Android runtime dependency graph.")
+        }
+        implementation("com.google.protobuf:protobuf-javalite:4.27.5") {
+            because("Fix CVE-2024-7254 in the MediaPipe Android runtime dependency graph.")
+        }
+    }
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)
