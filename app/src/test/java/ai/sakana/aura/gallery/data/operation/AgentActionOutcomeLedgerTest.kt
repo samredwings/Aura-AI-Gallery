@@ -88,7 +88,7 @@ class AgentActionOutcomeLedgerTest {
 
         assertEquals(OperationJobStatus.CANCELLED, cancelled.status)
         assertEquals(99L, cancelled.finishedAtEpochMillis)
-        assertTrue(cancelled.message.orEmpty().contains("1 approved action(s) succeeded; 1 failed"))
+        assertEquals("Cancelled by user", cancelled.message)
         assertEquals(ledger.encode(), cancelled.error)
     }
 
