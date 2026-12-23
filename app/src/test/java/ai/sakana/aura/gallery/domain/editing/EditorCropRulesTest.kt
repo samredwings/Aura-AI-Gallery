@@ -2,9 +2,76 @@ package ai.sakana.aura.gallery.domain.editing
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorCropRulesTest {
+    @Test
+    fun centeredPresetCropUsesTheRequestedSourceAspectRatio() {
+        val square = EditorCropRules.centerCropNormalized(4000, 3000, 1f)
+            ?: error("Square preset should produce a crop.")
+        assertEquals(0.125f, square.left, 0.0001f)
+        assertEquals(0f, square.top, 0.0001f)
+        assertEquals(0.875f, square.right, 0.0001f)
+        assertEquals(1f, square.bottom, 0.0001f)
+        val squarePixelWidth = (square.right - square.left) * 4000
+        val squarePixelHeight = (square.bottom - square.top) * 3000
+        assertEquals(1f, squarePixelWidth / squarePixelHeight, 0.0001f)
+
+        val landscape = EditorCropRules.centerCropNormalized(3000, 4000, 16f / 9f)
+            ?: error("16:9 preset should produce a crop.")
+        val pixelRatio = ((landscape.right - landscape.left) * 3000) /
+            ((landscape.bottom - landscape.top) * 4000)
+        assertEquals(16f / 9f, pixelRatio, 0.0001f)
+    }
+
+    @Test
+    fun allAspectLockedHandlesPreserveRatioAndRemainInsideSource() {
+        val initial = NormalizedCropRect(0.2f, 0.3f, 0.8f, 0.7f)
+        val cases = listOf(
+            FreeformCropHandle.TOP_LEFT to (0.1f to 0.2f),
+            FreeformCropHandle.TOP to (0.5f to 0.2f),
+            FreeformCropHandle.TOP_RIGHT to (0.9f to 0.2f),
+            FreeformCropHandle.RIGHT to (0.9f to 0.5f),
+            FreeformCropHandle.BOTTOM_RIGHT to (0.9f to 0.8f),
+            FreeformCropHandle.BOTTOM to (0.5f to 0.8f),
+            FreeformCropHandle.BOTTOM_LEFT to (0.1f to 0.8f),
+            FreeformCropHandle.LEFT to (0.1f to 0.5f),
+        )
+        cases.forEach { (handle, point) ->
+            val resized = EditorCropRules.resizeFreeformCropWithAspect(
+                selection = initial,
+                handle = handle,
+                normalizedX = point.first,
+                normalizedY = point.second,
+                sourceWidth = 4000,
+                sourceHeight = 3000,
+                targetAspectRatio = 2f,
+            ) ?: error("$handle should return a valid aspect-locked crop.")
+            assertEquals(handle.name, 2f, ((resized.right - resized.left) * 4000f) /
+                ((resized.bottom - resized.top) * 3000f), 0.001f)
+            assertTrue(resized.left >= 0f && resized.top >= 0f)
+            assertTrue(resized.right <= 1f && resized.bottom <= 1f)
+        }
+    }
+
+    @Test
+    fun aspectLockedResizeRejectsInvalidInputAndEnforcesMinimumCropSize() {
+        val initial = NormalizedCropRect(0.2f, 0.3f, 0.8f, 0.7f)
+        assertNull(
+            EditorCropRules.resizeFreeformCropWithAspect(
+                initial, FreeformCropHandle.RIGHT, Float.NaN, 0.5f, 4000, 3000, 2f,
+            ),
+        )
+        val minimum = EditorCropRules.resizeFreeformCropWithAspect(
+            initial, FreeformCropHandle.RIGHT, 0.205f, 0.5f, 4000, 3000, 2f,
+        ) ?: error("The crop should stay above the minimum extent.")
+        assertTrue(minimum.right - minimum.left >= 0.02f)
+        assertTrue(minimum.bottom - minimum.top >= 0.02f)
+        assertEquals(2f, ((minimum.right - minimum.left) * 4000f) /
+            ((minimum.bottom - minimum.top) * 3000f), 0.001f)
+    }
+
     @Test
     fun movingFreeformSelectionKeepsItsSizeAndClampsToImageBounds() {
         val initial = NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.8f)
