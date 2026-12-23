@@ -38,7 +38,14 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
                 requiresCloudApproval = requiresCloudApproval, cloudApprovedAtEpochMillis = null, errorMessage = null)
         }
 
-    suspend fun approve(id: String): Boolean = transition(id, AgentEditJobStage.APPROVED)
+    /** Approval is idempotent so a retry after partial batch preparation does not strand the proposal. */
+    suspend fun approve(id: String): Boolean {
+        val current = dao.getById(id) ?: return false
+        if (current.stage == AgentEditJobStage.APPROVED.name) return true
+        if (transition(id, AgentEditJobStage.APPROVED)) return true
+        // Another serialized lifecycle update may have completed the same approval.
+        return dao.getById(id)?.stage == AgentEditJobStage.APPROVED.name
+    }
 
     suspend fun markEditorOpened(id: String, sourceContentUri: String): Boolean =
         transition(id, AgentEditJobStage.EDITOR_OPEN) { current ->
