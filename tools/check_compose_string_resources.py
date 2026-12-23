@@ -31,9 +31,12 @@ def main() -> int:
         print("Usage: check-compose-string-resources.py BASE_SHA HEAD_SHA", file=sys.stderr)
         return 2
     base, head = sys.argv[1:3]
-    if not base or set(base) == {"0"}:
-        print("No prior commit supplied; skipping added-string diff check.")
-        return 0
+    if not base or set(base) == {"0"} or not head or set(head) == {"0"}:
+        print(
+            "Error: Valid BASE_SHA and HEAD_SHA are required for added-string diff check.",
+            file=sys.stderr,
+        )
+        return 2
     result = subprocess.run(
         ["git", "diff", "--unified=0", base, head, "--", "app/src/main/java"],
         check=True,

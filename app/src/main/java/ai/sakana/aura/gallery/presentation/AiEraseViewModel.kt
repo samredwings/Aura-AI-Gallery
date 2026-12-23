@@ -351,7 +351,7 @@ class AiEraseViewModel @Inject constructor(
             var savedUri: Uri? = null
             operationJobStore.markRunning(jobId, "Saving reviewed AI Erase result")
             try {
-                savedUri = saveNewCopy(bitmap, engine)
+                savedUri = saveNewCopy(bitmap, engine, jobId)
                 try {
                     mediaVersionDao.insertVersion(
                         MediaVersionEntity(
@@ -490,7 +490,7 @@ class AiEraseViewModel @Inject constructor(
 
     fun clearResult() { _state.update { it.copy(error = null, savedVersionUri = null) } }
 
-    private fun saveNewCopy(bitmap: Bitmap, engine: AiEraseEngine): Uri {
+    private fun saveNewCopy(bitmap: Bitmap, engine: AiEraseEngine, jobId: String): Uri {
         val resolver = context.contentResolver
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val imageFormat = ExportImageFormatPolicy.forAlpha(bitmap.hasAlpha())
@@ -507,6 +507,7 @@ class AiEraseViewModel @Inject constructor(
         val destination = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: error("Android couldn't create an edited copy in the gallery.")
         try {
+            operationJobStore.recordPendingOutput(jobId, destination.toString())
             resolver.openOutputStream(destination, "w")?.use { output ->
                 check(bitmap.compress(compressFormat, 95, output)) { "Aura couldn't encode the edited image." }
             } ?: error("Android couldn't open the edited image destination.")
@@ -516,6 +517,7 @@ class AiEraseViewModel @Inject constructor(
                     "Android couldn't publish the edited image in the gallery."
                 }
             }
+            operationJobStore.recordPublishedOutput(jobId, destination.toString())
             return destination
         } catch (error: Exception) {
             runCatching { resolver.delete(destination, null, null) }

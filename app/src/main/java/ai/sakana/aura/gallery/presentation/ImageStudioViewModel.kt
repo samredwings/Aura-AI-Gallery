@@ -175,7 +175,7 @@ class ImageStudioViewModel @Inject constructor(
                 )
                 _state.value = _state.value.copy(status = "Validating and saving a separate image…")
                 val jobId = UUID.randomUUID().toString()
-                savedUri = withContext(Dispatchers.IO) { saveGeneratedImage(payload, jobId) }
+                savedUri = withContext(Dispatchers.IO) { saveGeneratedImage(payload, jobId, operationJobId) }
                 try {
                     withContext(Dispatchers.IO) {
                         mediaVersionDao.insertVersion(
@@ -289,8 +289,14 @@ class ImageStudioViewModel @Inject constructor(
                     sourceFile = temporaryVideo,
                     displayName = "Aura_I2V_${stamp}_${jobId.take(8)}.mp4",
                     relativePath = "${Environment.DIRECTORY_MOVIES}/Aura AI Generated",
-                    onCreated = createdVideoUri::set,
-                    onPublished = publishedVideoUri::set,
+                    onCreated = { uri ->
+                        createdVideoUri.set(uri)
+                        operationJobStore.recordPendingOutput(operationJobId, uri.toString())
+                    },
+                    onPublished = { uri ->
+                        publishedVideoUri.set(uri)
+                        operationJobStore.recordPublishedOutput(operationJobId, uri.toString())
+                    },
                 )
                 // The publisher callback records the URI before dispatching back from IO. This
                 // remains available if cancellation lands at the withContext return boundary.
@@ -422,7 +428,7 @@ class ImageStudioViewModel @Inject constructor(
         }
     }
 
-    private fun saveGeneratedImage(payload: GeneratedImagePayload, jobId: String): Uri {
+    private fun saveGeneratedImage(payload: GeneratedImagePayload, jobId: String, operationJobId: String): Uri {
         val resolver = context.contentResolver
         val mime = payload.mimeType.substringBefore(';').lowercase(Locale.ROOT)
         val extension = when (mime) {
@@ -443,6 +449,7 @@ class ImageStudioViewModel @Inject constructor(
             "Android could not create a gallery entry for the generated image."
         }
         try {
+            operationJobStore.recordPendingOutput(operationJobId, uri.toString())
             requireNotNull(resolver.openOutputStream(uri, "w")) { "Android could not open the generated image for writing." }
                 .use { output -> output.write(payload.bytes) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -454,6 +461,7 @@ class ImageStudioViewModel @Inject constructor(
                 )
                 check(published > 0) { "Android could not publish the generated image to the gallery." }
             }
+            operationJobStore.recordPublishedOutput(operationJobId, uri.toString())
             return uri
         } catch (error: Exception) {
             runCatching { resolver.delete(uri, null, null) }

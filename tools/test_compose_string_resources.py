@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from check_compose_string_resources import unlocalized_added_lines
+from check_compose_string_resources import main as check_main, unlocalized_added_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -59,6 +59,18 @@ class ComposeStringResourceGuardTest(unittest.TestCase):
         application = manifest.find("application")
         self.assertIsNotNone(application)
         self.assertEqual("@xml/locales_config", application.attrib[f"{ANDROID_NS}localeConfig"])
+
+
+    def test_main_rejects_missing_empty_or_zero_shas(self):
+        from unittest.mock import patch
+        for args in (
+            ["prog", "", "HEAD"],
+            ["prog", "0" * 40, "HEAD"],
+            ["prog", "HEAD", ""],
+            ["prog", "HEAD", "0" * 40],
+        ):
+            with patch.object(sys, "argv", args):
+                self.assertEqual(2, check_main())
 
 
 if __name__ == "__main__":

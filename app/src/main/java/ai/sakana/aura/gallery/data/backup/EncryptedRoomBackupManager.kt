@@ -67,7 +67,7 @@ internal class EncryptedRoomBackupManager @Inject constructor(
         val database = room.openHelper.writableDatabase
         database.beginTransactionNonExclusive()
         try {
-            val tables = userTables(database)
+            val tables = userTables(database) - BackupCompatibility.LOCAL_ONLY_TABLES
             val descriptors = tables.map { table -> TableDescriptor(table, columns(database, table)) }
             val gzip = GZIPOutputStream(NonClosingOutputStream(destination))
             DataOutputStream(BufferedOutputStream(gzip)).use { output ->
@@ -105,15 +105,11 @@ internal class EncryptedRoomBackupManager @Inject constructor(
         require(magic.contentEquals(DUMP_MAGIC)) { "The encrypted file does not contain a supported Aura database backup." }
         val backupVersion = input.readInt()
         val liveVersion = readPragmaInt(database, "user_version")
-        require(backupVersion == liveVersion) {
-            "This backup uses database version $backupVersion, but this app uses version $liveVersion. Open it with a compatible app version."
-        }
         val backupIdentity = input.readString()
-        require(backupIdentity == readRoomIdentityHash(database)) {
-            "This backup was created with a different Aura database schema."
-        }
-
         val liveDescriptors = userTables(database).associateWith { columns(database, it) }
+        val expectedTables = BackupCompatibility.expectedTables(
+            backupVersion, backupIdentity, liveVersion, readRoomIdentityHash(database), liveDescriptors.keys,
+        )
         val descriptorCount = input.readInt()
         require(descriptorCount in 1..MAX_TABLES) { "The backup table list is invalid." }
         val backupDescriptors = buildList {
@@ -123,18 +119,21 @@ internal class EncryptedRoomBackupManager @Inject constructor(
                 val columnCount = input.readInt()
                 require(columnCount in 1..MAX_COLUMNS) { "The backup contains an invalid table definition." }
                 val tableColumns = List(columnCount) { input.readString() }
-                require(tableColumns == liveDescriptors[table]) { "The backup schema does not match table $table." }
+                require(BackupCompatibility.columnsMatch(tableColumns, liveDescriptors.getValue(table))) { "The backup schema does not match table $table." }
                 add(TableDescriptor(table, tableColumns))
             }
         }
-        require(backupDescriptors.map { it.name }.toSet() == liveDescriptors.keys) {
-            "The backup does not contain every Aura database table."
+        require(
+            backupDescriptors.size == expectedTables.size &&
+                backupDescriptors.map { it.name }.toSet() == expectedTables,
+        ) {
+            "The backup table list does not match its database version."
         }
 
         database.beginTransaction()
         try {
             database.execSQL("PRAGMA defer_foreign_keys = ON")
-            liveDescriptors.keys.forEach { table -> database.execSQL("DELETE FROM ${quoteIdentifier(table)}") }
+            (liveDescriptors.keys - BackupCompatibility.LOCAL_ONLY_TABLES).forEach { table -> database.execSQL("DELETE FROM ${quoteIdentifier(table)}") }
             backupDescriptors.forEach { descriptor ->
                 val table = quoteIdentifier(descriptor.name)
                 val columnsSql = descriptor.columns.joinToString(",") { quoteIdentifier(it) }

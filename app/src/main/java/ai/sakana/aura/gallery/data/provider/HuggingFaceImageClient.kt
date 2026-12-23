@@ -2,9 +2,7 @@ package ai.sakana.aura.gallery.data.provider
 
 import android.graphics.BitmapFactory
 import ai.sakana.aura.gallery.domain.provider.HuggingFaceImageRules
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Call
-import okhttp3.Callback
+import ai.sakana.aura.gallery.data.agent.executeCancellable
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,8 +14,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 data class GeneratedImagePayload(
     val bytes: ByteArray,
@@ -46,13 +42,12 @@ class HuggingFaceImageClient @Inject constructor(
         steps: Int,
         guidanceScale: Float,
         seed: Long?,
-    ): GeneratedImagePayload = suspendCancellableCoroutine { continuation ->
+    ): GeneratedImagePayload {
         val validation = HuggingFaceImageRules.validate(
             modelId, prompt, negativePrompt, width, height, steps, guidanceScale,
         )
         if (validation != null || !HuggingFaceImageRules.isValidToken(token)) {
-            continuation.resumeWithException(IllegalArgumentException(validation ?: "A valid Hugging Face token is required."))
-            return@suspendCancellableCoroutine
+            throw IllegalArgumentException(validation ?: "A valid Hugging Face token is required.")
         }
 
         val url = try {
@@ -60,8 +55,7 @@ class HuggingFaceImageClient @Inject constructor(
                 .addPathSegments("hf-inference/models/${modelId.trim()}")
                 .build()
         } catch (_: IllegalArgumentException) {
-            continuation.resumeWithException(IllegalArgumentException("The Hugging Face model ID is invalid."))
-            return@suspendCancellableCoroutine
+            throw IllegalArgumentException("The Hugging Face model ID is invalid.")
         }
 
         val parameters = JSONObject()
@@ -84,26 +78,15 @@ class HuggingFaceImageClient @Inject constructor(
             .header("Accept", "image/png, image/jpeg, image/webp")
             .post(body)
             .build()
-        val call = httpClient.newCall(request)
-
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) {
-                    continuation.resumeWithException(
-                        IOException("Hugging Face request failed. Check your connection and provider availability."),
-                    )
-                }
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                val result = runCatching { response.use(::readImageResponse) }
-                result.fold(
-                    onSuccess = { payload -> if (continuation.isActive) continuation.resume(payload) },
-                    onFailure = { error -> if (continuation.isActive) continuation.resumeWithException(error) },
-                )
-            }
-        })
+        return try {
+            executeCancellable(httpClient.newCall(request), ::readImageResponse)
+        } catch (error: HuggingFaceProviderException) {
+            throw error
+        } catch (error: IllegalArgumentException) {
+            throw error
+        } catch (_: IOException) {
+            throw IOException("Hugging Face request failed. Check your connection and provider availability.")
+        }
     }
 
     private fun readImageResponse(response: Response): GeneratedImagePayload {

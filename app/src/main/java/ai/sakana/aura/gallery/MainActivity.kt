@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -104,10 +105,12 @@ class MainActivity : ComponentActivity() {
                 if (showCrashRecovery) {
                     AlertDialog(
                         onDismissRequest = { showCrashRecovery = false },
-                        title = { Text("Aura restarted") },
-                        text = { Text("Aura closed unexpectedly last time. Your original photos and videos were not changed. The app has restarted safely; please try the action again.") },
+                        title = { Text(stringResource(R.string.crash_recovery_title)) },
+                        text = { Text(stringResource(R.string.crash_recovery_message)) },
                         confirmButton = {
-                            TextButton(onClick = { showCrashRecovery = false }) { Text("Continue") }
+                            TextButton(onClick = { showCrashRecovery = false }) {
+                                Text(stringResource(R.string.action_continue))
+                            }
                         },
                     )
                 }
