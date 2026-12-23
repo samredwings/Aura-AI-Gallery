@@ -91,4 +91,22 @@ class AgentActionOutcomeLedgerTest {
         assertTrue(cancelled.message.orEmpty().contains("1 approved action(s) succeeded; 1 failed"))
         assertEquals(ledger.encode(), cancelled.error)
     }
+
+    @Test fun display_details_keeps_specific_errors_for_non_agent_operations() {
+        val details = AgentActionOutcomeLedger.displayDetails(
+            error = "Colab timed out after 30 seconds",
+            message = "Failed",
+        )
+        assertEquals("Failed Colab timed out after 30 seconds", details)
+    }
+
+    @Test fun display_details_decodes_the_agent_ledger_without_showing_its_storage_prefix() {
+        val ledger = AgentActionOutcomeLedger().plus(listOf(
+            "search_media" to """{"ok":true,"items":[]}""",
+            "open_video_editor" to """{"ok":false,"error":"No video found"}""",
+        ))
+        val details = AgentActionOutcomeLedger.displayDetails(ledger.encode(), ledger.summary())
+        assertTrue(details.contains("1 approved action(s) succeeded; 1 failed"))
+        assertFalse(details.contains("AURA_AGENT_OUTCOMES_V1:"))
+    }
 }
