@@ -915,7 +915,19 @@ class LocalAgentViewModel @Inject constructor(
                 if (approved.isNotEmpty()) onApproved(approved) else operationJobStore.fail(operationJobId, "No valid approved Aura actions remained")
             } catch (cancelled: CancellationException) {
                 operationJobStore.cancel(operationJobId, "Aura action approval cancelled")
-                _state.update { it.copy(isProcessingPendingActions = false) }
+                _state.update { current ->
+                    current.copy(
+                        isProcessingPendingActions = false,
+                        isThinking = current.pendingActions.isNotEmpty(),
+                        isGeneratingResponse = false,
+                        streamingMessage = null,
+                        modelError = if (current.pendingActions.isEmpty()) {
+                            "Approval was cancelled. Check operation history and review the gallery before retrying."
+                        } else {
+                            current.modelError
+                        },
+                    )
+                }
                 throw cancelled
             } catch (error: Exception) {
                 operationJobStore.fail(operationJobId, error.message ?: "Unable to consume approved Aura actions")
