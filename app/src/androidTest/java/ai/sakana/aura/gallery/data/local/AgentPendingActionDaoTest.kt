@@ -73,7 +73,7 @@ class AgentPendingActionDaoTest {
 
         val results = coroutineScope {
             val first = async(Dispatchers.IO) { dao.takePendingActions(listOf(pending.id)) }
-            val second = async(Dispatchers.IO) { dao.takePendingActions() }
+            val second = async(Dispatchers.IO) { dao.takePendingActions(listOf(pending.id)) }
             listOf(first.await(), second.await())
         }
 
