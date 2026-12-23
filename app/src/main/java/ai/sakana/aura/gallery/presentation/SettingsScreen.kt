@@ -722,45 +722,67 @@ private fun AuraAgentSettingsSection(
 @Composable
 private fun RecentOperationJobsSection(jobs: List<OperationJob>) {
     if (jobs.isEmpty()) {
-        Text("No long-running gallery operations have been recorded yet.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Text(
+            "No recent gallery activity.",
+            color = AuraTokens.PaperFaint,
+            fontFamily = Manrope,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
         return
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        color = AuraTokens.Surface1,
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            jobs.take(12).forEachIndexed { index, job ->
-                if (index > 0) HorizontalDivider(color = AuraTokens.Hairline)
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(job.operation.replace('_', ' ').replace(":", " · "), color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                        Text(
-                            job.status.name.replace('_', ' '),
-                            color = when (job.status) {
-                                OperationJobStatus.SUCCEEDED -> AuraTokens.Safelight
-                                OperationJobStatus.PARTIAL -> AuraTokens.AuraA
-                                OperationJobStatus.FAILED, OperationJobStatus.INTERRUPTED -> AuraTokens.ErrorSoft
-                                OperationJobStatus.RUNNING, OperationJobStatus.QUEUED, OperationJobStatus.SUBMITTING, OperationJobStatus.AWAITING_REVIEW -> AuraTokens.AuraA
-                                OperationJobStatus.CANCELLED -> AuraTokens.PaperFaint
-                            },
-                            fontFamily = JetBrainsMono,
-                            fontSize = 8.sp,
-                        )
-                    }
+        jobs.take(5).forEachIndexed { index, job ->
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        job.operation.replace('_', ' ').replace(":", " · "),
+                        color = AuraTokens.Paper,
+                        fontFamily = Manrope,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         AgentActionOutcomeLedger.displayDetails(job.error, job.message),
                         color = AuraTokens.PaperMuted,
                         fontFamily = Manrope,
                         fontSize = 9.sp,
-                        lineHeight = 13.sp,
+                        lineHeight = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Text("JOB ${job.id.take(8)} · ${job.progress}%", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    job.status.name.replace('_', ' '),
+                    color = when (job.status) {
+                        OperationJobStatus.SUCCEEDED -> AuraTokens.Safelight
+                        OperationJobStatus.PARTIAL -> AuraTokens.AuraA
+                        OperationJobStatus.FAILED, OperationJobStatus.INTERRUPTED -> AuraTokens.ErrorSoft
+                        OperationJobStatus.RUNNING, OperationJobStatus.QUEUED, OperationJobStatus.SUBMITTING, OperationJobStatus.AWAITING_REVIEW -> AuraTokens.AuraA
+                        OperationJobStatus.CANCELLED -> AuraTokens.PaperFaint
+                    },
+                    fontFamily = JetBrainsMono,
+                    fontSize = 8.sp,
+                )
             }
-            Text("Jobs interrupted by app restart are recorded for review and are never replayed automatically.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp, lineHeight = 12.sp)
+            if (index < minOf(jobs.size, 5) - 1) HorizontalDivider(color = AuraTokens.Hairline)
+        }
+        if (jobs.size > 5) {
+            Text(
+                "Showing the latest 5 of ${jobs.size} operations.",
+                color = AuraTokens.PaperFaint,
+                fontFamily = Manrope,
+                fontSize = 8.sp,
+            )
         }
     }
 }
