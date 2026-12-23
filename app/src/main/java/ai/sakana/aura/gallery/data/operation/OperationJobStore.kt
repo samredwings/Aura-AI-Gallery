@@ -30,10 +30,10 @@ import javax.inject.Singleton
 
 enum class OperationJobStatus {
     SUBMITTING, QUEUED, RUNNING, AWAITING_REVIEW,
-    SUCCEEDED, FAILED, CANCELLED, INTERRUPTED;
+    SUCCEEDED, PARTIAL, FAILED, CANCELLED, INTERRUPTED;
 
     val isTerminal: Boolean
-        get() = this in setOf(SUCCEEDED, FAILED, CANCELLED, INTERRUPTED)
+        get() = this in setOf(SUCCEEDED, PARTIAL, FAILED, CANCELLED, INTERRUPTED)
 }
 
 data class OperationJob(
@@ -55,13 +55,20 @@ data class OperationJob(
 
 internal object OperationJobRecovery {
     fun markInterrupted(existing: List<OperationJob>, nowEpochMillis: Long): List<OperationJob> = existing.map { job ->
-        if (job.status.isTerminal) job else job.copy(
-            status = OperationJobStatus.INTERRUPTED,
-            updatedAtEpochMillis = nowEpochMillis,
-            finishedAtEpochMillis = nowEpochMillis,
-            message = "The app restarted before this operation finished. No action was resumed.",
-            error = "Interrupted by app restart; review the gallery before retrying.",
-        )
+        if (job.status.isTerminal) job else {
+            val outcomes = AgentActionOutcomeLedger.decode(job.error)
+            job.copy(
+                status = OperationJobStatus.INTERRUPTED,
+                updatedAtEpochMillis = nowEpochMillis,
+                finishedAtEpochMillis = nowEpochMillis,
+                message = if (outcomes == null) {
+                    "The app restarted before this operation finished. No action was resumed."
+                } else {
+                    "The app restarted before this operation finished. ${outcomes.summary()} No action was resumed."
+                },
+                error = outcomes?.encode() ?: "Interrupted by app restart; review the gallery before retrying.",
+            )
+        }
     }
 }
 
@@ -100,8 +107,14 @@ class OperationJobStore @Inject constructor(
         return job.id
     }
 
-    fun markRunning(id: String, message: String = "Running") = update(id) { job ->
-        job.copy(status = OperationJobStatus.RUNNING, startedAtEpochMillis = job.startedAtEpochMillis ?: System.currentTimeMillis(), progress = job.progress.coerceIn(0, 99), message = message, error = null)
+    fun markRunning(id: String, message: String = "Running", preserveError: Boolean = false) = update(id) { job ->
+        job.copy(
+            status = OperationJobStatus.RUNNING,
+            startedAtEpochMillis = job.startedAtEpochMillis ?: System.currentTimeMillis(),
+            progress = job.progress.coerceIn(0, 99),
+            message = message,
+            error = if (preserveError) job.error else null,
+        )
     }
 
     fun updateProgress(id: String, progress: Int, message: String? = null) = update(id) { job ->
@@ -121,15 +134,67 @@ class OperationJobStore @Inject constructor(
     }
 
     fun succeed(id: String, message: String = "Completed") = terminal(id, OperationJobStatus.SUCCEEDED, message, null)
-    fun fail(id: String, error: String) = terminal(id, OperationJobStatus.FAILED, "Failed", error.take(MAX_ERROR_LENGTH))
-    fun cancel(id: String, message: String = "Cancelled by user") = terminal(id, OperationJobStatus.CANCELLED, message, null)
+
+    fun fail(id: String, error: String) = update(id) { job ->
+        val outcomes = AgentActionOutcomeLedger.decode(job.error)
+        val status = if (outcomes?.successfulCount?.let { it > 0 } == true) {
+            OperationJobStatus.PARTIAL
+        } else {
+            OperationJobStatus.FAILED
+        }
+        job.copy(
+            status = status,
+            finishedAtEpochMillis = System.currentTimeMillis(),
+            message = if (outcomes == null) "Failed" else "Aura could not complete the remaining work. ${outcomes.summary()}",
+            error = outcomes?.encode() ?: error.take(MAX_ERROR_LENGTH),
+        )
+    }
+
+    /** Accumulates validated tool envelopes before the model continues to its next turn. */
+    fun recordAgentActionResults(id: String, results: List<Pair<String, String>>) = update(id) { job ->
+        val outcomes = (AgentActionOutcomeLedger.decode(job.error) ?: AgentActionOutcomeLedger()).plus(results)
+        job.copy(error = outcomes.encode(), message = outcomes.summary())
+    }
+
+    /** Completes the parent Agent operation using every tool result across approval rounds. */
+    fun completeAgentActions(id: String, message: String? = null) = update(id) { job ->
+        val outcomes = AgentActionOutcomeLedger.decode(job.error) ?: AgentActionOutcomeLedger()
+        job.copy(
+            status = outcomes.terminalStatus,
+            progress = 100,
+            finishedAtEpochMillis = System.currentTimeMillis(),
+            message = message ?: outcomes.summary(),
+            error = outcomes.takeIf { it.failedCount > 0 }?.encode(),
+        )
+    }
+
+    fun cancel(id: String, message: String = "Cancelled by user") = update(id) { job ->
+        val outcomes = AgentActionOutcomeLedger.decode(job.error)
+        if (outcomes == null || outcomes.totalCount == 0) {
+            job.copy(
+                status = OperationJobStatus.CANCELLED,
+                finishedAtEpochMillis = System.currentTimeMillis(),
+                message = message,
+                error = null,
+            )
+        } else {
+            val status = if (outcomes.successfulCount > 0) OperationJobStatus.PARTIAL else OperationJobStatus.FAILED
+            job.copy(
+                status = status,
+                progress = 100,
+                finishedAtEpochMillis = System.currentTimeMillis(),
+                message = "$message. ${outcomes.summary()}",
+                error = outcomes.encode(),
+            )
+        }
+    }
 
     fun get(id: String): OperationJob? = read { dao.get(id)?.toJob() }
     fun latest(limit: Int = 20): List<OperationJob> =
         read { dao.latest(limit.coerceIn(1, MAX_JOBS)).map { it.toJob() } }.orEmpty()
 
     private fun terminal(id: String, status: OperationJobStatus, message: String, error: String?) = update(id) { job ->
-        job.copy(status = status, progress = if (status == OperationJobStatus.SUCCEEDED) 100 else job.progress, finishedAtEpochMillis = System.currentTimeMillis(), message = message, error = error)
+        job.copy(status = status, progress = if (status in setOf(OperationJobStatus.SUCCEEDED, OperationJobStatus.PARTIAL)) 100 else job.progress, finishedAtEpochMillis = System.currentTimeMillis(), message = message, error = error)
     }
 
     private fun update(id: String, transform: (OperationJob) -> OperationJob) = write {
