@@ -871,7 +871,10 @@ class LocalAgentViewModel @Inject constructor(
             operationJobStore.markRunning(operationJobId, "Executing user-approved gallery actions", preserveError = true)
             try {
                 chatHistoryReady.await()
-                val candidates = pendingActionDao.takePendingActions().mapNotNull { row ->
+                // Read and validate first. Keep the proposal durable until all editor approvals
+                // have been prepared, so a transient database error does not silently consume it.
+                val pendingRows = pendingActionDao.getPendingActions()
+                val candidates = pendingRows.mapNotNull { row ->
                     runCatching { row.toPendingAgentAction() }
                         .onFailure { error -> Timber.w(error, "Discarding malformed persisted Aura action") }
                         .getOrNull()
@@ -881,6 +884,13 @@ class LocalAgentViewModel @Inject constructor(
                     val accepted = editJobRepository.approve(action.id)
                     if (!accepted) Timber.e("Blocked Agent editor action without an approvable Room edit job: %s", action.id)
                     accepted
+                }
+                // Compare the exact ordered IDs the user reviewed before consuming anything.
+                // This is the durable duplicate-tap / stale-proposal boundary.
+                val consumedRows = pendingActionDao.takePendingActions(pendingRows.map { it.id })
+                    ?: error("The pending action proposal changed before approval completed. Review the current proposal and try again.")
+                check(consumedRows.map { it.id } == pendingRows.map { it.id }) {
+                    "Aura could not claim the exact approved action proposal."
                 }
                 val rejectedEditJobs = candidates.size - approved.size
                 _state.update { current ->
@@ -904,8 +914,19 @@ class LocalAgentViewModel @Inject constructor(
             } catch (error: Exception) {
                 operationJobStore.fail(operationJobId, error.message ?: "Unable to consume approved Aura actions")
                 Timber.e(error, "Unable to consume approved Aura actions")
+                val remaining = runCatching { pendingActionDao.getPendingActions().mapNotNull { row ->
+                    runCatching { row.toPendingAgentAction() }
+                        .onFailure { parseError -> Timber.w(parseError, "Ignoring malformed restored Aura action") }
+                        .getOrNull()
+                } }.getOrDefault(emptyList())
                 _state.update { current ->
-                    current.copy(isProcessingPendingActions = false, modelError = error.message ?: "Aura couldn't approve these actions. They remain queued for review.")
+                    current.copy(
+                        pendingActions = remaining,
+                        isProcessingPendingActions = false,
+                        isThinking = remaining.isNotEmpty(),
+                        modelError = error.message
+                            ?: "Aura couldn't finish approval. Check operation history before retrying; the action may not have run.",
+                    )
                 }
             }
         }
