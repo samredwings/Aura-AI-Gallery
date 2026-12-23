@@ -319,27 +319,14 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 onUnloadModel = colabViewModel::unloadModel,
             )
 
-            SettingsGroup("BACKUP")
-            LocalBackupSettingsSection()
-            FeatureSettingRow(
-                title = "Google Drive",
-                hint = "No sign-in, upload or sync job is configured. Media remains on this device.",
-                enabled = FeatureFlags.cloudBackupEnabled,
+            Text(
+                "OPTIONAL GPU CONNECTION",
+                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                color = AuraTokens.PaperFaint,
+                fontFamily = JetBrainsMono,
+                fontSize = 8.sp,
+                letterSpacing = 0.8.sp,
             )
-            FeatureSettingRow(
-                title = "MEGA",
-                hint = "Cloud backup is not connected. Your media stays on this device.",
-                enabled = FeatureFlags.megaEnabled,
-            )
-            FeatureSettingRow(
-                title = "TeraBox",
-                hint = "Cloud backup is not connected. Your media stays on this device.",
-                enabled = FeatureFlags.teraboxEnabled,
-            )
-            SettingsRow("Wi-Fi only", "Available after a cloud backup provider is implemented.", "NOT SET UP")
-            SettingsRow("Auto backup", "No photos or videos are being uploaded to the cloud.", "OFF")
-
-            SettingsGroup("GOOGLE COLAB GPU")
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 color = AuraTokens.Surface1,
@@ -444,6 +431,9 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                     )
                 }
             }
+
+            SettingsGroup("BACKUP")
+            LocalBackupSettingsSection()
 
             SettingsGroup("RECENT OPERATIONS")
             RecentOperationJobsSection(operationJobs)
