@@ -122,6 +122,7 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
         database.length() + java.io.File(database.path + "-wal").length()
     }
     var showSFaceLicense by remember { mutableStateOf(false) }
+    var showRemoteGpuSettings by remember { mutableStateOf(false) }
     val sFaceLicenseText = remember(context) {
         runCatching {
             context.assets.open("model-licenses/OPENCV-SFACE-APACHE-2.0.txt")
@@ -319,14 +320,30 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 onUnloadModel = colabViewModel::unloadModel,
             )
 
-            Text(
-                "OPTIONAL GPU CONNECTION",
-                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
-                color = AuraTokens.PaperFaint,
-                fontFamily = JetBrainsMono,
-                fontSize = 8.sp,
-                letterSpacing = 0.8.sp,
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("REMOTE GPU", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                    Text(
+                        if (colabState.colabConnected) "Connected · optional Agent processing"
+                        else "Optional compute for supported Agent edits",
+                        color = AuraTokens.PaperFaint,
+                        fontFamily = Manrope,
+                        fontSize = 9.sp,
+                    )
+                }
+                TextButton(onClick = { showRemoteGpuSettings = !showRemoteGpuSettings }) {
+                    Text(
+                        if (showRemoteGpuSettings) "HIDE" else if (colabState.colabConfigured) "MANAGE" else "CONFIGURE",
+                        color = AuraTokens.Safelight,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 8.sp,
+                    )
+                }
+            }
+            if (showRemoteGpuSettings) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 color = AuraTokens.Surface1,
@@ -431,14 +448,18 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                     )
                 }
             }
+            }
 
-            SettingsGroup("BACKUP")
+            SettingsGroup("STORAGE & BACKUP")
             LocalBackupSettingsSection()
+            SettingsRow("Device library", items.size.toString() + " indexed photos/videos · " + Formatter.formatShortFileSize(context, bytes), "ON DEVICE")
+            SettingsRow("Database", "Local media index", Formatter.formatShortFileSize(context, databaseBytes))
+            SettingsRow("Export folder", "Edited copies are saved here; transparent images use PNG and other images use JPEG.", exportSettings.relativePath)
 
-            SettingsGroup("RECENT OPERATIONS")
+            SettingsGroup("ACTIVITY & EDITING")
             RecentOperationJobsSection(operationJobs)
 
-            SettingsGroup("EXPORT")
+            Text("EXPORT DEFAULTS", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
             ExportSettingsSection(
                 settings = exportSettings,
                 onChange = { updated ->
@@ -447,11 +468,11 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 },
             )
 
-            SettingsGroup("ON-DEVICE ANALYSIS")
+            Text("ON-DEVICE ANALYSIS", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp), color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
             SettingsRow("Face grouping", "On-device People suggestions and saved identities are available under Explore. Review suggestions before saving.", "AVAILABLE")
             SettingsRow("Duplicate scan", "Exact SHA-256 and similar-photo scans are available under Optimize. Review each group before moving copies to Trash.", "AVAILABLE")
 
-            SettingsGroup("MODEL LICENSES")
+            SettingsGroup("ABOUT & DIAGNOSTICS")
             SettingsRow(
                 "OpenCV Zoo SFace · INT8",
                 "Face embedding model. Apache License 2.0. Copyright (C) 2021, Shenzhen Institute of Artificial Intelligence and Robotics for Society.",
@@ -464,7 +485,6 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 Text("READ FULL SFACE LICENSE", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
             }
 
-            SettingsGroup("DIAGNOSTICS")
             InfoRule(
                 title = "Export complete app log",
                 message = "Includes every app log level (verbose, debug, info, warning and error) with retained history. Media URIs and credential-like values are redacted. Android system and other apps' logs are not included. Nothing is shared until you choose a destination.",
@@ -473,10 +493,6 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 onAction = { shareDiagnosticReport(context) },
             )
 
-            SettingsGroup("STORAGE")
-            SettingsRow("Device library", items.size.toString() + " indexed photos/videos · " + Formatter.formatShortFileSize(context, bytes), "ON DEVICE")
-            SettingsRow("Database", "Local media index", Formatter.formatShortFileSize(context, databaseBytes))
-            SettingsRow("Export folder", "Edited copies are saved here; transparent images use PNG and other images use JPEG.", exportSettings.relativePath)
             Spacer(Modifier.height(24.dp))
         }
     }
