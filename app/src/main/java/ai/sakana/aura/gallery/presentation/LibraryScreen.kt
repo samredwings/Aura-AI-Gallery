@@ -132,6 +132,7 @@ internal fun LibraryScreen(
     onDeleteSelected: (List<MediaItem>) -> Unit,
     customAlbums: List<MediaAlbum> = emptyList(),
     onAddToAlbum: (MediaAlbum, List<MediaItem>) -> Unit = { _, _ -> },
+    onClearSelection: () -> Unit = {},
     onChooseMedia: () -> Unit,
     onRequestAccess: () -> Unit,
     onDismissError: () -> Unit,
@@ -343,9 +344,7 @@ internal fun LibraryScreen(
                                 fontSize = 8.sp,
                             )
                         }
-                        TextButton(
-                            onClick = { selectedItems.forEach(onToggleSelected) },
-                        ) {
+                        TextButton(onClick = onClearSelection) {
                             Text(
                                 "CLEAR",
                                 color = AuraTokens.PaperMuted,
