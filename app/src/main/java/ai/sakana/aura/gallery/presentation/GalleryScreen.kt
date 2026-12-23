@@ -722,6 +722,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         val originalPrompt = actions.first().originalUserPrompt
         val results = agentActionDispatcher.execute(
             actions = actions,
+            onActionResult = { (tool, result) -> agentViewModel.recordApprovedToolResult(tool, result) },
             context = AgentActionDispatchContext(
                 visibleItems = visibleItems,
                 latestVisibleItems = latestVisibleItems,
