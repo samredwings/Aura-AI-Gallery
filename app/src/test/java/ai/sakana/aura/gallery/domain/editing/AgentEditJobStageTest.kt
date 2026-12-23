@@ -32,7 +32,7 @@ class AgentEditJobStageTest {
 
     @Test
     fun terminalJobsCannotBeReplayed() {
-        listOf(AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED).forEach { terminal ->
+        listOf(AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED, AgentEditJobStage.INTERRUPTED).forEach { terminal ->
             assertFalse(AgentEditJobLifecyclePolicy.canTransition(terminal, AgentEditJobStage.PROCESSING))
             assertFalse(AgentEditJobLifecyclePolicy.canTransition(terminal, AgentEditJobStage.COMMITTED))
         }

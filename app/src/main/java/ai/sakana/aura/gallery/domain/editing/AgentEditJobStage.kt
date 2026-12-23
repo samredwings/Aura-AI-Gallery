@@ -15,7 +15,7 @@ object AgentEditJobLifecyclePolicy {
         AgentEditJobStage.PROCESSING to setOf(AgentEditJobStage.PREVIEW_READY, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED, AgentEditJobStage.INTERRUPTED),
         AgentEditJobStage.PREVIEW_READY to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.COMMITTED, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED, AgentEditJobStage.FAILED, AgentEditJobStage.INTERRUPTED),
         AgentEditJobStage.FAILED to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED),
-        AgentEditJobStage.INTERRUPTED to setOf(AgentEditJobStage.PROCESSING, AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED),
+        AgentEditJobStage.INTERRUPTED to setOf(AgentEditJobStage.DISCARDED, AgentEditJobStage.CANCELLED),
     )
 
     fun canTransition(from: AgentEditJobStage, to: AgentEditJobStage): Boolean = to in transitions[from].orEmpty()
