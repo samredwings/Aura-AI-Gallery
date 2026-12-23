@@ -1,0 +1,208 @@
+name: Supply chain checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '15 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: Review introduced dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Review dependency changes and licenses
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          allow-licenses: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, OFL-1.1, EPL-1.0, EPL-2.0, CC0-1.0
+          show-patched-versions: true
+
+  inventory-and-scan:
+    name: Resolve, inventory, and scan Android dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pull request merge result or selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Check out pull request base for dependency delta comparison
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+
+      - name: Test policy and evidence tooling
+        run: |
+          set -euo pipefail
+          python3 tools/supply_chain/test_supply_chain_tools.py
+          python3 tools/acceptance/test_validate_evidence.py
+          python3 tools/acceptance/test_gfxinfo_framestats.py
+          python3 tools/test_workflow_action_pins.py
+
+      - name: Generate declared dependency fallback SBOM
+        run: |
+          python3 tools/supply_chain/generate_declared_sbom.py \
+            --app-sha "$GITHUB_SHA" \
+            --out build/sbom/aura-declared.cdx.json
+
+      - name: Restore SHA-256-pinned Gradle verification metadata
+        run: python3 tools/supply_chain/restore_gradle_verification_metadata.py
+
+      - name: Generate resolved CycloneDX SBOM
+        run: |
+          ./gradlew --no-daemon \
+            --dependency-verification=strict \
+            --init-script tools/supply_chain/cyclonedx.init.gradle.kts \
+            cyclonedxBom
+          test -s build/reports/cyclonedx/bom.json
+
+      - name: Extract conservative license map
+        run: |
+          python3 tools/supply_chain/extract_license_map.py \
+            --sbom build/reports/cyclonedx/bom.json \
+            --out build/reports/license-map.json
+
+      - name: Install pinned OSV-Scanner release and verify its checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=2.8.1
+          RELEASE="https://github.com/google/osv-scanner/releases/download/v${VERSION}"
+          mkdir -p "$RUNNER_TEMP/osv-scanner"
+          cd "$RUNNER_TEMP/osv-scanner"
+          curl --fail --location --retry 3 --silent --show-error \
+            "$RELEASE/osv-scanner_linux_amd64" --output osv-scanner
+          curl --fail --location --retry 3 --silent --show-error \
+            "$RELEASE/osv-scanner_SHA256SUMS" --output SHA256SUMS
+          grep -F 'osv-scanner_linux_amd64' SHA256SUMS | sha256sum --check -
+          chmod 0755 osv-scanner
+          ./osv-scanner --version
+          echo "$RUNNER_TEMP/osv-scanner" >> "$GITHUB_PATH"
+
+      - name: Scan current resolved SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/osv
+          set +e
+          osv-scanner scan --format json -L build/reports/cyclonedx/bom.json \
+            > build/reports/osv/current-raw.json
+          scan_status=$?
+          set -e
+          printf '%s\n' "$scan_status" > build/reports/osv/current-exit-code.txt
+          if (( scan_status > 1 )); then
+            echo "OSV-Scanner failed to complete (exit $scan_status)." >&2
+            exit "$scan_status"
+          fi
+          python3 tools/supply_chain/normalize_osv_scan.py \
+            --input build/reports/osv/current-raw.json \
+            --out build/reports/osv/current-normalized.json
+
+      - name: Generate and scan base SBOM for a pull request
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd base
+          # The base revision may predate the checked-in verification metadata.
+          # Generate a base-only checksum set from its exact resolved graph, then
+          # rerun the comparison build in strict mode. This file is not committed.
+          ./gradlew --no-daemon --write-verification-metadata sha256 \
+            --init-script "$GITHUB_WORKSPACE/tools/supply_chain/cyclonedx.init.gradle.kts" \
+            cyclonedxBom
+          ./gradlew --no-daemon --dependency-verification=strict \
+            --init-script "$GITHUB_WORKSPACE/tools/supply_chain/cyclonedx.init.gradle.kts" \
+            cyclonedxBom
+          test -s build/reports/cyclonedx/bom.json
+          python3 "$GITHUB_WORKSPACE/tools/supply_chain/extract_license_map.py" \
+            --sbom build/reports/cyclonedx/bom.json \
+            --out build/reports/license-map.json
+          mkdir -p build/reports/osv
+          set +e
+          osv-scanner scan --format json -L build/reports/cyclonedx/bom.json \
+            > build/reports/osv/base-raw.json
+          scan_status=$?
+          set -e
+          printf '%s\n' "$scan_status" > build/reports/osv/base-exit-code.txt
+          if (( scan_status > 1 )); then
+            echo "OSV-Scanner base scan failed to complete (exit $scan_status)." >&2
+            exit "$scan_status"
+          fi
+          python3 "$GITHUB_WORKSPACE/tools/supply_chain/normalize_osv_scan.py" \
+            --input build/reports/osv/base-raw.json \
+            --out build/reports/osv/base-normalized.json
+
+      - name: Enforce policy on dependencies and vulnerabilities introduced by this PR
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 tools/supply_chain/check_policies.py \
+            --sbom build/reports/cyclonedx/bom.json \
+            --license-map build/reports/license-map.json \
+            --base-sbom base/build/reports/cyclonedx/bom.json \
+            --base-license-map base/build/reports/license-map.json \
+            --scan build/reports/osv/current-normalized.json \
+            --base-scan base/build/reports/osv/base-normalized.json
+
+      - name: Summarize full current dependency scan
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('build/reports/osv/current-normalized.json')
+          if p.exists():
+              findings = json.loads(p.read_text(encoding='utf-8'))
+              from collections import Counter
+              counts = Counter(x.get('severity', 'UNKNOWN') for x in findings)
+              lines = [f"Resolved SBOM components: {len(json.loads(Path('build/reports/cyclonedx/bom.json').read_text()).get('components', []))}",
+                       f"OSV findings (package/version records): {len(findings)}"]
+              lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
+              with open(__import__('os').environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+                  out.write('\n'.join(lines) + '\n')
+          PY
+
+      - name: Upload SBOM, license map, and vulnerability evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aura-supply-chain-evidence-${{ github.run_number }}
+          path: |
+            build/sbom/
+            build/reports/cyclonedx/
+            build/reports/license-map.json
+            build/reports/osv/
+            base/build/reports/cyclonedx/
+            base/build/reports/license-map.json
+            base/build/reports/osv/
+          if-no-files-found: warn
+          retention-days: 30

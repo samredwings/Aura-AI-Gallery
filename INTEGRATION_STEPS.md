@@ -1,0 +1,36 @@
+# Aura AURA-11 / AURA-12 integration bundle
+
+Base source inspected: `29953a6c27807a91d6b4582ae890ca3d8de661e5`  
+Application code baseline: `2519e61a77f90cac4f5a01c7e3f29ac965e5d798`
+
+This bundle contains the new, isolated AURA-11/AURA-12 paths only. It does not replace `android.yml`, `release.yml`, README/ROADMAP/PROJECT_PLAN/LOCAL_AGENT, Android production source, Room or provider code.
+
+## Required Gradle metadata file
+
+The SHA-256 Gradle verification metadata from the inspected repository tree is stored as `gradle/verification-metadata.xml.gz` to keep the transfer small. Its archive digest and the uncompressed 417,197-byte XML digest are pinned in `tools/supply_chain/restore_gradle_verification_metadata.py`. Both Android and supply-chain workflows restore it and verify both digests before any strict Gradle task. For local strict builds, first run `python3 tools/supply_chain/restore_gradle_verification_metadata.py` from the repository root.
+
+If the compressed archive is unavailable or its digest check fails, regenerate metadata from the target checkout using the command below, inspect the generated XML and repository/artifact origins, then rerun the same tasks in strict mode. Do not use a regenerated file without reviewing its provenance.
+
+```bash
+./gradlew --no-daemon --write-verification-metadata sha256 --stacktrace \
+  :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
+
+./gradlew --no-daemon --dependency-verification=strict --stacktrace \
+  :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
+```
+
+The first command is a trust-on-first-use operation. Review the generated metadata and repository/artifact origins before committing it. The strict rerun must pass.
+
+## Apply and verify
+
+1. Confirm `main` is still based on the inspected source SHA or rebase/review this patch against the new current HEAD.
+2. Extract this archive at the repository root, preserving paths.
+3. Run `python3 tools/supply_chain/restore_gradle_verification_metadata.py` to restore the exact SHA-256-pinned `gradle/verification-metadata.xml` before strict Gradle tasks.
+4. Run `git diff --check` and the local test commands recorded in `docs/AURA-11-12_INTEGRATION_STATUS.md`.
+5. Open a review of the new files; only merge after the exact-SHA Android and supply-chain Actions runs plus external acceptance gates are reviewed.
+
+## Still external / not completed
+
+Physical-device PERF/MEM runs, API 33/34/36 interactive permission acceptance, live Hugging Face and Colab tests, ONNX network capture, accessibility, second-device backup/restore, and signed APK/AAB verification were not run here. The evidence template is intentionally incomplete until a real operator supplies measurements and raw artifacts. The existing 13 December emulator failure remains historical and is not replaced by a claim of physical-device success.
+
+The resolved OSV scan against the inspected source SHA found 86 package/version records (2 critical, 40 high, 40 moderate, 4 low). These are baseline findings from the resolved Gradle SBOM, including build/test configurations; they are not proof every affected component ships in or is reachable from the production APK. Review the full report and dependency paths before fixing or suppressing anything. The current candidate adds no vulnerability suppressions or license exceptions.

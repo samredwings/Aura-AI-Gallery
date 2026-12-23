@@ -86,6 +86,29 @@ jobs:
           python3 tools/test_colab_video_tracking.py
           python3 tools/colab/tests/test_video_speed_ramp_contract.py
           python3 tools/colab/tests/test_inpaint_region_contract.py
+      - name: Restore SHA-256-pinned Gradle verification metadata
+        run: python3 tools/supply_chain/restore_gradle_verification_metadata.py
+      - name: Prefetch pinned SFace model with transient-network retries
+        env:
+          MODEL_URL: https://huggingface.co/opencv/opencv_zoo/resolve/main/models/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx
+          MODEL_PATH: app/src/main/assets/sface_2021dec_int8.onnx
+          MODEL_SHA256: 2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$MODEL_PATH")"
+          if [[ -f "$MODEL_PATH" ]] && echo "$MODEL_SHA256  $MODEL_PATH" | sha256sum --check --status; then
+            echo "Verified SFace model already present."
+            exit 0
+          fi
+          temporary="$MODEL_PATH.ci-download"
+          trap 'rm -f "$temporary"' EXIT
+          curl --fail --location \
+            --retry 5 --retry-all-errors --retry-delay 5 --retry-max-time 360 \
+            --connect-timeout 30 --max-time 240 \
+            "$MODEL_URL" --output "$temporary"
+          echo "$MODEL_SHA256  $temporary" | sha256sum --check -
+          mv "$temporary" "$MODEL_PATH"
       - name: Compile, lint, and test
         run: ./gradlew --no-daemon --stacktrace :app:check :app:testDebugUnitTest :app:lint
       - name: Verify Compose visual baselines
