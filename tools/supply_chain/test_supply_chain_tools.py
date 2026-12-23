@@ -165,6 +165,7 @@ class SupplyChainPolicyTests(unittest.TestCase):
             "aapt2-8.13.2-14304508-linux.jar": "839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6",
             "aapt2-8.13.2-14304508.pom": "7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112",
             "kotlinx-coroutines-bom-1.10.2.pom": "faf0c6538e53ddc0499a63664d8e763c216580b2e18e722ccbdf1b431a6afe26",
+            "kotlinx-coroutines-bom-1.6.4.pom": "ab2614855fba66aa8a42514dbe3d5a884315ffe1ed63f5932e710a8006245ce1",
         }
         for filename, expected_sha256 in required.items():
             with self.subTest(artifact=filename):
