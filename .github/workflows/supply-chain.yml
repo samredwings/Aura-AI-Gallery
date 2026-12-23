@@ -101,11 +101,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/osv-scanner"
           cd "$RUNNER_TEMP/osv-scanner"
           curl --fail --location --retry 3 --silent --show-error \
-            "$RELEASE/osv-scanner_linux_amd64" --output osv-scanner
+            "$RELEASE/osv-scanner_linux_amd64" --output osv-scanner_linux_amd64
           curl --fail --location --retry 3 --silent --show-error \
             "$RELEASE/osv-scanner_SHA256SUMS" --output SHA256SUMS
           grep -F 'osv-scanner_linux_amd64' SHA256SUMS | sha256sum --check -
-          chmod 0755 osv-scanner
+          chmod 0755 osv-scanner_linux_amd64
+          mv osv-scanner_linux_amd64 osv-scanner
           ./osv-scanner --version
           echo "$RUNNER_TEMP/osv-scanner" >> "$GITHUB_PATH"
 
