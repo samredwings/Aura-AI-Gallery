@@ -61,7 +61,9 @@ internal object OperationJobRecovery {
                 status = OperationJobStatus.INTERRUPTED,
                 updatedAtEpochMillis = nowEpochMillis,
                 finishedAtEpochMillis = nowEpochMillis,
-                message = "The app restarted before this operation finished. No action was resumed.",
+                message = outcomes?.let { ledger ->
+                    "${ledger.summary()} The app restarted before this operation finished. Remaining actions were not resumed."
+                } ?: "The app restarted before this operation finished. No action was resumed.",
                 error = outcomes?.encode() ?: "Interrupted by app restart; review the gallery before retrying.",
             )
         }
