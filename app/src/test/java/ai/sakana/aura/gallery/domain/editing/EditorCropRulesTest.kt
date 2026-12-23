@@ -114,6 +114,13 @@ class EditorCropRulesTest {
     }
 
     @Test
+    fun normalizedCropClampingToleratesFloatRoundingButRejectsSmallerSelections() {
+        val exactMinimum = NormalizedCropRect(0.2f, 0.2f, 0.22f, 0.22f)
+        assertEquals(exactMinimum, exactMinimum.clamped())
+        assertNull(NormalizedCropRect(0.2f, 0.2f, 0.219f, 0.22f).clamped())
+    }
+
+    @Test
     fun freeformResizePreservesMinimumCropExtent() {
         val result = EditorCropRules.resizeFreeformCrop(
             NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.8f),
