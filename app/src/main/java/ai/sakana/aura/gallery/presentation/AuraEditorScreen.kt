@@ -221,6 +221,8 @@ internal fun AuraEditorScreen(
         val density = LocalDensity.current.density
         val agentChatWidth = minOf(maxWidth * 0.92f, 420.dp)
         val agentChatHeight = maxHeight * 0.68f
+        val chatDragWidth = maxWidth
+        val chatDragHeight = maxHeight
         LaunchedEffect(maxWidth, maxHeight) {
             agentChatOffsetX = agentChatOffsetX.coerceIn(
                 -(agentChatWidth.value - 72f).coerceAtLeast(0f),
@@ -539,6 +541,7 @@ internal fun AuraEditorScreen(
             }
         }
 
+        }
         if (showAgentChat) {
             if (agentChatMinimized) {
                 Row(
@@ -595,7 +598,7 @@ internal fun AuraEditorScreen(
                     Column(Modifier.fillMaxSize()) {
                         Row(
                             Modifier.fillMaxWidth()
-                                .pointerInput(maxWidth, maxHeight) {
+                                .pointerInput(chatDragWidth, chatDragHeight) {
                                     detectDragGestures { change, dragAmount ->
                                         val minX = -(agentChatWidth.value - 72f).coerceAtLeast(0f)
                                         val minY = -(agentChatHeight.value - 72f).coerceAtLeast(0f)
