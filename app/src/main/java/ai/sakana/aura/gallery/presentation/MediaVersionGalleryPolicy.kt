@@ -65,11 +65,13 @@ internal object GalleryDestinationNavigation {
     fun backTarget(
         destination: Destination,
         agentReturnDestination: Destination = Destination.PHOTOS,
+        settingsReturnDestination: Destination = Destination.EXPLORE,
     ): Destination? = when (destination) {
         Destination.PHOTOS -> null
         Destination.ALBUMS, Destination.EXPLORE -> Destination.PHOTOS
         Destination.AGENT -> agentReturnDestination.takeUnless { it == Destination.AGENT } ?: Destination.PHOTOS
-        else -> Destination.EXPLORE
+        Destination.SETTINGS -> settingsReturnDestination.takeUnless { it == Destination.SETTINGS } ?: Destination.EXPLORE
+        Destination.PEOPLE, Destination.AI_SETS, Destination.GENERATION, Destination.IMAGE_STUDIO, Destination.OPTIMIZE -> Destination.EXPLORE
     }
 }
 
