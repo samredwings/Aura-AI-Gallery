@@ -329,11 +329,32 @@ internal fun VideoEditorScreen(
                 Text("${formatVideoTime(playheadMillis)} / ${formatVideoTime(durationMillis)}", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
             }
             if (durationMillis > 0L) {
-                Slider(
-                    value = playheadMillis.toFloat().coerceIn(0f, durationMillis.toFloat()),
-                    onValueChange = { playheadMillis = it.toLong().coerceIn(0L, durationMillis) },
-                    valueRange = 0f..durationMillis.toFloat(),
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(
+                        onClick = { playheadMillis = (playheadMillis - 33L).coerceAtLeast(0L) },
+                        modifier = Modifier.size(36.dp),
+                        enabled = playheadMillis > 0L,
+                    ) {
+                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous frame", tint = AuraTokens.Paper)
+                    }
+                    Slider(
+                        modifier = Modifier.weight(1f),
+                        value = playheadMillis.toFloat().coerceIn(0f, durationMillis.toFloat()),
+                        onValueChange = { playheadMillis = it.toLong().coerceIn(0L, durationMillis) },
+                        valueRange = 0f..durationMillis.toFloat(),
+                    )
+                    IconButton(
+                        onClick = { playheadMillis = (playheadMillis + 33L).coerceAtMost(durationMillis) },
+                        modifier = Modifier.size(36.dp),
+                        enabled = playheadMillis < durationMillis,
+                    ) {
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Next frame", tint = AuraTokens.Paper)
+                    }
+                }
             }
                 }
 
