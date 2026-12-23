@@ -1,5 +1,6 @@
 package ai.sakana.aura.gallery.domain.editing
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Integer bounds for a centered crop rectangle in source bitmap coordinates. */
@@ -24,6 +25,132 @@ enum class FreeformCropHandle {
 
 /** Deterministic crop geometry kept separate from Android bitmap APIs so it can be unit tested. */
 object EditorCropRules {
+    fun centerCropNormalized(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        targetAspectRatio: Float,
+    ): NormalizedCropRect? {
+        if (
+            sourceWidth <= 0 || sourceHeight <= 0 ||
+            !targetAspectRatio.isFinite() || targetAspectRatio <= 0f
+        ) return null
+        val sourceAspectRatio = sourceWidth.toFloat() / sourceHeight
+        return if (sourceAspectRatio > targetAspectRatio) {
+            val normalizedWidth = (targetAspectRatio / sourceAspectRatio).coerceIn(0f, 1f)
+            val left = (1f - normalizedWidth) / 2f
+            NormalizedCropRect(left, 0f, left + normalizedWidth, 1f)
+        } else {
+            val normalizedHeight = (sourceAspectRatio / targetAspectRatio).coerceIn(0f, 1f)
+            val top = (1f - normalizedHeight) / 2f
+            NormalizedCropRect(0f, top, 1f, top + normalizedHeight)
+        }
+    }
+
+    /**
+     * Resizes a crop while preserving its source-pixel aspect ratio. The opposite edge/corner
+     * stays anchored, and the resulting rectangle is clamped to the source image.
+     */
+    fun resizeFreeformCropWithAspect(
+        selection: NormalizedCropRect,
+        handle: FreeformCropHandle,
+        normalizedX: Float,
+        normalizedY: Float,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        targetAspectRatio: Float,
+        minimumExtent: Float = 0.02f,
+    ): NormalizedCropRect? {
+        if (
+            sourceWidth <= 0 || sourceHeight <= 0 ||
+            !targetAspectRatio.isFinite() || targetAspectRatio <= 0f ||
+            !normalizedX.isFinite() || !normalizedY.isFinite()
+        ) return null
+        val current = selection.clamped(minimumExtent) ?: return null
+        val left = current.left * sourceWidth
+        val top = current.top * sourceHeight
+        val right = current.right * sourceWidth
+        val bottom = current.bottom * sourceHeight
+        val x = normalizedX.coerceIn(0f, 1f) * sourceWidth
+        val y = normalizedY.coerceIn(0f, 1f) * sourceHeight
+        val minWidth = maxOf(minimumExtent * sourceWidth, minimumExtent * sourceHeight * targetAspectRatio)
+        val minHeight = minWidth / targetAspectRatio
+
+        fun result(newLeft: Float, newTop: Float, newRight: Float, newBottom: Float): NormalizedCropRect? {
+            val normalized = NormalizedCropRect(
+                newLeft / sourceWidth,
+                newTop / sourceHeight,
+                newRight / sourceWidth,
+                newBottom / sourceHeight,
+            )
+            return normalized.clamped(minimumExtent)
+        }
+
+        val isLeft = handle in setOf(
+            FreeformCropHandle.TOP_LEFT,
+            FreeformCropHandle.LEFT,
+            FreeformCropHandle.BOTTOM_LEFT,
+        )
+        val isRight = handle in setOf(
+            FreeformCropHandle.TOP_RIGHT,
+            FreeformCropHandle.RIGHT,
+            FreeformCropHandle.BOTTOM_RIGHT,
+        )
+        val isTop = handle in setOf(
+            FreeformCropHandle.TOP_LEFT,
+            FreeformCropHandle.TOP,
+            FreeformCropHandle.TOP_RIGHT,
+        )
+        val isBottom = handle in setOf(
+            FreeformCropHandle.BOTTOM_LEFT,
+            FreeformCropHandle.BOTTOM,
+            FreeformCropHandle.BOTTOM_RIGHT,
+        )
+
+        return when (handle) {
+            FreeformCropHandle.TOP_LEFT,
+            FreeformCropHandle.TOP_RIGHT,
+            FreeformCropHandle.BOTTOM_RIGHT,
+            FreeformCropHandle.BOTTOM_LEFT -> {
+                val anchorX = if (isLeft) right else left
+                val anchorY = if (isTop) bottom else top
+                val availableWidth = if (isLeft) anchorX else sourceWidth - anchorX
+                val availableHeight = if (isTop) anchorY else sourceHeight - anchorY
+                val maxWidth = minOf(availableWidth, availableHeight * targetAspectRatio)
+                if (maxWidth < minWidth) return null
+                val requestedWidth = maxOf(abs(x - anchorX), abs(y - anchorY) * targetAspectRatio)
+                val width = requestedWidth.coerceIn(minWidth, maxWidth)
+                val height = width / targetAspectRatio
+                val newLeft = if (isLeft) anchorX - width else anchorX
+                val newTop = if (isTop) anchorY - height else anchorY
+                result(newLeft, newTop, newLeft + width, newTop + height)
+            }
+            FreeformCropHandle.LEFT, FreeformCropHandle.RIGHT -> {
+                val anchorX = if (isLeft) right else left
+                val centerY = (top + bottom) / 2f
+                val availableWidth = if (isLeft) anchorX else sourceWidth - anchorX
+                val availableHeight = 2f * minOf(centerY, sourceHeight - centerY)
+                val maxWidth = minOf(availableWidth, availableHeight * targetAspectRatio)
+                if (maxWidth < minWidth) return null
+                val width = abs(x - anchorX).coerceIn(minWidth, maxWidth)
+                val height = width / targetAspectRatio
+                val newLeft = if (isLeft) anchorX - width else anchorX
+                result(newLeft, centerY - height / 2f, newLeft + width, centerY + height / 2f)
+            }
+            FreeformCropHandle.TOP, FreeformCropHandle.BOTTOM -> {
+                val anchorY = if (isTop) bottom else top
+                val centerX = (left + right) / 2f
+                val availableHeight = if (isTop) anchorY else sourceHeight - anchorY
+                val availableWidth = 2f * minOf(centerX, sourceWidth - centerX)
+                val maxHeight = minOf(availableHeight, availableWidth / targetAspectRatio)
+                if (maxHeight < minHeight) return null
+                val height = abs(y - anchorY).coerceIn(minHeight, maxHeight)
+                val width = height * targetAspectRatio
+                val newTop = if (isTop) anchorY - height else anchorY
+                result(centerX - width / 2f, newTop, centerX + width / 2f, newTop + height)
+            }
+        }
+    }
+
     fun moveFreeformCrop(
         selection: NormalizedCropRect,
         deltaX: Float,
