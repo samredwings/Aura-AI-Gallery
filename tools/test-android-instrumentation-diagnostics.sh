@@ -22,6 +22,7 @@ ErrorType: TEST
 Message: Failed to install APK: [/tmp/app-debug.apk] on device emulator-5558.
 WARNING: adb command [install-multiple] failed due to timeout.
 Timed out waiting for 360000 ms
+INFO: Execute ai.sakana.aura.gallery.data.local.AgentMessageDaoTest.persistsAttachmentUriJsonAlongsideTheChatMessage: PASSED
 UTP
 cat > "$PWD/app/build/outputs/androidTest-results/connected/debug/TEST-sandbox.xml" <<'XML'
 <testsuite name="SandboxInstrumentation" tests="2" failures="1" errors="0" skipped="0">
@@ -80,6 +81,10 @@ grep -q 'MediaStoreTest.exportsDerivativeWithoutChangingOriginal' "$DIAGNOSTICS_
 grep -q 'AssertionError: original row missing' "$DIAGNOSTICS_DIR/summary.txt"
 grep -q 'Test APK installation Error' "$DIAGNOSTICS_DIR/summary.txt"
 grep -q 'Timed out waiting for 360000 ms' "$DIAGNOSTICS_DIR/summary.txt"
+if grep -q 'ChatMessage: PASSED' "$DIAGNOSTICS_DIR/summary.txt"; then
+  echo 'FAIL: passing UTP test was classified as an infrastructure error' >&2
+  exit 1
+fi
 grep -q '::error' "$TEMP_DIR/runner-output.txt"
 
 printf 'PASS: instrumentation diagnostics capture, test-failure summary, GitHub annotation, and exit-code preservation\n'
