@@ -71,6 +71,11 @@ private data class VideoPreviewInfo(
     val rotationDegrees: Int,
 )
 
+private data class VideoFilmstripFrame(
+    val timeMillis: Long,
+    val bitmap: Bitmap,
+)
+
 @Composable
 internal fun VideoEditorScreen(
     item: MediaItem,
@@ -85,6 +90,7 @@ internal fun VideoEditorScreen(
     var startMillis by remember(item.contentUri) { mutableStateOf(0L) }
     var endMillis by remember(item.contentUri) { mutableStateOf(item.durationMillis) }
     var previewFrame by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
+    var filmstripFrames by remember(item.contentUri) { mutableStateOf<List<VideoFilmstripFrame>>(emptyList()) }
     var sourceWidth by remember(item.contentUri) { mutableStateOf(0) }
     var sourceHeight by remember(item.contentUri) { mutableStateOf(0) }
     var sourceRotationDegrees by remember(item.contentUri) { mutableStateOf(0) }
@@ -124,6 +130,11 @@ internal fun VideoEditorScreen(
     var frameError by remember(item.contentUri) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(item.contentUri) { viewModel.refreshConfiguration() }
+    LaunchedEffect(item.contentUri, durationMillis) {
+        if (durationMillis > 0L) {
+            filmstripFrames = loadVideoFilmstrip(context, item.contentUri.toUri(), durationMillis)
+        }
+    }
     LaunchedEffect(item.contentUri, playheadMillis) {
         // Coalesce rapid scrub updates so native frame extraction is not started for every slider tick.
         kotlinx.coroutines.delay(70)
@@ -324,6 +335,40 @@ internal fun VideoEditorScreen(
                 }
             }
 
+            if (filmstripFrames.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    filmstripFrames.forEach { sample ->
+                        val selectedFrame = kotlin.math.abs(sample.timeMillis - playheadMillis) <=
+                            (durationMillis / (filmstripFrames.size * 2)).coerceAtLeast(1L)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Surface(
+                                onClick = { playheadMillis = sample.timeMillis },
+                                shape = RoundedCornerShape(7.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (selectedFrame) 2.dp else 1.dp,
+                                    if (selectedFrame) AuraTokens.Safelight else AuraTokens.Hairline,
+                                ),
+                            ) {
+                                Image(
+                                    bitmap = sample.bitmap.asImageBitmap(),
+                                    contentDescription = "Frame at ${formatVideoTime(sample.timeMillis)}",
+                                    modifier = Modifier.width(72.dp).height(42.dp),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                            Text(
+                                formatVideoTime(sample.timeMillis),
+                                color = if (selectedFrame) AuraTokens.Safelight else AuraTokens.PaperFaint,
+                                fontFamily = JetBrainsMono,
+                                fontSize = 7.sp,
+                            )
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("FRAME PREVIEW", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 Text("${formatVideoTime(playheadMillis)} / ${formatVideoTime(durationMillis)}", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 9.sp)
@@ -555,6 +600,48 @@ internal fun VideoEditorScreen(
             Spacer(Modifier.height(18.dp))
                 }
             }
+        }
+    }
+}
+
+private suspend fun loadVideoFilmstrip(
+    context: Context,
+    uri: Uri,
+    durationMillis: Long,
+    frameCount: Int = 8,
+): List<VideoFilmstripFrame> = withContext(Dispatchers.IO) {
+    if (durationMillis <= 0L || frameCount < 2) return@withContext emptyList()
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(context, uri)
+        (0 until frameCount).mapNotNull { index ->
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val timestamp = (durationMillis * index / (frameCount - 1)).coerceIn(0L, durationMillis)
+            val bitmap = getFilmstripFrame(retriever, timestamp) ?: return@mapNotNull null
+            VideoFilmstripFrame(timestamp, bitmap)
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun getFilmstripFrame(retriever: MediaMetadataRetriever, timeMillis: Long): Bitmap? {
+    val timeMicros = timeMillis.coerceAtLeast(0L) * 1_000L
+    return if (android.os.Build.VERSION.SDK_INT >= 27) {
+        retriever.getScaledFrameAtTime(timeMicros, MediaMetadataRetriever.OPTION_CLOSEST, 192, 108)
+    } else {
+        retriever.getFrameAtTime(timeMicros, MediaMetadataRetriever.OPTION_CLOSEST)?.let { source ->
+            val scale = minOf(1f, 192f / max(source.width, source.height))
+            if (scale == 1f) source else Bitmap.createScaledBitmap(
+                source,
+                (source.width * scale).toInt().coerceAtLeast(1),
+                (source.height * scale).toInt().coerceAtLeast(1),
+                true,
+            ).also { source.recycle() }
         }
     }
 }
