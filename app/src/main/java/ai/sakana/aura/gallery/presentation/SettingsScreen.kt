@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
@@ -128,6 +129,40 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
             "Aura bundles the OpenCV Zoo SFace model under Apache License 2.0. The bundled license text could not be loaded."
         }
     }
+    val permissionLifecycleOwner = LocalLifecycleOwner.current
+    var mediaAccessLevel by remember(context) { mutableStateOf(readMediaAccess(context)) }
+    fun notificationPermissionGranted(): Boolean =
+        !MediaPermissionPolicy.notificationPermissionRequired(Build.VERSION.SDK_INT) ||
+            ContextCompat.checkSelfPermission(context, MediaPermissionPolicy.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    var notificationsAllowed by remember(context) { mutableStateOf(notificationPermissionGranted()) }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        mediaAccessLevel = readMediaAccess(context)
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        notificationsAllowed = notificationPermissionGranted()
+    }
+    DisposableEffect(permissionLifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                mediaAccessLevel = readMediaAccess(context)
+                notificationsAllowed = notificationPermissionGranted()
+            }
+        }
+        permissionLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { permissionLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val openPermissionSettings = {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            },
+        )
+    }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(
@@ -145,6 +180,102 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
+            SettingsGroup("DEVICE PERMISSIONS")
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                color = AuraTokens.Surface1,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Photos & videos", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(
+                                "Required for the on-device gallery, albums, people, search and editing.",
+                                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
+                            )
+                        }
+                        Text(
+                            when (mediaAccessLevel) {
+                                MediaAccessLevel.FULL -> "FULL"
+                                MediaAccessLevel.PARTIAL -> "LIMITED"
+                                MediaAccessLevel.DENIED -> "NOT GRANTED"
+                            },
+                            color = if (mediaAccessLevel == MediaAccessLevel.DENIED) AuraTokens.ErrorSoft else AuraTokens.Safelight,
+                            fontFamily = JetBrainsMono, fontSize = 8.sp,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = {
+                                if (mediaAccessLevel == MediaAccessLevel.FULL) openPermissionSettings()
+                                else mediaPermissionLauncher.launch(
+                                    MediaPermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT).toTypedArray(),
+                                )
+                            },
+                        ) {
+                            Text(
+                                when (mediaAccessLevel) {
+                                    MediaAccessLevel.FULL -> "MANAGE ACCESS"
+                                    MediaAccessLevel.PARTIAL -> "CHANGE SELECTION"
+                                    MediaAccessLevel.DENIED -> "ALLOW ACCESS"
+                                },
+                                color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp,
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = AuraTokens.Hairline)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Notifications", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(
+                                "Shows progress and completion for long-running recognition and model downloads.",
+                                color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp,
+                            )
+                        }
+                        Text(
+                            when {
+                                !MediaPermissionPolicy.notificationPermissionRequired(Build.VERSION.SDK_INT) -> "NOT REQUIRED"
+                                notificationsAllowed -> "ALLOWED"
+                                else -> "NOT ALLOWED"
+                            },
+                            color = if (notificationsAllowed) AuraTokens.Safelight else AuraTokens.ErrorSoft,
+                            fontFamily = JetBrainsMono, fontSize = 8.sp,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = {
+                                if (MediaPermissionPolicy.notificationPermissionRequired(Build.VERSION.SDK_INT) && !notificationsAllowed) {
+                                    notificationPermissionLauncher.launch(MediaPermissionPolicy.POST_NOTIFICATIONS)
+                                } else {
+                                    openPermissionSettings()
+                                }
+                            },
+                        ) {
+                            Text(
+                                if (notificationsAllowed) "MANAGE NOTIFICATIONS" else "ENABLE NOTIFICATIONS",
+                                color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp,
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = AuraTokens.Hairline)
+                    Text("AUTOMATIC AND LEGACY ACCESS", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
+                    Text(
+                        "Internet access is granted by Android at install and is used for model downloads and user-started remote AI jobs. Foreground-service/data-sync permissions are install-time declarations for visible background work. Android 9 and earlier additionally use legacy read/write storage access for gallery indexing and exports.",
+                        color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
+                    )
+                    Text(
+                        "Aura does not need camera, microphone, contacts, phone, Bluetooth or device-location access for its current features. Android controls the final grant; Aura cannot enable a permission without your approval.",
+                        color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
+                    )
+                    TextButton(onClick = openPermissionSettings, modifier = Modifier.align(Alignment.End)) {
+                        Text("OPEN ANDROID APP SETTINGS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                    }
+                }
+            }
+
             SettingsGroup("LANGUAGE")
             val selectedLanguage = remember(context) { AppLocalePreferences.selectedLanguageTag(context) }
             Text(
