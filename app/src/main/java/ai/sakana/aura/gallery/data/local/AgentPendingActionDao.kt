@@ -24,11 +24,18 @@ interface AgentPendingActionDao {
         if (actions.isNotEmpty()) insertPendingActions(actions)
     }
 
-    /** Atomically consumes an approved proposal. A repeated tap or process callback gets no rows. */
+    /** Atomically consumes only the exact proposal the user reviewed. */
     @Transaction
-    suspend fun takePendingActions(): List<AgentPendingActionEntity> {
+    suspend fun takePendingActions(expectedIds: List<String>): List<AgentPendingActionEntity>? {
         val actions = getPendingActions()
+        if (!PendingActionClaimPolicy.matches(expectedIds, actions.map { it.id })) return null
         clearPendingActions()
         return actions
     }
+}
+
+/** Pure comparison kept testable independently from Room. Ordering is part of the reviewed proposal. */
+internal object PendingActionClaimPolicy {
+    fun matches(expectedIds: List<String>, currentIds: List<String>): Boolean =
+        expectedIds.isNotEmpty() && expectedIds == currentIds
 }
