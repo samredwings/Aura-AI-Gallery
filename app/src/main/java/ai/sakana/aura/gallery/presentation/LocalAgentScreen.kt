@@ -279,18 +279,25 @@ internal fun LocalAgentScreen(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    state.pendingActions.forEach { action ->
-                        val details = action.arguments.entries.joinToString(" · ") { (key, value) ->
-                            "${key.replace('_', ' ')}: ${value.take(72)}"
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(max = 132.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        state.pendingActions.forEach { action ->
+                            val details = action.arguments.entries.joinToString(" · ") { (key, value) ->
+                                "${key.replace('_', ' ')}: ${value.take(72)}"
+                            }
+                            Text(
+                                "• ${action.tool.replace('_', ' ')}${if (details.isBlank()) "" else " · $details"}",
+                                color = AuraTokens.PaperMuted,
+                                fontFamily = Manrope,
+                                fontSize = 10.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Text(
-                            "• ${action.tool.replace('_', ' ')}${if (details.isBlank()) "" else " · $details"}",
-                            color = AuraTokens.PaperMuted,
-                            fontFamily = Manrope,
-                            fontSize = 10.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                     Text(
                         "Nothing runs until you approve. Unapproved actions stay here if Aura closes or restarts.",
