@@ -5,6 +5,13 @@ import org.junit.Test
 
 class MediaPermissionPolicyTest {
     @Test
+    fun `notifications require runtime permission on Android 13 and newer only`() {
+        assertEquals(false, MediaPermissionPolicy.notificationPermissionRequired(32))
+        assertEquals(true, MediaPermissionPolicy.notificationPermissionRequired(33))
+        assertEquals(true, MediaPermissionPolicy.notificationPermissionRequired(36))
+    }
+
+    @Test
     fun `api 32 requests legacy external storage permission`() {
         assertEquals(listOf("android.permission.READ_EXTERNAL_STORAGE"), MediaPermissionPolicy.requiredPermissions(32))
     }
