@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -133,6 +134,10 @@ internal fun AuraEditorScreen(
     var compareOriginal by remember { mutableStateOf(false) }
     var showAiEditInfo by remember { mutableStateOf(false) }
     var editorMode by rememberSaveable(item.contentUri) { mutableStateOf(EditorMode.ADJUST) }
+    var showAgentChat by rememberSaveable(item.contentUri) { mutableStateOf(false) }
+    var agentChatMinimized by rememberSaveable(item.contentUri) { mutableStateOf(false) }
+    var agentChatOffsetX by rememberSaveable(item.contentUri) { mutableFloatStateOf(0f) }
+    var agentChatOffsetY by rememberSaveable(item.contentUri) { mutableFloatStateOf(0f) }
     var rotationDegrees by rememberSaveable(item.contentUri) { mutableIntStateOf(0) }
     var cropAspectRatio by rememberSaveable(item.contentUri) { mutableStateOf<Float?>(null) }
     var freeformCropEnabled by rememberSaveable(item.contentUri) { mutableStateOf(false) }
@@ -202,7 +207,21 @@ internal fun AuraEditorScreen(
     val matrix = remember(brightness, contrast, saturation, warmth) {
         AuraToneColorMatrix.create(brightness, contrast, saturation, warmth)
     }
-    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
+    LaunchedEffect(item.contentUri) {
+        // Migrate an old saved CHAT tab state without shrinking the editor workspace.
+        if (editorMode == EditorMode.CHAT) {
+            editorMode = EditorMode.ADJUST
+            showAgentChat = true
+        }
+    }
+    BackHandler(enabled = showAgentChat) {
+        if (agentChatMinimized) showAgentChat = false else agentChatMinimized = true
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(AuraTokens.Void)) {
+        val density = LocalDensity.current.density
+        val agentChatWidth = minOf(maxWidth * 0.92f, 420.dp)
+        val agentChatHeight = maxHeight * 0.68f
+        Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +237,7 @@ internal fun AuraEditorScreen(
         }
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth()
-                .weight(if (editorMode == EditorMode.CHAT) 0.34f else 0.65f)
+                .weight(0.65f)
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
@@ -270,7 +289,7 @@ internal fun AuraEditorScreen(
         }
         Column(
             Modifier.fillMaxWidth()
-                .weight(if (editorMode == EditorMode.CHAT) 0.66f else 0.35f)
+                .weight(0.35f)
                 .background(AuraTokens.Surface1)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
@@ -281,14 +300,21 @@ internal fun AuraEditorScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 EditorMode.values().forEach { mode ->
-                    val isSelected = editorMode == mode
+                    val isSelected = if (mode == EditorMode.CHAT) showAgentChat else editorMode == mode
                     Box(
                         Modifier
                             .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isSelected) AuraTokens.AngelicVeilMid else AuraTokens.AngelicVeilLow)
                             .border(1.dp, if (isSelected) AuraTokens.HairlineStrong else AuraTokens.Hairline, RoundedCornerShape(10.dp))
-                            .clickable { editorMode = mode }
+                            .clickable {
+                                if (mode == EditorMode.CHAT) {
+                                    showAgentChat = true
+                                    agentChatMinimized = false
+                                } else {
+                                    editorMode = mode
+                                }
+                            }
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -304,20 +330,7 @@ internal fun AuraEditorScreen(
             }
             Spacer(Modifier.height(8.dp))
             Spacer(Modifier.height(8.dp))
-            if (editorMode == EditorMode.CHAT) {
-                EditorAuraChatPanel(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    item = item,
-                    state = agentState,
-                    onSendMessage = onAgentSendMessage,
-                    onStopResponse = onAgentStopResponse,
-                    onDownloadTextModel = onDownloadAgentModel,
-                    onLoadTextModel = onLoadAgentModel,
-                    onApproveActions = onApproveAgentActions,
-                    onDismissActions = onDismissAgentActions,
-                )
-            } else {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                     when (editorMode) {
                         EditorMode.ADJUST -> {
                             val activeValue = when (activeToneTool) {
@@ -498,7 +511,6 @@ internal fun AuraEditorScreen(
                         )
                     }
                 }
-            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).navigationBarsPadding(),
@@ -513,6 +525,112 @@ internal fun AuraEditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isExporting,
                     )
+                }
+            }
+        }
+
+        if (showAgentChat) {
+            if (agentChatMinimized) {
+                Row(
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 18.dp)
+                        .offset(x = agentChatOffsetX.dp, y = agentChatOffsetY.dp)
+                        .navigationBarsPadding(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        onClick = { showAgentChat = false },
+                        shape = CircleShape,
+                        color = AuraTokens.Surface2,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.Hairline),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "Close Aura Agent",
+                            tint = AuraTokens.PaperMuted,
+                            modifier = Modifier.padding(10.dp).size(16.dp),
+                        )
+                    }
+                    Surface(
+                        onClick = { agentChatMinimized = false },
+                        shape = CircleShape,
+                        color = AuraTokens.Safelight,
+                        shadowElevation = 10.dp,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Void)
+                            Text("Aura Agent", color = AuraTokens.Void, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .offset(x = agentChatOffsetX.dp, y = agentChatOffsetY.dp)
+                        .width(agentChatWidth)
+                        .height(agentChatHeight)
+                        .navigationBarsPadding()
+                        .imePadding(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = AuraTokens.Surface1,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.HairlineStrong),
+                    shadowElevation = 18.dp,
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .pointerInput(maxWidth, maxHeight) {
+                                    detectDragGestures { change, dragAmount ->
+                                        val minX = -(agentChatWidth.value - 72f).coerceAtLeast(0f)
+                                        val minY = -(agentChatHeight.value - 72f).coerceAtLeast(0f)
+                                        agentChatOffsetX = (agentChatOffsetX + dragAmount.x / density).coerceIn(minX, 12f)
+                                        agentChatOffsetY = (agentChatOffsetY + dragAmount.y / density).coerceIn(minY, 12f)
+                                        change.consume()
+                                    }
+                                }
+                                .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(15.dp))
+                                    Text("AURA AGENT", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    item.displayName ?: "Current photo",
+                                    color = AuraTokens.PaperFaint,
+                                    fontFamily = Manrope,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { agentChatMinimized = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Outlined.Minimize, contentDescription = "Minimize Aura Agent", tint = AuraTokens.PaperMuted)
+                            }
+                            IconButton(onClick = { showAgentChat = false }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Close Aura Agent", tint = AuraTokens.PaperMuted)
+                            }
+                        }
+                        HorizontalDivider(color = AuraTokens.Hairline)
+                        EditorAuraChatPanel(
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            item = item,
+                            state = agentState,
+                            onSendMessage = onAgentSendMessage,
+                            onStopResponse = onAgentStopResponse,
+                            onDownloadTextModel = onDownloadAgentModel,
+                            onLoadTextModel = onLoadAgentModel,
+                            onApproveActions = onApproveAgentActions,
+                            onDismissActions = onDismissAgentActions,
+                        )
+                    }
                 }
             }
         }
@@ -888,7 +1006,7 @@ private fun EditorAuraChatPanel(
             }
         }
         Row(
-            Modifier.fillMaxWidth().imePadding().padding(top = 5.dp),
+            Modifier.fillMaxWidth().padding(top = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
