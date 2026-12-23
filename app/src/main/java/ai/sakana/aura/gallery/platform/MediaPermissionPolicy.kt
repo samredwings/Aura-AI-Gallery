@@ -10,6 +10,10 @@ object MediaPermissionPolicy {
     const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
     const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
     const val READ_MEDIA_VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+    const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+
+    /** Android 13+ requires an explicit runtime grant before ordinary notifications can be posted. */
+    fun notificationPermissionRequired(apiLevel: Int): Boolean = apiLevel >= 33
 
     fun requiredPermissions(apiLevel: Int): List<String> = when {
         apiLevel >= 34 -> listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_VISUAL_USER_SELECTED)
