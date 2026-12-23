@@ -466,57 +466,165 @@ private fun FreeformCropPreviewOverlay(
     onSelectionChange: (NormalizedCropRect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Keep the pointer coroutine alive while selection state changes during a drag.
+    // A changing pointerInput key would cancel the active gesture on every crop update.
+    val latestSelection = rememberUpdatedState(selection)
+    val latestOnSelectionChange = rememberUpdatedState(onSelectionChange)
+
     Canvas(
-        modifier.pointerInput(sourceWidth, sourceHeight, selection) {
-            var activeCorner = -1
+        modifier.pointerInput(sourceWidth, sourceHeight) {
+            // 0..7 are clockwise resize handles; 8 moves the complete crop rectangle.
+            var activeHandle = -1
             detectDragGestures(
                 onDragStart = { position ->
-                    val image = EditorCropPreviewRules.imageFrame(size.width.toFloat(), size.height.toFloat(), sourceWidth, sourceHeight)
-                    if (image != null) {
-                        val corners = listOf(
-                            Offset(image.left + selection.left * (image.right - image.left), image.top + selection.top * (image.bottom - image.top)),
-                            Offset(image.left + selection.right * (image.right - image.left), image.top + selection.top * (image.bottom - image.top)),
-                            Offset(image.left + selection.left * (image.right - image.left), image.top + selection.bottom * (image.bottom - image.top)),
-                            Offset(image.left + selection.right * (image.right - image.left), image.top + selection.bottom * (image.bottom - image.top)),
+                    val image = EditorCropPreviewRules.imageFrame(
+                        size.width.toFloat(),
+                        size.height.toFloat(),
+                        sourceWidth,
+                        sourceHeight,
+                    )
+                    val current = latestSelection.value
+                    if (image == null) {
+                        activeHandle = -1
+                    } else {
+                        val imageWidth = image.right - image.left
+                        val imageHeight = image.bottom - image.top
+                        val left = image.left + current.left * imageWidth
+                        val top = image.top + current.top * imageHeight
+                        val right = image.left + current.right * imageWidth
+                        val bottom = image.top + current.bottom * imageHeight
+                        val middleX = (left + right) / 2f
+                        val middleY = (top + bottom) / 2f
+                        val handles = listOf(
+                            Offset(left, top),
+                            Offset(middleX, top),
+                            Offset(right, top),
+                            Offset(right, middleY),
+                            Offset(right, bottom),
+                            Offset(middleX, bottom),
+                            Offset(left, bottom),
+                            Offset(left, middleY),
                         )
-                        activeCorner = corners.indices.minByOrNull { index -> (corners[index] - position).getDistance() } ?: -1
+                        val handleRadius = 30.dp.toPx()
+                        val nearest = handles.indices.minByOrNull { index ->
+                            (handles[index] - position).getDistance()
+                        }
+                        activeHandle = if (
+                            nearest != null &&
+                            (handles[nearest] - position).getDistance() <= handleRadius
+                        ) {
+                            nearest
+                        } else if (
+                            position.x in left..right &&
+                            position.y in top..bottom
+                        ) {
+                            8
+                        } else {
+                            -1
+                        }
                     }
                 },
-                onDrag = { change, _ ->
-                    val image = EditorCropPreviewRules.imageFrame(size.width.toFloat(), size.height.toFloat(), sourceWidth, sourceHeight) ?: return@detectDragGestures
-                    if (activeCorner !in 0..3) return@detectDragGestures
-                    change.consume()
-                    val x = ((change.position.x - image.left) / (image.right - image.left)).coerceIn(0f, 1f)
-                    val y = ((change.position.y - image.top) / (image.bottom - image.top)).coerceIn(0f, 1f)
+                onDrag = { change, dragAmount ->
+                    if (activeHandle !in 0..8) return@detectDragGestures
+                    val image = EditorCropPreviewRules.imageFrame(
+                        size.width.toFloat(),
+                        size.height.toFloat(),
+                        sourceWidth,
+                        sourceHeight,
+                    ) ?: return@detectDragGestures
+                    val current = latestSelection.value.clamped() ?: return@detectDragGestures
+                    val imageWidth = (image.right - image.left).coerceAtLeast(1f)
+                    val imageHeight = (image.bottom - image.top).coerceAtLeast(1f)
                     val minimum = 0.02f
-                    val next = when (activeCorner) {
-                        0 -> selection.copy(left = x.coerceAtMost(selection.right - minimum), top = y.coerceAtMost(selection.bottom - minimum))
-                        1 -> selection.copy(right = x.coerceAtLeast(selection.left + minimum), top = y.coerceAtMost(selection.bottom - minimum))
-                        2 -> selection.copy(left = x.coerceAtMost(selection.right - minimum), bottom = y.coerceAtLeast(selection.top + minimum))
-                        else -> selection.copy(right = x.coerceAtLeast(selection.left + minimum), bottom = y.coerceAtLeast(selection.top + minimum))
+                    val x = ((change.position.x - image.left) / imageWidth).coerceIn(0f, 1f)
+                    val y = ((change.position.y - image.top) / imageHeight).coerceIn(0f, 1f)
+
+                    val next = when (activeHandle) {
+                        0 -> current.copy(
+                            left = x.coerceAtMost(current.right - minimum),
+                            top = y.coerceAtMost(current.bottom - minimum),
+                        )
+                        1 -> current.copy(top = y.coerceAtMost(current.bottom - minimum))
+                        2 -> current.copy(
+                            right = x.coerceAtLeast(current.left + minimum),
+                            top = y.coerceAtMost(current.bottom - minimum),
+                        )
+                        3 -> current.copy(right = x.coerceAtLeast(current.left + minimum))
+                        4 -> current.copy(
+                            right = x.coerceAtLeast(current.left + minimum),
+                            bottom = y.coerceAtLeast(current.top + minimum),
+                        )
+                        5 -> current.copy(bottom = y.coerceAtLeast(current.top + minimum))
+                        6 -> current.copy(
+                            left = x.coerceAtMost(current.right - minimum),
+                            bottom = y.coerceAtLeast(current.top + minimum),
+                        )
+                        7 -> current.copy(left = x.coerceAtMost(current.right - minimum))
+                        else -> {
+                            val width = current.right - current.left
+                            val height = current.bottom - current.top
+                            val deltaX = dragAmount.x / imageWidth
+                            val deltaY = dragAmount.y / imageHeight
+                            val left = (current.left + deltaX).coerceIn(0f, 1f - width)
+                            val top = (current.top + deltaY).coerceIn(0f, 1f - height)
+                            current.copy(
+                                left = left,
+                                top = top,
+                                right = left + width,
+                                bottom = top + height,
+                            )
+                        }
+                    }.clamped(minimum)
+
+                    if (next != null && next != current) {
+                        change.consume()
+                        latestOnSelectionChange.value(next)
                     }
-                    onSelectionChange(next)
                 },
-                onDragEnd = { activeCorner = -1 },
-                onDragCancel = { activeCorner = -1 },
+                onDragEnd = { activeHandle = -1 },
+                onDragCancel = { activeHandle = -1 },
             )
         },
     ) {
-        val image = EditorCropPreviewRules.imageFrame(size.width.toFloat(), size.height.toFloat(), sourceWidth, sourceHeight) ?: return@Canvas
+        val image = EditorCropPreviewRules.imageFrame(
+            size.width.toFloat(),
+            size.height.toFloat(),
+            sourceWidth,
+            sourceHeight,
+        ) ?: return@Canvas
         val width = image.right - image.left
         val height = image.bottom - image.top
         val left = image.left + selection.left * width
         val top = image.top + selection.top * height
         val right = image.left + selection.right * width
         val bottom = image.top + selection.bottom * height
+        val middleX = (left + right) / 2f
+        val middleY = (top + bottom) / 2f
         val shade = Color.Black.copy(alpha = 0.62f)
+
         drawRect(shade, topLeft = Offset(image.left, image.top), size = androidx.compose.ui.geometry.Size(width, (top - image.top).coerceAtLeast(0f)))
         drawRect(shade, topLeft = Offset(image.left, bottom), size = androidx.compose.ui.geometry.Size(width, (image.bottom - bottom).coerceAtLeast(0f)))
         drawRect(shade, topLeft = Offset(image.left, top), size = androidx.compose.ui.geometry.Size((left - image.left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
         drawRect(shade, topLeft = Offset(right, top), size = androidx.compose.ui.geometry.Size((image.right - right).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)))
-        drawRect(Color.White, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(right - left, bottom - top), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-        val radius = 7.dp.toPx()
-        listOf(Offset(left, top), Offset(right, top), Offset(left, bottom), Offset(right, bottom)).forEach { point ->
+        drawRect(
+            Color.White,
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(right - left, bottom - top),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+        )
+
+        val handles = listOf(
+            Offset(left, top),
+            Offset(middleX, top),
+            Offset(right, top),
+            Offset(right, middleY),
+            Offset(right, bottom),
+            Offset(middleX, bottom),
+            Offset(left, bottom),
+            Offset(left, middleY),
+        )
+        handles.forEachIndexed { index, point ->
+            val radius = if (index % 2 == 0) 7.dp.toPx() else 5.dp.toPx()
             drawCircle(Color.White, radius, point)
             drawCircle(Color.Black, radius, point, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         }
