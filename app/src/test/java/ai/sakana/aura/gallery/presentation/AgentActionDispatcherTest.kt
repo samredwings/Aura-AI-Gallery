@@ -77,7 +77,7 @@ class AgentActionDispatcherTest {
                         findContinuationShotSuggestions = { throw CancellationException("stop remaining actions") },
                     ),
                 ),
-                onActionResult = published::add,
+                onActionResult = { result -> published.add(result); Unit },
             )
         } catch (_: CancellationException) {
             wasCancelled = true
