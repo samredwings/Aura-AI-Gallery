@@ -17,8 +17,64 @@ data class NormalizedCropRect(val left: Float, val top: Float, val right: Float,
     }
 }
 
+/** Handle position for a freeform crop selection, ordered clockwise from top-left. */
+enum class FreeformCropHandle {
+    TOP_LEFT, TOP, TOP_RIGHT, RIGHT, BOTTOM_RIGHT, BOTTOM, BOTTOM_LEFT, LEFT,
+}
+
 /** Deterministic crop geometry kept separate from Android bitmap APIs so it can be unit tested. */
 object EditorCropRules {
+    fun moveFreeformCrop(
+        selection: NormalizedCropRect,
+        deltaX: Float,
+        deltaY: Float,
+        minimumExtent: Float = 0.02f,
+    ): NormalizedCropRect? {
+        val current = selection.clamped(minimumExtent) ?: return null
+        if (!deltaX.isFinite() || !deltaY.isFinite()) return null
+        val width = current.right - current.left
+        val height = current.bottom - current.top
+        val left = (current.left + deltaX).coerceIn(0f, 1f - width)
+        val top = (current.top + deltaY).coerceIn(0f, 1f - height)
+        return current.copy(left = left, top = top, right = left + width, bottom = top + height)
+    }
+
+    fun resizeFreeformCrop(
+        selection: NormalizedCropRect,
+        handle: FreeformCropHandle,
+        normalizedX: Float,
+        normalizedY: Float,
+        minimumExtent: Float = 0.02f,
+    ): NormalizedCropRect? {
+        val current = selection.clamped(minimumExtent) ?: return null
+        if (!normalizedX.isFinite() || !normalizedY.isFinite()) return null
+        val x = normalizedX.coerceIn(0f, 1f)
+        val y = normalizedY.coerceIn(0f, 1f)
+        val next = when (handle) {
+            FreeformCropHandle.TOP_LEFT -> current.copy(
+                left = x.coerceAtMost(current.right - minimumExtent),
+                top = y.coerceAtMost(current.bottom - minimumExtent),
+            )
+            FreeformCropHandle.TOP -> current.copy(top = y.coerceAtMost(current.bottom - minimumExtent))
+            FreeformCropHandle.TOP_RIGHT -> current.copy(
+                right = x.coerceAtLeast(current.left + minimumExtent),
+                top = y.coerceAtMost(current.bottom - minimumExtent),
+            )
+            FreeformCropHandle.RIGHT -> current.copy(right = x.coerceAtLeast(current.left + minimumExtent))
+            FreeformCropHandle.BOTTOM_RIGHT -> current.copy(
+                right = x.coerceAtLeast(current.left + minimumExtent),
+                bottom = y.coerceAtLeast(current.top + minimumExtent),
+            )
+            FreeformCropHandle.BOTTOM -> current.copy(bottom = y.coerceAtLeast(current.top + minimumExtent))
+            FreeformCropHandle.BOTTOM_LEFT -> current.copy(
+                left = x.coerceAtMost(current.right - minimumExtent),
+                bottom = y.coerceAtLeast(current.top + minimumExtent),
+            )
+            FreeformCropHandle.LEFT -> current.copy(left = x.coerceAtMost(current.right - minimumExtent))
+        }
+        return next.clamped(minimumExtent)
+    }
+
     fun freeformCrop(sourceWidth: Int, sourceHeight: Int, selection: NormalizedCropRect): CropBounds? {
         if (sourceWidth <= 0 || sourceHeight <= 0) return null
         val rect = selection.clamped() ?: return null
