@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MediaStoreVideoPublisherTest {
+    private val instrumentationContext: Context = InstrumentationRegistry.getInstrumentation().context
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
@@ -162,5 +163,5 @@ class MediaStoreVideoPublisherTest {
         }
 
     private fun validMp4Bytes(): ByteArray =
-        context.assets.open("publisher-test-fixture.mp4").use { it.readBytes() }
+        instrumentationContext.assets.open("publisher-test-fixture.mp4").use { it.readBytes() }
 }

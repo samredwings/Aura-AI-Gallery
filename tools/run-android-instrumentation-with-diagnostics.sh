@@ -47,6 +47,7 @@ fi
 
 python3 - "$DIAGNOSTICS_DIR" "$API_LEVEL" "$gradle_status" <<'PY'
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -79,8 +80,12 @@ for utp_log in sorted((root / "androidTest-results").glob("**/utp*.log")):
         utp_diagnostics.append(f"{utp_log.name}: could not read UTP log: {error}")
         continue
     for line in utp_lines:
-        if any(marker in line for marker in (
-            "ErrorName:", "ErrorCode:", "ErrorType:", "Message:",
+        # Match UTP error-field tokens, not substrings in passing test names
+        # such as AgentMessageDaoTest...ChatMessage: PASSED.
+        has_error_field = re.search(
+            r"(?<![A-Za-z0-9_])(?:ErrorName|ErrorCode|ErrorType|Message):", line
+        ) is not None
+        if has_error_field or any(marker in line for marker in (
             "Failed to install APK:", "failed due to timeout", "Timed out waiting",
             "INSTALL_FAILED_", "not enough space", "device offline",
         )):

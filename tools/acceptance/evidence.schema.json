@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aura acceptance evidence record",
+  "type": "object",
+  "required": ["gate_id","status","operator","timestamp_utc","app_sha","build_variant","device","raw_artifacts"],
+  "properties": {
+    "gate_id": {"type":"string","pattern":"^(PERF|MEM|PERM|AGENT|HF|COLAB|A11Y|INSTALL|BACKUP|SIGN)-[0-9]{2}$"},
+    "status": {"enum":["passed","failed","skipped","not_run","external_pending"]},
+    "operator": {"type":"string"},
+    "timestamp_utc": {"type":"string"},
+    "app_sha": {"type":"string","pattern":"^[0-9a-f]{40}$"},
+    "build_variant": {"enum":["debug","release-unsigned","release-signed"]},
+    "device": {"type":"object","required":["model","android_api","physical"],
+      "properties":{"model":{"type":"string"},"android_api":{"type":"integer"},"physical":{"type":"boolean"},"ram_mb":{"type":"integer"},"thermal_status_start":{"type":"string"},"thermal_status_end":{"type":"string"}}},
+    "metrics": {"type":"object"},
+    "commands": {"type":"array","items":{"type":"object","required":["cmd","exit_code"]}},
+    "raw_artifacts": {"type":"array","items":{"type":"string"}},
+    "notes": {"type":"string"}
+  },
+  "allOf": [
+    {
+      "if": {"properties":{"gate_id":{"const":"PERF-01"},"status":{"const":"passed"}},"required":["gate_id","status"]},
+      "then": {
+        "properties": {
+          "device": {
+            "required":["model","android_api","physical","thermal_status_start","thermal_status_end"],
+            "properties": {
+              "physical": {"const": true},
+              "thermal_status_start": {"const": "NONE"},
+              "thermal_status_end": {"enum": ["NONE", "LIGHT"]}
+            }
+          },
+          "metrics": {
+            "type":"object",
+            "required":["warmup_swipes_per_direction","runs"],
+            "properties": {
+              "warmup_swipes_per_direction":{"type":"integer","minimum":1},
+              "runs":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"object","required":["trial","media_items","frames","within_16ms_pct","jank_pct","p50_ms","p90_ms","p95_ms","p99_ms","java_heap_kb","native_heap_kb","pss_kb","started_utc","ended_utc"],"properties":{"trial":{"type":"integer","minimum":1,"maximum":3},"media_items":{"type":"integer","minimum":1000},"frames":{"type":"integer","minimum":1},"within_16ms_pct":{"type":"number","minimum":95,"maximum":100},"jank_pct":{"type":"number","minimum":0,"maximum":5},"p50_ms":{"type":"number","minimum":0},"p90_ms":{"type":"number","minimum":0},"p95_ms":{"type":"number","minimum":0},"p99_ms":{"type":"number","minimum":0}}}}
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "gate_id": "PERF-01",
+  "status": "not_run",
+  "operator": "",
+  "timestamp_utc": "",
+  "app_sha": "0000000000000000000000000000000000000000",
+  "build_variant": "release-unsigned",
+  "device": {
+    "model": "",
+    "android_api": 0,
+    "physical": true,
+    "ram_mb": 0,
+    "thermal_status_start": "UNKNOWN",
+    "thermal_status_end": "UNKNOWN"
+  },
+  "metrics": {
+    "warmup_swipes_per_direction": 20,
+    "runs": [
+      {
+        "trial": 1,
+        "media_items": 0,
+        "frames": 0,
+        "within_16ms_pct": 0.0,
+        "jank_pct": 0.0,
+        "p50_ms": 0.0,
+        "p90_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "java_heap_kb": 0,
+        "native_heap_kb": 0,
+        "pss_kb": 0,
+        "started_utc": "",
+        "ended_utc": ""
+      },
+      {
+        "trial": 2,
+        "media_items": 0,
+        "frames": 0,
+        "within_16ms_pct": 0.0,
+        "jank_pct": 0.0,
+        "p50_ms": 0.0,
+        "p90_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "java_heap_kb": 0,
+        "native_heap_kb": 0,
+        "pss_kb": 0,
+        "started_utc": "",
+        "ended_utc": ""
+      },
+      {
+        "trial": 3,
+        "media_items": 0,
+        "frames": 0,
+        "within_16ms_pct": 0.0,
+        "jank_pct": 0.0,
+        "p50_ms": 0.0,
+        "p90_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "java_heap_kb": 0,
+        "native_heap_kb": 0,
+        "pss_kb": 0,
+        "started_utc": "",
+        "ended_utc": ""
+      }
+    ]
+  },
+  "commands": [
+    {
+      "cmd": "",
+      "exit_code": 0
+    }
+  ],
+  "raw_artifacts": [],
+  "notes": ""
+}
