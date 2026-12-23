@@ -263,7 +263,7 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                     HorizontalDivider(color = AuraTokens.Hairline)
                     Text("AUTOMATIC AND LEGACY ACCESS", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
                     Text(
-                        "Internet access is granted by Android at install and is used for model downloads and user-started remote AI jobs. Foreground-service/data-sync permissions are install-time declarations for visible background work. Android 9 and earlier additionally use legacy read/write storage access for gallery indexing and exports.",
+                        "Internet access is granted by Android at install and is used for model downloads and user-started remote AI jobs. Foreground-service/data-sync permissions are install-time declarations for visible background work. WorkManager adds its wake-lock, network-state and reboot-rescheduling permissions through its library manifest. Android 9 and earlier additionally use legacy read/write storage access for gallery indexing and exports.",
                         color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp,
                     )
                     Text(
