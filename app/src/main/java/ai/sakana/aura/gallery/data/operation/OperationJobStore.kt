@@ -72,6 +72,20 @@ internal object OperationJobRecovery {
     }
 }
 
+/** Keeps cancellation distinct from a completed-but-partial multi-action result. */
+internal object OperationJobOutcomePolicy {
+    fun cancelled(job: OperationJob, message: String, nowEpochMillis: Long): OperationJob {
+        val outcomes = AgentActionOutcomeLedger.decode(job.error)
+        return job.copy(
+            status = OperationJobStatus.CANCELLED,
+            updatedAtEpochMillis = nowEpochMillis,
+            finishedAtEpochMillis = nowEpochMillis,
+            message = if (outcomes == null || outcomes.totalCount == 0) message else "$message. ${outcomes.summary()}",
+            error = outcomes?.takeIf { it.failedCount > 0 }?.encode(),
+        )
+    }
+}
+
 /**
  * Room-backed operation history. Unfinished work is marked interrupted on startup, never replayed.
  *
@@ -169,24 +183,7 @@ class OperationJobStore @Inject constructor(
     }
 
     fun cancel(id: String, message: String = "Cancelled by user") = update(id) { job ->
-        val outcomes = AgentActionOutcomeLedger.decode(job.error)
-        if (outcomes == null || outcomes.totalCount == 0) {
-            job.copy(
-                status = OperationJobStatus.CANCELLED,
-                finishedAtEpochMillis = System.currentTimeMillis(),
-                message = message,
-                error = null,
-            )
-        } else {
-            val status = if (outcomes.successfulCount > 0) OperationJobStatus.PARTIAL else OperationJobStatus.FAILED
-            job.copy(
-                status = status,
-                progress = 100,
-                finishedAtEpochMillis = System.currentTimeMillis(),
-                message = "$message. ${outcomes.summary()}",
-                error = outcomes.encode(),
-            )
-        }
+        OperationJobOutcomePolicy.cancelled(job, message, System.currentTimeMillis())
     }
 
     fun get(id: String): OperationJob? = read { dao.get(id)?.toJob() }
