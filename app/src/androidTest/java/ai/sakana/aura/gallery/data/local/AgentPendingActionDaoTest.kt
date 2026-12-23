@@ -77,8 +77,8 @@ class AgentPendingActionDaoTest {
             listOf(first.await(), second.await())
         }
 
-        assertEquals(1, results.sumOf { it.size })
-        assertTrue(results.flatten().all { it.id == pending.id })
+        assertEquals(1, results.count { it != null })
+        assertEquals(listOf(pending), results.filterNotNull().flatten())
         assertTrue(dao.getPendingActions().isEmpty())
     }
 
