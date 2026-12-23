@@ -266,7 +266,7 @@ internal fun VideoEditorScreen(
                 }
             } else {
                 Column(
-                    modifier = Modifier.weight(0.52f).fillMaxWidth(),
+                    modifier = Modifier.weight(0.50f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(item.displayName ?: "Selected video", color = AuraTokens.Paper, fontFamily = Manrope, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -405,7 +405,7 @@ internal fun VideoEditorScreen(
                 }
 
                 Row(
-                    modifier = Modifier.weight(0.48f).fillMaxWidth(),
+                    modifier = Modifier.weight(0.34f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Column(
@@ -607,35 +607,50 @@ internal fun VideoEditorScreen(
                 )
             }
 
-            Text("ORIGINAL SAFE · EXPORTS A NEW MP4", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
             state.message?.let { Text(it, color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 14.sp) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 10.sp) }
-            if (state.isProcessing) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = AuraTokens.Safelight)
-                    Spacer(Modifier.width(9.dp))
-                    Text("PROCESSING VIDEO", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
+            Spacer(Modifier.height(6.dp))
+                    }
                 }
-                OutlinedButton(onClick = viewModel::cancelProcessing, modifier = Modifier.fillMaxWidth()) {
-                    Text("CANCEL PROCESSING", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
-                }
-            } else {
-                Button(
-                    onClick = {
-                        val mask = if (selectedOperation.requiresMask) createMaskBitmap(
-                            sourceWidth, sourceHeight, sourceRotationDegrees, strokes, brushWidthFraction,
-                        ) else null
-                        viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, playheadMillis, replacementText, mask, speedStartFactor, speedEndFactor, replacementAudioUri, overlayVideoUri, overlayPosition, overlaySizeFraction)
-                    },
-                    enabled = previewFrame != null && durationMillis > 0L && sourceSizeSupported && requestValidationError == null,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
-                    shape = RoundedCornerShape(10.dp),
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 2.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Text("APPLY ${selectedOperation.title.uppercase()}", fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.height(18.dp))
+                    if (state.isProcessing) {
+                        Row(
+                            Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = AuraTokens.Safelight)
+                            Text("PROCESSING VIDEO", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                        OutlinedButton(
+                            onClick = viewModel::cancelProcessing,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("CANCEL", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                        }
+                    } else {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("ORIGINAL PRESERVED", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                            Text("Saves a separate MP4 copy", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 8.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val mask = if (selectedOperation.requiresMask) createMaskBitmap(
+                                    sourceWidth, sourceHeight, sourceRotationDegrees, strokes, brushWidthFraction,
+                                ) else null
+                                viewModel.applyEdit(item, durationMillis, selectedOperation, startMillis, endMillis, playheadMillis, replacementText, mask, speedStartFactor, speedEndFactor, replacementAudioUri, overlayVideoUri, overlayPosition, overlaySizeFraction)
+                            },
+                            enabled = previewFrame != null && durationMillis > 0L && sourceSizeSupported && requestValidationError == null,
+                            modifier = Modifier.weight(1.25f),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.Safelight, contentColor = AuraTokens.Void),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text("APPLY EDIT", fontFamily = JetBrainsMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
