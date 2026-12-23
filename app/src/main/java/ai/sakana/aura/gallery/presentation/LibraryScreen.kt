@@ -87,6 +87,7 @@ import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
+import ai.sakana.aura.gallery.domain.grouping.MediaAlbum
 import ai.sakana.aura.gallery.domain.layout.GridDensityRules
 import ai.sakana.aura.gallery.domain.recognition.AiSet
 import ai.sakana.aura.gallery.domain.recognition.AiSetRules
@@ -129,6 +130,8 @@ internal fun LibraryScreen(
     onShareSelected: (List<MediaItem>) -> Unit,
     onFavoriteSelected: (List<MediaItem>) -> Unit,
     onDeleteSelected: (List<MediaItem>) -> Unit,
+    customAlbums: List<MediaAlbum> = emptyList(),
+    onAddToAlbum: (MediaAlbum, List<MediaItem>) -> Unit = { _, _ -> },
     onChooseMedia: () -> Unit,
     onRequestAccess: () -> Unit,
     onDismissError: () -> Unit,
@@ -136,6 +139,7 @@ internal fun LibraryScreen(
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var showAlbumMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var gridColumnCount by rememberSaveable {
         mutableIntStateOf(
@@ -359,6 +363,29 @@ internal fun LibraryScreen(
                             Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
                             Text("Share")
+                        }
+                        if (customAlbums.isNotEmpty()) {
+                            Box {
+                                TextButton(onClick = { showAlbumMenu = true }) {
+                                    Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Add to album")
+                                }
+                                DropdownMenu(
+                                    expanded = showAlbumMenu,
+                                    onDismissRequest = { showAlbumMenu = false },
+                                ) {
+                                    customAlbums.forEach { album ->
+                                        DropdownMenuItem(
+                                            text = { Text(album.title, maxLines = 1) },
+                                            onClick = {
+                                                showAlbumMenu = false
+                                                onAddToAlbum(album, selectedItems)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                         TextButton(onClick = { onFavoriteSelected(selectedItems) }) {
                             Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
