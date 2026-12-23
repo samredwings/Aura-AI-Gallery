@@ -9,9 +9,9 @@ import os
 import tempfile
 from pathlib import Path
 
-ARCHIVE_SHA256 = "5db9bc7cb2f34d65e5523d4ae73de62ae10df20ba08e388bbbb321ad9fe3bf73"
-METADATA_SHA256 = "10f9ea16221ac953ecbeba89eaf6959b20dc0b40ab764d3826fa0ea9e18d1ba5"
-METADATA_SIZE = 417_197
+ARCHIVE_SHA256 = "ba65e68230017ad82e0627a5bee353ca627ea0b040fab3e7ba0342016df6a89c"
+METADATA_SHA256 = "6dfb4cdfb4e0e2b4a0e08b493dfa28277bfe4bdfaf5d15b7c87dad2c081d935e"
+METADATA_SIZE = 420_462
 
 
 def sha256_file(path: Path) -> str:

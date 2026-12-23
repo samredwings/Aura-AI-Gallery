@@ -7,19 +7,30 @@ This bundle contains the new, isolated AURA-11/AURA-12 paths only. It does not r
 
 ## Required Gradle metadata file
 
-The SHA-256 Gradle verification metadata from the inspected repository tree is stored as `gradle/verification-metadata.xml.gz` to keep the transfer small. Its archive digest and the uncompressed 417,197-byte XML digest are pinned in `tools/supply_chain/restore_gradle_verification_metadata.py`. Both Android and supply-chain workflows restore it and verify both digests before any strict Gradle task. For local strict builds, first run `python3 tools/supply_chain/restore_gradle_verification_metadata.py` from the repository root.
+The SHA-256 Gradle verification metadata from the inspected repository tree is stored as `gradle/verification-metadata.xml.gz` to keep the transfer small. Its archive digest and the uncompressed 420,462-byte XML digest are pinned in `tools/supply_chain/restore_gradle_verification_metadata.py`. Both Android and supply-chain workflows restore it and verify both digests before any strict Gradle task. For local strict builds, first run `python3 tools/supply_chain/restore_gradle_verification_metadata.py` from the repository root.
 
-If the compressed archive is unavailable or its digest check fails, regenerate metadata from the target checkout using the command below, inspect the generated XML and repository/artifact origins, then rerun the same tasks in strict mode. Do not use a regenerated file without reviewing its provenance.
+If the compressed archive is unavailable or its digest check fails, regenerate metadata from a clean Gradle user home so detached Android/KSP configurations and the CycloneDX init-script classpath are actually resolved. Review repository/artifact origins and run the repository regression test; it checks the checksums for the artifacts that previously failed on CI.
 
 ```bash
-./gradlew --no-daemon --write-verification-metadata sha256 --stacktrace \
-  :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
+GRADLE_USER_HOME=/tmp/aura-gradle-home-clean ./gradlew --no-daemon --max-workers=2 \
+  --write-verification-metadata sha256 --stacktrace \
+  --init-script tools/supply_chain/cyclonedx.init.gradle.kts clean \
+  :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug \
+  :app:compileDebugAndroidTestKotlin cyclonedxBom
 
-./gradlew --no-daemon --dependency-verification=strict --stacktrace \
-  :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug
+GRADLE_USER_HOME=/tmp/aura-gradle-home-clean ./gradlew --no-daemon --max-workers=2 \
+  --write-verification-metadata sha256 --stacktrace \
+  :app:assembleDebug :app:assembleRelease :app:bundleRelease
+
+python3 tools/supply_chain/test_supply_chain_tools.py
+GRADLE_USER_HOME=/tmp/aura-gradle-home-clean ./gradlew --no-daemon \
+  --dependency-verification=strict --stacktrace \
+  :app:check :app:testDebugUnitTest :app:lint :app:verifyRoborazziDebug \
+  :app:compileDebugAndroidTestKotlin --init-script \
+  tools/supply_chain/cyclonedx.init.gradle.kts cyclonedxBom
 ```
 
-The first command is a trust-on-first-use operation. Review the generated metadata and repository/artifact origins before committing it. The strict rerun must pass.
+The metadata generator does not always emit parent POMs and init-script plugin descriptors from detached configurations. The regression test is therefore a required completeness check: it verifies all 13 CI-observed artifact SHA-256 records (the Guava, Jackson, JUnit and AAPT2 files) are present. Do not remove those records or disable strict verification to work around a failure.
 
 ## Apply and verify
 

@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
 
@@ -139,6 +140,33 @@ class SupplyChainPolicyTests(unittest.TestCase):
         self.assertIn("okhttp", names)
         self.assertEqual(bom["bomFormat"], "CycloneDX")
         self.assertEqual(bom, g.build(ROOT / "gradle/libs.versions.toml", "sha", True))
+
+    def test_verification_metadata_covers_artifacts_seen_on_ci_runners(self):
+        namespace = {"gradle": "https://schema.gradle.org/dependency-verification"}
+        root = ET.parse(ROOT / "gradle/verification-metadata.xml").getroot()
+        recorded = {}
+        for artifact in root.findall(".//gradle:artifact", namespace):
+            checksum = artifact.find("gradle:sha256", namespace)
+            if artifact.attrib.get("name") and checksum is not None:
+                recorded[artifact.attrib["name"]] = checksum.attrib["value"]
+        required = {
+            "guava-parent-33.0.0-jre.pom": "040cc88c680b413d70ba9fc8371b36093021b10996aa3598621de767d418229a",
+            "guava-parent-33.7.1-jre.pom": "4015e615a5674755c88d8112d8bbd763e8afde561be76c6790699edb5d5608f5",
+            "jackson-base-2.22.1.pom": "3f5f597c7474d90fe27060477f243b804bec705dc60feca4de27ca326386448a",
+            "jackson-base-2.22.3.pom": "1991ff35885b389eb29c23ae318c8eca66562915205bdeea53c722a5bd1b3bcb",
+            "jackson-bom-2.22.1.pom": "b366aa5fd26958e2308a4807e5d42b14706b001b3ccbf138e31b8698dc0ac0ec",
+            "jackson-dataformats-text-2.22.1.pom": "8168041b51313716c4fdaaa046376b0efee78b1c42ce73a2a5d1c4af8a1ba0b6",
+            "jackson-dataformats-text-2.22.3.pom": "8cf73665c9bd9ff974349bf1579ec0a7fab1c0e96ef9e71e3399984e704e112f",
+            "junit-bom-5.10.1.module": "21b0afcfffe2ecb3770f5eb00ae7a19feaee94e771fa3918173850dae78067b7",
+            "junit-bom-5.14.3.module": "f25c40bfa52c8b7b425d576a88f310f6432616d62ba5893203fa27dfbc9f025e",
+            "junit-bom-5.14.4.module": "8a5e98d131de7d7aadb1ee88bfd86d66e62a7c2e2a4074a3b2498b03d236eb64",
+            "junit-bom-6.1.3.module": "9f5d57dadcfa07f7b38efcfb22b052ece188922a1df76b5a98e44a1df7a7701b",
+            "aapt2-8.13.2-14304508-linux.jar": "839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6",
+            "aapt2-8.13.2-14304508.pom": "7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112",
+        }
+        for filename, expected_sha256 in required.items():
+            with self.subTest(artifact=filename):
+                self.assertEqual(recorded.get(filename), expected_sha256)
 
     def test_verification_metadata_restore_checks_archive_and_payload(self):
         with tempfile.TemporaryDirectory() as directory:
