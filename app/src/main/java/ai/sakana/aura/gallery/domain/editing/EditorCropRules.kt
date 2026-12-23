@@ -3,6 +3,8 @@ package ai.sakana.aura.gallery.domain.editing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private const val MINIMUM_CROP_FLOAT_TOLERANCE = 0.000001f
+
 /** Integer bounds for a centered crop rectangle in source bitmap coordinates. */
 data class CropBounds(val left: Int, val top: Int, val width: Int, val height: Int)
 
@@ -13,7 +15,10 @@ data class NormalizedCropRect(val left: Float, val top: Float, val right: Float,
         val safeTop = top.coerceIn(0f, 1f)
         val safeRight = right.coerceIn(0f, 1f)
         val safeBottom = bottom.coerceIn(0f, 1f)
-        if (safeRight - safeLeft < minimumExtent || safeBottom - safeTop < minimumExtent) return null
+        if (
+            safeRight - safeLeft + MINIMUM_CROP_FLOAT_TOLERANCE < minimumExtent ||
+            safeBottom - safeTop + MINIMUM_CROP_FLOAT_TOLERANCE < minimumExtent
+        ) return null
         return NormalizedCropRect(safeLeft, safeTop, safeRight, safeBottom)
     }
 }
