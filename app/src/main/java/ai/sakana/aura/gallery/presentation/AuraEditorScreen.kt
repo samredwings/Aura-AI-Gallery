@@ -204,7 +204,7 @@ internal fun AuraEditorScreen(
     }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to library", tint = AuraTokens.Paper) }
@@ -501,7 +501,7 @@ internal fun AuraEditorScreen(
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).navigationBarsPadding(),
             ) {
                 Box(Modifier.weight(1f)) {
                     HoldCompareButton("Hold to compare", { compareOriginal = true }, { compareOriginal = false })
