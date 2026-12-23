@@ -34,4 +34,38 @@ class GalleryDestinationNavigationTest {
     @Test fun agentNeverReturnsToItself() {
         assertEquals(Destination.PHOTOS, GalleryDestinationNavigation.backTarget(Destination.AGENT, Destination.AGENT))
     }
+
+    @Test fun settingsReturnsToTheDestinationThatOpenedIt() {
+        assertEquals(
+            Destination.PHOTOS,
+            GalleryDestinationNavigation.backTarget(
+                Destination.SETTINGS,
+                settingsReturnDestination = Destination.PHOTOS,
+            ),
+        )
+        assertEquals(
+            Destination.ALBUMS,
+            GalleryDestinationNavigation.backTarget(
+                Destination.SETTINGS,
+                settingsReturnDestination = Destination.ALBUMS,
+            ),
+        )
+        assertEquals(
+            Destination.AGENT,
+            GalleryDestinationNavigation.backTarget(
+                Destination.SETTINGS,
+                settingsReturnDestination = Destination.AGENT,
+            ),
+        )
+    }
+
+    @Test fun settingsNeverReturnsToItself() {
+        assertEquals(
+            Destination.EXPLORE,
+            GalleryDestinationNavigation.backTarget(
+                Destination.SETTINGS,
+                settingsReturnDestination = Destination.SETTINGS,
+            ),
+        )
+    }
 }
