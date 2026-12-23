@@ -91,10 +91,14 @@ internal data class AgentActionOutcomeLedger(
 
         fun displayDetails(error: String?, message: String?): String {
             val summary = displayMessage(error)
-            val detail = message?.takeIf(String::isNotBlank)
-            return listOfNotNull(summary, detail?.takeUnless { it == summary })
-                .joinToString(" ")
-                .ifBlank { error.orEmpty() }
+            if (summary == null) {
+                return listOfNotNull(
+                    message?.takeIf(String::isNotBlank),
+                    error?.takeIf(String::isNotBlank)?.takeUnless { it == message },
+                ).joinToString(" ").ifBlank { "No additional details." }
+            }
+            val context = message?.takeIf(String::isNotBlank)?.takeUnless { it == summary }
+            return listOfNotNull(summary, context).joinToString(" ")
         }
     }
 }
