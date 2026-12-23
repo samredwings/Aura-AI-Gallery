@@ -62,6 +62,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
 import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
+import ai.sakana.aura.gallery.domain.agent.AgentToolResultEnvelope
 import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
@@ -908,14 +909,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     }
                     else -> error("Aura rejected an unsupported action: ${action.tool}.")
                 }
-                org.json.JSONObject().put("ok", true).put("result", value).toString()
+                AgentToolResultEnvelope.success(action.tool, value)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (action.tool in setOf("open_ai_erase", "open_tone_editor", "open_video_editor")) {
                     agentViewModel.failEditJob(action.id, error.message ?: "The editor couldn't be opened.")
                 }
-                org.json.JSONObject().put("ok", false).put("error", error.message ?: "The action failed.").toString()
+                AgentToolResultEnvelope.failure(error.message ?: "The action failed.")
             }
             results += action.tool to result
         }
