@@ -88,6 +88,7 @@ import ai.sakana.aura.gallery.domain.agent.AgentEditorModelActionPolicy
 import ai.sakana.aura.gallery.data.local.EditHistoryEntity
 import ai.sakana.aura.gallery.domain.editing.EditParams
 import ai.sakana.aura.gallery.domain.editing.EditorCropRules
+import ai.sakana.aura.gallery.domain.editing.FreeformCropHandle
 import ai.sakana.aura.gallery.domain.editing.NormalizedCropRect
 import ai.sakana.aura.gallery.domain.editing.EditorCropPreviewRules
 import ai.sakana.aura.gallery.ui.edit.EditHistoryPanel
@@ -535,46 +536,22 @@ private fun FreeformCropPreviewOverlay(
                     val current = latestSelection.value.clamped() ?: return@detectDragGestures
                     val imageWidth = (image.right - image.left).coerceAtLeast(1f)
                     val imageHeight = (image.bottom - image.top).coerceAtLeast(1f)
-                    val minimum = 0.02f
                     val x = ((change.position.x - image.left) / imageWidth).coerceIn(0f, 1f)
                     val y = ((change.position.y - image.top) / imageHeight).coerceIn(0f, 1f)
-
-                    val next = when (activeHandle) {
-                        0 -> current.copy(
-                            left = x.coerceAtMost(current.right - minimum),
-                            top = y.coerceAtMost(current.bottom - minimum),
+                    val next = if (activeHandle == 8) {
+                        EditorCropRules.moveFreeformCrop(
+                            current,
+                            dragAmount.x / imageWidth,
+                            dragAmount.y / imageHeight,
                         )
-                        1 -> current.copy(top = y.coerceAtMost(current.bottom - minimum))
-                        2 -> current.copy(
-                            right = x.coerceAtLeast(current.left + minimum),
-                            top = y.coerceAtMost(current.bottom - minimum),
+                    } else {
+                        EditorCropRules.resizeFreeformCrop(
+                            current,
+                            FreeformCropHandle.entries[activeHandle],
+                            x,
+                            y,
                         )
-                        3 -> current.copy(right = x.coerceAtLeast(current.left + minimum))
-                        4 -> current.copy(
-                            right = x.coerceAtLeast(current.left + minimum),
-                            bottom = y.coerceAtLeast(current.top + minimum),
-                        )
-                        5 -> current.copy(bottom = y.coerceAtLeast(current.top + minimum))
-                        6 -> current.copy(
-                            left = x.coerceAtMost(current.right - minimum),
-                            bottom = y.coerceAtLeast(current.top + minimum),
-                        )
-                        7 -> current.copy(left = x.coerceAtMost(current.right - minimum))
-                        else -> {
-                            val width = current.right - current.left
-                            val height = current.bottom - current.top
-                            val deltaX = dragAmount.x / imageWidth
-                            val deltaY = dragAmount.y / imageHeight
-                            val left = (current.left + deltaX).coerceIn(0f, 1f - width)
-                            val top = (current.top + deltaY).coerceIn(0f, 1f - height)
-                            current.copy(
-                                left = left,
-                                top = top,
-                                right = left + width,
-                                bottom = top + height,
-                            )
-                        }
-                    }.clamped(minimum)
+                    }
 
                     if (next != null && next != current) {
                         change.consume()
