@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import ai.sakana.aura.gallery.ui.settings.ExportSettingsSection
+import ai.sakana.aura.gallery.data.operation.AgentActionOutcomeLedger
 import ai.sakana.aura.gallery.data.operation.OperationJob
 import ai.sakana.aura.gallery.data.operation.OperationJobStatus
 import ai.sakana.aura.gallery.data.export.ExportSettingsStore
@@ -734,6 +735,7 @@ private fun RecentOperationJobsSection(jobs: List<OperationJob>) {
                             job.status.name.replace('_', ' '),
                             color = when (job.status) {
                                 OperationJobStatus.SUCCEEDED -> AuraTokens.Safelight
+                                OperationJobStatus.PARTIAL -> AuraTokens.AuraA
                                 OperationJobStatus.FAILED, OperationJobStatus.INTERRUPTED -> AuraTokens.ErrorSoft
                                 OperationJobStatus.RUNNING, OperationJobStatus.QUEUED, OperationJobStatus.SUBMITTING, OperationJobStatus.AWAITING_REVIEW -> AuraTokens.AuraA
                                 OperationJobStatus.CANCELLED -> AuraTokens.PaperFaint
@@ -742,7 +744,13 @@ private fun RecentOperationJobsSection(jobs: List<OperationJob>) {
                             fontSize = 8.sp,
                         )
                     }
-                    Text(job.error ?: job.message.orEmpty(), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, lineHeight = 13.sp)
+                    Text(
+                        AgentActionOutcomeLedger.displayDetails(job.error, job.message),
+                        color = AuraTokens.PaperMuted,
+                        fontFamily = Manrope,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
                     Text("JOB ${job.id.take(8)} · ${job.progress}%", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 }
             }
