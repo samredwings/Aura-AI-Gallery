@@ -367,7 +367,7 @@ internal fun LibraryScreen(
                         if (customAlbums.isNotEmpty()) {
                             Box {
                                 TextButton(onClick = { showAlbumMenu = true }) {
-                                    Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Add to album")
                                 }
