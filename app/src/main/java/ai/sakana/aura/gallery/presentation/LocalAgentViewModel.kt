@@ -733,7 +733,10 @@ class LocalAgentViewModel @Inject constructor(
                 operationJobStore.cancel(operationJobId, "Aura Agent action continuation cancelled")
                 throw cancelled
             } catch (error: Exception) {
-                operationJobStore.fail(operationJobId, error.message ?: "Aura Agent action continuation failed")
+                operationJobStore.completeAgentActions(
+                    operationJobId,
+                    "The approved tool actions finished, but Aura couldn't prepare the follow-up reply: ${error.message ?: "local model error"}",
+                )
                 Timber.e(error, "Local Aura tool-result continuation failed")
                 appendChatMessage(AgentChatEntry(false, error.message ?: "The local model couldn't process the tool result."))
                 _state.update { current ->
