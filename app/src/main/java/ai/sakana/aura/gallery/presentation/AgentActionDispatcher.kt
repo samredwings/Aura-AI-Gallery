@@ -66,14 +66,16 @@ internal class AgentActionDispatcher {
     suspend fun execute(
         actions: List<PendingAgentAction>,
         context: AgentActionDispatchContext,
+        onActionResult: (Pair<String, String>) -> Unit = {},
     ): List<Pair<String, String>> {
         if (actions.isEmpty()) return emptyList()
         val originalPrompt = actions.first().originalUserPrompt
-        return actions.map { action ->
+        val results = ArrayList<Pair<String, String>>(actions.size)
+        for (action in actions) {
             val result = try {
                 val validationError = AgentToolArgumentPolicy.validationError(action.tool, action.arguments)
                 if (validationError != null) {
-                    error("Aura rejected this saved action because its arguments are no longer valid. Ask Aura to prepare it again.")
+                    error("Aura rejected this saved action because its arguments are no longer valid. Ask Aura to prepare them again.")
                 }
                 val value = executeOne(action, originalPrompt, context)
                 AgentToolResultEnvelope.success(action.tool, value)
@@ -85,8 +87,13 @@ internal class AgentActionDispatcher {
                 }
                 AgentToolResultEnvelope.failure(error.message ?: "The action failed.")
             }
-            action.tool to result
+            val toolResult = action.tool to result
+            results += toolResult
+            // Persist progress before starting the next action. A later cancellation must not
+            // erase the outcomes of tools that already completed and may have changed the UI.
+            onActionResult(toolResult)
         }
+        return results
     }
 
     private suspend fun executeOne(
