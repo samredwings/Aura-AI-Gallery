@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery.data.agent
 
 import com.google.gson.JsonParser
+import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,21 @@ class AuraAgentToolProviderTest {
             assertTrue(function.getAsJsonObject("parameters").has("properties"))
         }
         assertEquals(15, descriptions.size)
+    }
+
+    @Test
+    fun publishedToolSchemasMatchRuntimeNavigationAndWebSearchBounds() {
+        val descriptions = AuraAgentToolDefinitions.all.map { JsonParser.parseString(it.toOpenApiJsonString()).asJsonObject }
+        val navigate = descriptions.single { it.get("name").asString == "navigate" }
+        val supportedScreens = navigate.getAsJsonObject("parameters")
+            .getAsJsonObject("properties").getAsJsonObject("screen")
+            .getAsJsonArray("enum").map { it.asString }.toSet()
+        assertTrue(supportedScreens.containsAll(setOf("favorites", "favourites", "videos", "sets", "trash", "agent")))
+
+        val searchWeb = descriptions.single { it.get("name").asString == "search_web" }
+        val maxLength = searchWeb.getAsJsonObject("parameters")
+            .getAsJsonObject("properties").getAsJsonObject("query").get("maxLength").asInt
+        assertEquals(WebSearchPolicy.MAX_QUERY_LENGTH, maxLength)
     }
 
     @Test

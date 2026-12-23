@@ -26,11 +26,11 @@ internal data class AgentToolDefinition(
 
 internal object AuraAgentToolDefinitions {
     val all = listOf(
-        AgentToolDefinition("navigate", "Open a supported Aura gallery destination.", """{"screen":{"type":"string","enum":["photos","albums","people","ai_sets","settings","explore"]}}""", listOf("screen")),
+        AgentToolDefinition("navigate", "Open a supported Aura gallery destination.", """{"screen":{"type":"string","enum":["photos","library","gallery","favorites","favourites","videos","albums","people","ai_sets","sets","explore","optimize","duplicates","settings","recently_deleted","trash","recycle_bin","agent"]}}""", listOf("screen")),
         AgentToolDefinition("search_media", "Find accessible photos or videos by name, folder, or description.", """{"query":{"type":"string"},"media_type":{"type":"string","enum":["photo","video","all"]}}""", listOf("query")),
         AgentToolDefinition("open_latest_media", "Open the newest accessible photo or video matching a query.", """{"media_type":{"type":"string","enum":["photo","video"]},"query":{"type":"string"}}"""),
         AgentToolDefinition("refresh_library", "Refresh Aura's on-device media index."),
-        AgentToolDefinition("analyze_library", "Start on-device face and scene analysis for accessible media.", """{"destination":{"type":"string","enum":["people","ai_sets"]}}""", listOf("destination")),
+        AgentToolDefinition("analyze_library", "Start on-device face and scene analysis for accessible media.", """{"destination":{"type":"string","enum":["people","ai_sets","sets"]}}""", listOf("destination")),
         AgentToolDefinition("scan_duplicates", "Open Optimize and scan accessible media for exact or similar duplicates.", """{"mode":{"type":"string","enum":["exact","similar"]}}"""),
         AgentToolDefinition("open_ai_erase", "Open a matching photo in the non-destructive AI Erase editor.", """{"query":{"type":"string"},"operation":{"type":"string"}}"""),
         AgentToolDefinition("open_tone_editor", "Open a matching photo in Aura's non-destructive tone editor.", """{"query":{"type":"string"}}"""),
@@ -40,6 +40,6 @@ internal object AuraAgentToolDefinitions {
         AgentToolDefinition("move_media_to_trash", "Request a recoverable Recently Deleted review for matching media; never permanently delete.", """{"query":{"type":"string"}}""", listOf("query")),
         AgentToolDefinition("restore_from_trash", "Restore matching media from Aura's Recently Deleted collection.", """{"query":{"type":"string"}}""", listOf("query")),
         AgentToolDefinition("open_settings", "Open Aura Settings."),
-        AgentToolDefinition("search_web", "Prepare a web search that still requires a separate user confirmation.", """{"query":{"type":"string","maxLength":240}}""", listOf("query")),
+        AgentToolDefinition("search_web", "Prepare a web search that still requires a separate user confirmation.", """{"query":{"type":"string","maxLength":180}}""", listOf("query")),
     )
 }

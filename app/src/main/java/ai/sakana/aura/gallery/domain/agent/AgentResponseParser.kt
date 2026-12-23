@@ -1,5 +1,6 @@
 package ai.sakana.aura.gallery.domain.agent
 
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 
@@ -25,8 +26,11 @@ object AgentResponseParser {
                 call.arguments.all { (key, value) ->
                     key.length in 1..MAX_ARGUMENT_LENGTH &&
                         key.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*")) &&
-                        safeNativeArgumentValue(value) != null
-                }
+                        nativeArgumentValue(call.name, key, value) != null
+                } && AgentToolArgumentPolicy.validationError(
+                    call.name,
+                    call.arguments.mapValues { (key, value) -> requireNotNull(nativeArgumentValue(call.name, key, value)) },
+                ) == null
         }
 
     /** Converts SDK-native calls only when every call and argument can be represented exactly. */
@@ -36,21 +40,25 @@ object AgentResponseParser {
         val nativeActions = toolCalls.map { call ->
             AgentAction(
                 call.name,
-                call.arguments.mapValues { (_, value) -> requireNotNull(safeNativeArgumentValue(value)) },
+                call.arguments.mapValues { (key, value) -> requireNotNull(nativeArgumentValue(call.name, key, value)) },
             )
         }
         return response.copy(actions = nativeActions)
     }
 
-    private fun safeNativeArgumentValue(value: Any?): String? = when (value) {
-        is String -> value.takeIf { it.length <= MAX_VALUE_LENGTH }
-        is Number, is Boolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
-        is JsonPrimitive -> when {
-            value.isString -> value.asString.takeIf { it.length <= MAX_VALUE_LENGTH }
-            value.isNumber || value.isBoolean -> value.toString().takeIf { it.length <= MAX_VALUE_LENGTH }
+    private fun nativeArgumentValue(tool: String, key: String, value: Any?): String? {
+        if (tool == "save_continuation_set" && key == "group_index") {
+            return when (value) {
+                is Byte, is Short, is Int, is Long -> value.toString()
+                is JsonPrimitive -> value.takeIf { it.isNumber }?.toString()
+                else -> null
+            }?.takeIf { it.length <= MAX_VALUE_LENGTH }
+        }
+        return when (value) {
+            is String -> value.takeIf { it.length <= MAX_VALUE_LENGTH }
+            is JsonPrimitive -> value.takeIf { it.isString }?.asString?.takeIf { it.length <= MAX_VALUE_LENGTH }
             else -> null
         }
-        else -> null
     }
 
     fun parse(raw: String): AgentResponse {
@@ -61,33 +69,52 @@ object AgentResponseParser {
         if (start < 0 || end <= start) return AgentResponse(AgentResponseTruthPolicy.normalize(cleaned.take(MAX_MESSAGE_LENGTH)), emptyList())
         return runCatching {
             val root = JsonParser.parseString(cleaned.substring(start, end + 1)).asJsonObject
-            val message = root.get("message")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            val originalMessage = root.get("message")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
                 ?.asString?.take(MAX_MESSAGE_LENGTH).orEmpty()
-            val actions = mutableListOf<AgentAction>()
             val source = root.get("actions")?.takeIf { it.isJsonArray }?.asJsonArray
+            val actions = mutableListOf<AgentAction>()
+            var rejectedActions = (source?.size() ?: 0) - (source?.size() ?: 0).coerceAtMost(MAX_ACTIONS)
             source?.take(MAX_ACTIONS)?.forEach { element ->
-                if (!element.isJsonObject) return@forEach
-                val item = element.asJsonObject
-                val tool = item.get("tool")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
-                    ?: return@forEach
-                if (tool !in allowedTools) return@forEach
-                val args = item.get("arguments")?.takeIf { it.isJsonObject }?.asJsonObject
-                val values = LinkedHashMap<String, String>()
-                args?.entrySet()?.forEach { (key, value) ->
-                    if (values.size >= MAX_ARGUMENTS) return@forEach
-                    if (key.length !in 1..MAX_ARGUMENT_LENGTH || !key.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*"))) return@forEach
-                    if (!value.isJsonPrimitive) return@forEach
-                    val primitive = value.asJsonPrimitive
-                    if (primitive.isString) {
-                        if (primitive.asString.length <= MAX_VALUE_LENGTH) values[key] = primitive.asString
-                    } else if (primitive.isNumber || primitive.isBoolean) {
-                        values[key] = primitive.toString()
-                    }
-                }
-                actions += AgentAction(tool, values)
+                val action = if (element.isJsonObject) parseAction(element.asJsonObject) else null
+                if (action == null) rejectedActions++ else actions += action
             }
+            val message = if (rejectedActions > 0) {
+                val warning = "I couldn't safely prepare $rejectedActions requested action(s), so nothing in those actions was run. Please rephrase or choose a supported option."
+                val prefixLimit = (MAX_MESSAGE_LENGTH - warning.length - 2).coerceAtLeast(0)
+                listOf(originalMessage.take(prefixLimit), warning)
+                    .filter(String::isNotBlank)
+                    .joinToString("\n\n")
+            } else originalMessage
             AgentResponse(AgentResponseTruthPolicy.normalize(message), actions)
         }.getOrElse { AgentResponse(AgentResponseTruthPolicy.normalize(cleaned.take(MAX_MESSAGE_LENGTH)), emptyList()) }
+    }
+
+    private fun parseAction(item: JsonObject): AgentAction? {
+        if (item.entrySet().any { it.key !in setOf("tool", "arguments") }) return null
+        val toolValue = item.get("tool")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            ?: return null
+        if (!isAllowedTool(toolValue)) return null
+
+        val argumentElement = item.get("arguments")
+        if (argumentElement != null && !argumentElement.isJsonObject) return null
+        val sourceArguments = argumentElement?.asJsonObject
+        if ((sourceArguments?.size() ?: 0) > MAX_ARGUMENTS) return null
+
+        val values = LinkedHashMap<String, String>()
+        sourceArguments?.entrySet()?.forEach { (key, value) ->
+            if (key.length !in 1..MAX_ARGUMENT_LENGTH || !key.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*"))) return null
+            if (!value.isJsonPrimitive) return null
+            val primitive = value.asJsonPrimitive
+            val encoded = when {
+                primitive.isString -> primitive.asString
+                toolValue == "save_continuation_set" && key == "group_index" && primitive.isNumber -> primitive.toString()
+                else -> return null
+            }
+            if (encoded.length > MAX_VALUE_LENGTH) return null
+            values[key] = encoded
+        }
+        if (AgentToolArgumentPolicy.validationError(toolValue, values) != null) return null
+        return AgentAction(toolValue, values)
     }
 
     const val MAX_MESSAGE_LENGTH = 1_200

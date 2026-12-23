@@ -26,7 +26,8 @@ class AgentConversationOrchestratorTest {
             ),
         )
 
-        assertEquals("I found your favorites.", response.message)
+        assertTrue(response.message.startsWith("I found your favorites."))
+        assertTrue(response.message.contains("couldn't safely prepare 1 requested action"))
         assertEquals(1, response.actions.size)
         assertEquals("navigate", response.actions.single().tool)
         assertEquals(1, prompts.size)
