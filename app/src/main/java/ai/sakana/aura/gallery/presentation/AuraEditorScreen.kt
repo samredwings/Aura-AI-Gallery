@@ -216,17 +216,31 @@ internal fun AuraEditorScreen(
                 )
             }
         }
-        Box(
-            Modifier.fillMaxWidth()
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth()
                 .weight(if (editorMode == EditorMode.CHAT) 0.34f else 0.65f)
                 .background(Color.Black),
+            contentAlignment = Alignment.Center,
         ) {
+            // Fit the post-rotation image bounds into the viewport. The child is measured
+            // in source orientation, then rotated around its center to these exact bounds.
+            val imageAspectRatio = rotatedCropSourceSize?.let {
+                it.width.toFloat() / it.height.toFloat()
+            } ?: (item.width.toFloat() / item.height.coerceAtLeast(1))
+            val viewportAspectRatio = maxWidth.value / maxHeight.value.coerceAtLeast(1f)
+            val fitToHeight = viewportAspectRatio > imageAspectRatio
+            val previewWidth = if (fitToHeight) maxHeight * imageAspectRatio else maxWidth
+            val previewHeight = if (fitToHeight) maxHeight else maxWidth / imageAspectRatio
+            val isQuarterTurn = !compareOriginal &&
+                EditorCropRules.normalizeRotation(rotationDegrees) in setOf(90, 270)
+            val sourceLayoutWidth = if (isQuarterTurn) previewHeight else previewWidth
+            val sourceLayoutHeight = if (isQuarterTurn) previewWidth else previewHeight
+
             AsyncImage(
                 model = item.contentUri.toUri(),
                 contentDescription = "Photo preview",
-                modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = if (compareOriginal) 0f else rotationDegrees.toFloat() },
-                // Keep the whole source fitted in this viewport. In Crop mode the overlay
-                // marks the exact centred rectangle that EditorCropRules exports.
+                modifier = Modifier.width(sourceLayoutWidth).height(sourceLayoutHeight)
+                    .graphicsLayer { rotationZ = if (compareOriginal) 0f else rotationDegrees.toFloat() },
                 contentScale = ContentScale.Fit,
                 colorFilter = if (compareOriginal) null else ColorFilter.colorMatrix(matrix),
             )
