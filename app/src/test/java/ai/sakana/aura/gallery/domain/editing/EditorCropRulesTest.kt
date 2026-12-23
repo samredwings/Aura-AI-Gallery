@@ -23,29 +23,20 @@ class EditorCropRulesTest {
     fun eachFreeformHandleResizesOnlyItsExpectedEdges() {
         val initial = NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.8f)
         val cases = listOf(
-            FreeformCropHandle.TOP_LEFT to NormalizedCropRect(0.1f, 0.1f, 0.8f, 0.8f),
-            FreeformCropHandle.TOP to NormalizedCropRect(0.2f, 0.1f, 0.8f, 0.8f),
-            FreeformCropHandle.TOP_RIGHT to NormalizedCropRect(0.2f, 0.1f, 0.9f, 0.8f),
-            FreeformCropHandle.RIGHT to NormalizedCropRect(0.2f, 0.2f, 0.9f, 0.8f),
-            FreeformCropHandle.BOTTOM_RIGHT to NormalizedCropRect(0.2f, 0.2f, 0.9f, 0.9f),
-            FreeformCropHandle.BOTTOM to NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.9f),
-            FreeformCropHandle.BOTTOM_LEFT to NormalizedCropRect(0.1f, 0.2f, 0.8f, 0.9f),
-            FreeformCropHandle.LEFT to NormalizedCropRect(0.1f, 0.2f, 0.8f, 0.8f),
+            Triple(FreeformCropHandle.TOP_LEFT, 0.1f to 0.1f, NormalizedCropRect(0.1f, 0.1f, 0.8f, 0.8f)),
+            Triple(FreeformCropHandle.TOP, 0.5f to 0.1f, NormalizedCropRect(0.2f, 0.1f, 0.8f, 0.8f)),
+            Triple(FreeformCropHandle.TOP_RIGHT, 0.9f to 0.1f, NormalizedCropRect(0.2f, 0.1f, 0.9f, 0.8f)),
+            Triple(FreeformCropHandle.RIGHT, 0.9f to 0.5f, NormalizedCropRect(0.2f, 0.2f, 0.9f, 0.8f)),
+            Triple(FreeformCropHandle.BOTTOM_RIGHT, 0.9f to 0.9f, NormalizedCropRect(0.2f, 0.2f, 0.9f, 0.9f)),
+            Triple(FreeformCropHandle.BOTTOM, 0.5f to 0.9f, NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.9f)),
+            Triple(FreeformCropHandle.BOTTOM_LEFT, 0.1f to 0.9f, NormalizedCropRect(0.1f, 0.2f, 0.8f, 0.9f)),
+            Triple(FreeformCropHandle.LEFT, 0.1f to 0.5f, NormalizedCropRect(0.1f, 0.2f, 0.8f, 0.8f)),
         )
-        cases.forEach { (handle, expected) ->
+        cases.forEach { (handle, point, expected) ->
             assertEquals(
                 handle.name,
                 expected,
-                EditorCropRules.resizeFreeformCrop(initial, handle, 0.1f, 0.1f)
-                    .let { result ->
-                        when (handle) {
-                            FreeformCropHandle.TOP_RIGHT, FreeformCropHandle.RIGHT, FreeformCropHandle.BOTTOM_RIGHT ->
-                                EditorCropRules.resizeFreeformCrop(initial, handle, 0.9f, if (handle == FreeformCropHandle.RIGHT) 0.9f else 0.1f)
-                            FreeformCropHandle.BOTTOM, FreeformCropHandle.BOTTOM_LEFT ->
-                                EditorCropRules.resizeFreeformCrop(initial, handle, if (handle == FreeformCropHandle.BOTTOM_LEFT) 0.1f else 0.9f, 0.9f)
-                            else -> result
-                        }
-                    },
+                EditorCropRules.resizeFreeformCrop(initial, handle, point.first, point.second),
             )
         }
     }
