@@ -221,6 +221,16 @@ internal fun AuraEditorScreen(
         val density = LocalDensity.current.density
         val agentChatWidth = minOf(maxWidth * 0.92f, 420.dp)
         val agentChatHeight = maxHeight * 0.68f
+        LaunchedEffect(maxWidth, maxHeight) {
+            agentChatOffsetX = agentChatOffsetX.coerceIn(
+                -(agentChatWidth.value - 72f).coerceAtLeast(0f),
+                12f,
+            )
+            agentChatOffsetY = agentChatOffsetY.coerceIn(
+                -(agentChatHeight.value - 72f).coerceAtLeast(0f),
+                12f,
+            )
+        }
         Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
