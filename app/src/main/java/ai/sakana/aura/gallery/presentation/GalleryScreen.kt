@@ -1042,7 +1042,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onLoadAgentModel = agentViewModel::loadModelNow,
                 onApproveAgentActions = {
                     agentViewModel.approvePendingActions { actions ->
-                        coroutineScope.launch { executeAgentActions(actions) }
+                        executeAgentActions(actions)
                     }
                 },
                 onDismissAgentActions = agentViewModel::dismissPendingActions,
@@ -1269,7 +1269,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onImportSkill = agentViewModel::importSkill,
                         onApproveActions = {
                             agentViewModel.approvePendingActions { actions ->
-                                coroutineScope.launch { executeAgentActions(actions) }
+                                executeAgentActions(actions)
                             }
                         },
                         onDismissActions = agentViewModel::dismissPendingActions,
