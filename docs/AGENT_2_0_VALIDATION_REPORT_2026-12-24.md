@@ -58,11 +58,20 @@ Regression tests were added for registry/schema parity, typed request/result par
 - Android CI: must be checked on the exact pushed commit. Room instrumentation/device gates remain separate from JVM unit tests and lint.
 - No physical-device latency/PSS/thermal, live-Colab, or signed-release verification is claimed.
 
-## Remaining Release 1 work
+## Release 1 exact-SHA verification — 24 December 2026
 
-- Resolve any Android CI compile, unit-test or lint findings and repush fixes to main.
-- Confirm Room instrumentation/migration checks on the exact commit.
-- Validate on a physical device, including remote upload approval expiry/change rejection, process-death handling, editor handoff and plan progress.
-- Keep the deferred product scope out of this release: specialist LLMs, parallel agents, new image/video capabilities, semantic visual search, Storytelling, provider-manager UI, new runtimes and Room v22 remain separate proposals.
+Android verification run [#883](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567) passed on source checkpoint `a4e8d5d68541dbb7bf93e849dd3e0084bbc779e3`. All three jobs passed: the primary verification job and connected Android instrumentation on API 34 and API 36.
 
-The immediate Release 1 code path is now implemented in source, but it is not release-verified until those checks pass.
+The primary job passed Kotlin compilation, lint and unit tests, Compose visual-baseline verification, universal and ARM64 debug APK packaging, minified release APK and AAB builds, release/R8 contract checks, generated-version validation, Room schema checks (v7, v15, v18, v19, v20 and v21), Room migration instrumentation, and APK archive/signature/alignment/ABI checks. Both API 34 and API 36 instrumentation jobs completed successfully.
+
+Supply-chain run [#173](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905243) also passed its dependency inventory and scan job. Its introduced-dependency review job was skipped; this report does not interpret that skipped job as an independent review approval.
+
+CI uploaded universal and ARM64 **debug** APK artifacts. These are debug-key builds and are not established as update-compatible with an APK installed using a different signing key. The minified release APK/AAB were build- and contract-verified in CI; this is not a signed store release or proof that the protected production signing key was used.
+
+## Remaining Release 1 acceptance work
+
+- Physical-device acceptance: interactive permission grants/revocation, real-device memory/latency/thermal measurements, process-death behavior, plan progress, editor handoff, and rejection of changed/expired remote-consent payloads.
+- Live-provider acceptance: execute the consent-bound Colab path and verify upload, failure, cancellation and result-import behavior against a real configured service. Do not infer this from emulator tests.
+- Signed-release acceptance: verify the actual production signing configuration and install/update compatibility with the previously distributed app. No production signing key or signed store-ready APK is claimed here.
+
+The CI compile, lint, unit, schema/migration and emulator instrumentation gates are now green for the source checkpoint above. Physical-device, live-provider and production-signing gates remain open. Deferred scope remains separate: specialist LLMs, parallel agents, new image/video capabilities, semantic visual search, Storytelling, provider-manager UI, new runtimes and Room v22.
