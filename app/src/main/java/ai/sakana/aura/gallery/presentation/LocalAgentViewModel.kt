@@ -1627,6 +1627,11 @@ class LocalAgentViewModel @Inject constructor(
             !AgentConversationBudgetPolicy.shouldRebuild(
                 conversationGateway.currentTokenCount,
                 conversationGateway.hasPendingNativeToolCalls,
+                rebuildAtTokens = if (_state.value.selectedModelIsCustom) {
+                    AgentConversationBudgetPolicy.CUSTOM_MODEL_REBUILD_AT_TOKENS
+                } else {
+                    AgentConversationBudgetPolicy.REBUILD_AT_TOKENS
+                },
             )
         ) return
 
@@ -1641,7 +1646,8 @@ class LocalAgentViewModel @Inject constructor(
             Timber.i(
                 "Rebuilding local model conversation at %d/%d tokens",
                 usedTokens ?: -1,
-                AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS,
+                if (_state.value.selectedModelIsCustom) AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS
+                else AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS,
             )
             conversationGateway.close()
             _state.update {
@@ -1700,6 +1706,12 @@ class LocalAgentViewModel @Inject constructor(
                 modelPath = modelFile.absolutePath,
                 cacheDir = context.cacheDir.absolutePath,
                 systemPrompt = systemPromptOverride ?: buildSystemPrompt(),
+                // Imported bundles have unknown compiled cache metadata; keep their conservative 2K limit.
+                maxContextTokens = if (_state.value.selectedModelIsCustom) {
+                    AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS
+                } else {
+                    AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS
+                },
             )
             _state.update { current ->
                 current.copy(

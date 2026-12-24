@@ -5,9 +5,9 @@ import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
 
 /** Conservative UTF-8 prompt limits for LiteRT-LM models with a 2,048-token context window. */
 internal object AgentPromptBudget {
-    const val MAX_TURN_PROMPT_BYTES = 1_100
-    const val MAX_USER_REQUEST_BYTES = 700
-    const val MAX_TOOL_RESULTS_BYTES = 250
+    const val MAX_TURN_PROMPT_BYTES = 2_800
+    const val MAX_USER_REQUEST_BYTES = 1_800
+    const val MAX_TOOL_RESULTS_BYTES = 900
     private const val NON_THINKING_SUFFIX_BYTES = 10
     private const val MAX_CONTENT_BYTES = MAX_TURN_PROMPT_BYTES - NON_THINKING_SUFFIX_BYTES
 

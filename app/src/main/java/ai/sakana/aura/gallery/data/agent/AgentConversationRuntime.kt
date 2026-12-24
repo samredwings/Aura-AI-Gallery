@@ -59,7 +59,12 @@ interface AgentConversationSession {
 }
 
 interface AgentConversationRuntime {
-    fun create(modelPath: String, cacheDir: String, systemPrompt: String): AgentConversationSession
+    fun create(
+        modelPath: String,
+        cacheDir: String,
+        systemPrompt: String,
+        maxContextTokens: Int = ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS,
+    ): AgentConversationSession
 }
 
 /** Owns the native engine and conversation and guarantees cleanup if initialization fails. */
@@ -69,14 +74,18 @@ class LiteRtAgentConversationRuntime @Inject constructor() : AgentConversationRu
         modelPath: String,
         cacheDir: String,
         systemPrompt: String,
+        maxContextTokens: Int,
     ): AgentConversationSession {
+        require(maxContextTokens in 1..ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS) {
+            "The requested local context limit is outside Aura's supported range."
+        }
         val engine = Engine(
             EngineConfig(
                 modelPath = modelPath,
                 backend = Backend.CPU(),
                 cacheDir = cacheDir,
                 // Bound the KV cache for phones with limited memory; long chats still persist in Room.
-                maxNumTokens = ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS,
+                maxNumTokens = maxContextTokens,
             ),
         )
         try {
@@ -179,9 +188,14 @@ internal class AgentConversationGateway(
     val currentTokenCount: Int? get() = session?.currentTokenCount()
     val hasPendingNativeToolCalls: Boolean get() = session?.hasPendingNativeToolCalls == true
 
-    fun initialize(modelPath: String, cacheDir: String, systemPrompt: String) {
+    fun initialize(
+        modelPath: String,
+        cacheDir: String,
+        systemPrompt: String,
+        maxContextTokens: Int = ai.sakana.aura.gallery.domain.agent.AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS,
+    ) {
         close()
-        session = runtime.create(modelPath, cacheDir, systemPrompt)
+        session = runtime.create(modelPath, cacheDir, systemPrompt, maxContextTokens)
     }
 
     suspend fun sendMessage(prompt: String): String =

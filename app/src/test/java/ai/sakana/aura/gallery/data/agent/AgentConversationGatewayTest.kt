@@ -26,6 +26,7 @@ class AgentConversationGatewayTest {
             listOf("/models/aura.task", "/cache", "Aura system prompt"),
             runtime.lastArguments,
         )
+        assertEquals(AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS, runtime.lastMaxContextTokens)
     }
 
     @Test
@@ -338,16 +339,18 @@ class AgentConversationGatewayTest {
         val prompts = mutableListOf<String>()
         var lastArguments: List<String>? = null
         var lastPrompt: String? = null
+        var lastMaxContextTokens: Int? = null
         var failNextCreate: Boolean = false
         var failNextSend: Exception? = null
         var currentTokenCount: Int? = null
 
-        override fun create(modelPath: String, cacheDir: String, systemPrompt: String): AgentConversationSession {
+        override fun create(modelPath: String, cacheDir: String, systemPrompt: String, maxContextTokens: Int): AgentConversationSession {
             if (failNextCreate) {
                 failNextCreate = false
                 error("Simulated runtime initialization failure")
             }
             lastArguments = listOf(modelPath, cacheDir, systemPrompt)
+            lastMaxContextTokens = maxContextTokens
             return FakeSession { prompt ->
                 prompts += prompt
                 lastPrompt = prompt

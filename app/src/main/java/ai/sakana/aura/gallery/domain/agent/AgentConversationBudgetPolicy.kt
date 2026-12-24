@@ -7,8 +7,10 @@ package ai.sakana.aura.gallery.domain.agent
  * current prompt budget below the configured context limit. Rotate before the hard limit and carry a small quoted reference.
  */
 object AgentConversationBudgetPolicy {
-    const val MAX_CONTEXT_TOKENS = 2_048
-    const val REBUILD_AT_TOKENS = 1_150
+    const val MAX_CONTEXT_TOKENS = 4_096
+    const val CUSTOM_MODEL_MAX_CONTEXT_TOKENS = 2_048
+    const val REBUILD_AT_TOKENS = 3_072
+    const val CUSTOM_MODEL_REBUILD_AT_TOKENS = 1_500
     const val MAX_HISTORY_CHARS = 600
     private const val MAX_HISTORY_MESSAGES = 6
     private const val MAX_HISTORY_MESSAGE_CHARS = 200
@@ -16,7 +18,8 @@ object AgentConversationBudgetPolicy {
     fun shouldRebuild(
         tokenCount: Int?,
         hasPendingNativeToolCalls: Boolean = false,
-    ): Boolean = !hasPendingNativeToolCalls && tokenCount != null && tokenCount >= REBUILD_AT_TOKENS
+        rebuildAtTokens: Int = REBUILD_AT_TOKENS,
+    ): Boolean = !hasPendingNativeToolCalls && tokenCount != null && tokenCount >= rebuildAtTokens
 
     /** Builds a compact quoted reference from recent history, excluding the current user prompt. */
     fun compactHistory(

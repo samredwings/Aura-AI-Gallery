@@ -13,7 +13,11 @@ class AgentConversationBudgetPolicyTest {
         assertFalse(AgentConversationBudgetPolicy.shouldRebuild(0))
         assertFalse(AgentConversationBudgetPolicy.shouldRebuild(AgentConversationBudgetPolicy.REBUILD_AT_TOKENS - 1))
         assertTrue(AgentConversationBudgetPolicy.shouldRebuild(AgentConversationBudgetPolicy.REBUILD_AT_TOKENS))
+        assertFalse(AgentConversationBudgetPolicy.shouldRebuild(2_000, rebuildAtTokens = AgentConversationBudgetPolicy.REBUILD_AT_TOKENS))
+        assertTrue(AgentConversationBudgetPolicy.shouldRebuild(AgentConversationBudgetPolicy.CUSTOM_MODEL_REBUILD_AT_TOKENS, rebuildAtTokens = AgentConversationBudgetPolicy.CUSTOM_MODEL_REBUILD_AT_TOKENS))
         assertTrue(AgentConversationBudgetPolicy.shouldRebuild(AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS))
+        assertEquals(4_096, AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS)
+        assertEquals(2_048, AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS)
     }
 
     @Test
