@@ -30,7 +30,7 @@ data class AgentMediaSearchSuccess(
 }
 
 data class AgentContinuationMedia(
-    val uri: String,
+    val mediaRef: String,
     val name: String,
 )
 
