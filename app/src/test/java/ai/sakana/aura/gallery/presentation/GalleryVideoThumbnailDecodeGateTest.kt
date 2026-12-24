@@ -5,12 +5,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GalleryVideoThumbnailDecodeGateTest {
     @Test
-    fun concurrentNativeVideoDecodesAreLimitedToTwo() = runBlocking {
+    fun nativeVideoDecodesAreSerializedToReducePeakCpuAndNativeMemoryPressure() = runBlocking {
         val active = AtomicInteger(0)
         val peak = AtomicInteger(0)
         coroutineScope {
@@ -25,7 +25,6 @@ class GalleryVideoThumbnailDecodeGateTest {
                 }
             }
         }
-        assertTrue("more than two thumbnail decodes were active", peak.get() <= 2)
-        assertTrue("test did not exercise concurrent decoding", peak.get() > 1)
+        assertEquals("more than one native thumbnail decoder was active", 1, peak.get())
     }
 }

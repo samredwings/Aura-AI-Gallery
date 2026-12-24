@@ -50,7 +50,7 @@ internal class VideoThumbnailCache(maxSizeKb: Int) {
 }
 
 internal object GalleryVideoThumbnailCache {
-    private const val MAX_CACHE_SIZE_KB = 24 * 1024
+    private const val MAX_CACHE_SIZE_KB = 12 * 1024
     private val cache = VideoThumbnailCache(MAX_CACHE_SIZE_KB)
 
     fun get(key: String): Bitmap? = cache.get(key)
@@ -66,7 +66,7 @@ internal fun videoThumbnailCacheKey(item: MediaItem): String =
  * decodes active at once while a fast fling composes many video tiles.
  */
 internal object GalleryVideoThumbnailDecodeGate {
-    private val semaphore = kotlinx.coroutines.sync.Semaphore(permits = 2)
+    private val semaphore = kotlinx.coroutines.sync.Semaphore(permits = 1)
 
     suspend fun <T> withPermit(block: suspend () -> T): T {
         semaphore.acquire()

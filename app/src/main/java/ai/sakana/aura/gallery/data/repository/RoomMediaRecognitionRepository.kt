@@ -150,7 +150,12 @@ class RoomMediaRecognitionRepository @Inject constructor(
                 } catch (error: Exception) {
                     if (MediaAnalysisFailurePolicy.shouldSkip(error)) {
                         skipped++
-                        Timber.i("Skipping one unavailable or unreadable media item during on-device analysis")
+                        val reason = if (error is SecurityException) "permission_revoked" else "unreadable_or_unavailable"
+                        Timber.i(
+                            "MEDIA_ANALYSIS_SKIPPED media_type=%s reason=%s",
+                            item.mediaType,
+                            reason,
+                        )
                     } else {
                         failed++
                         Timber.w(error, "On-device analysis failed for one media item")

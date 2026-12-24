@@ -3,12 +3,14 @@ package ai.sakana.aura.gallery.data.mediastore
 import android.content.ContentUris
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
 import ai.sakana.aura.gallery.data.local.MediaItemEntity
 import ai.sakana.aura.gallery.data.recognition.VideoSourceSignaturePolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
+import timber.log.Timber
 
 /**
  * Reads device-owned media without treating a failed collection query as an empty library.
@@ -20,15 +22,27 @@ class MediaStoreDataSource @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     internal fun readMedia(): MediaStoreScanResult {
+        val startedAt = SystemClock.elapsedRealtime()
         val images = readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "IMAGE")
         val videos = readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "VIDEO")
-        return MediaStoreScanResult(
+        val completedTypes = buildSet {
+            if (images.completed) add("IMAGE")
+            if (videos.completed) add("VIDEO")
+        }
+        val result = MediaStoreScanResult(
             items = images.items + videos.items,
-            completedMediaTypes = buildSet {
-                if (images.completed) add("IMAGE")
-                if (videos.completed) add("VIDEO")
-            },
+            completedMediaTypes = completedTypes,
         )
+        Timber.i(
+            "MEDIA_STORE_SCAN duration_ms=%d image_count=%d image_complete=%s video_count=%d video_complete=%s total_count=%d",
+            (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+            images.items.size,
+            images.completed,
+            videos.items.size,
+            videos.completed,
+            result.items.size,
+        )
+        return result
     }
 
     private fun readCollection(collection: android.net.Uri, mediaType: String): CollectionScan {
@@ -54,6 +68,8 @@ class MediaStoreDataSource @Inject constructor(
             if (mediaType == "VIDEO") add(MediaStore.Video.Media.DURATION)
         }.toTypedArray()
         val result = mutableListOf<MediaItemEntity>()
+        var rejectedSourceCount = 0
+        val startedAt = SystemClock.elapsedRealtime()
 
         return try {
             val queryArgs = MediaStoreQueryPolicy.buildQueryArgs(Build.VERSION.SDK_INT)
@@ -67,7 +83,10 @@ class MediaStoreDataSource @Inject constructor(
                     null,
                     MediaStore.MediaColumns.DATE_ADDED + " DESC",
                 )
-            } ?: return CollectionScan(emptyList(), completed = false)
+            } ?: run {
+                Timber.w("MEDIA_STORE_SCAN media_type=%s complete=false reason=null_cursor", mediaType)
+                return CollectionScan(emptyList(), completed = false)
+            }
 
             cursor.use {
                 val idIndex = it.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
@@ -140,13 +159,27 @@ class MediaStoreDataSource @Inject constructor(
                             ?.let(it::getLong)?.coerceAtLeast(0L) ?: 0L,
                         isSystemTrashed = systemTrashed,
                         dateModifiedEpochMillis = modifiedSeconds.coerceAtLeast(0L) * 1_000L,
-                    )
+                    ) else {
+                        rejectedSourceCount++
+                    }
                 }
             }
+            Timber.i(
+                "MEDIA_STORE_SCAN media_type=%s complete=true item_count=%d rejected_source_count=%d duration_ms=%d",
+                mediaType,
+                result.size,
+                rejectedSourceCount,
+                (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+            )
             CollectionScan(result, completed = true)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // Keep the previous rows for this collection when access or the provider fails.
             // A successful empty cursor is different: it is a valid empty collection.
+            Timber.w(
+                "MEDIA_STORE_SCAN media_type=%s complete=false reason=%s; previous rows are preserved",
+                mediaType,
+                error.javaClass.simpleName,
+            )
             CollectionScan(emptyList(), completed = false)
         }
     }

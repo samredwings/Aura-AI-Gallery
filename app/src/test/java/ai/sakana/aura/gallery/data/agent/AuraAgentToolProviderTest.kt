@@ -1,6 +1,7 @@
 package ai.sakana.aura.gallery.data.agent
 
 import com.google.gson.JsonParser
+import ai.sakana.aura.gallery.domain.agent.AgentSystemPrompt
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,8 +47,22 @@ class AuraAgentToolProviderTest {
         val searchMedia = descriptions.single { it.get("name").asString == "search_media" }
 
         assertEquals(
-            "Find accessible photos or videos by file name, folder, path or MIME type. Results include opaque media_ref tokens, never file URIs.",
+            "Search permitted media metadata; return opaque media_ref tokens, never file URIs.",
             searchMedia.get("description").asString,
+        )
+    }
+
+    @Test
+    fun systemPromptAndToolSchemasStayWithinTheCompactContextBudget() {
+        val promptBytes = AgentSystemPrompt.build().toByteArray(Charsets.UTF_8).size
+        val toolSchemaBytes = AuraAgentToolDefinitions.all
+            .sumOf { it.toOpenApiJsonString().toByteArray(Charsets.UTF_8).size }
+
+        assertTrue("system prompt is too large: $promptBytes bytes", promptBytes <= 2_750)
+        assertTrue("tool schemas are too large: $toolSchemaBytes bytes", toolSchemaBytes <= 3_300)
+        assertTrue(
+            "system prompt plus tool schemas leave insufficient turn headroom: " + (promptBytes + toolSchemaBytes) + " bytes",
+            promptBytes + toolSchemaBytes <= 6_100,
         )
     }
 
