@@ -1,5 +1,7 @@
 package ai.sakana.aura.gallery.data.local
 
+import ai.sakana.aura.gallery.domain.agent.AgentRemoteUploadApproval
+import ai.sakana.aura.gallery.domain.agent.AgentRemoteUploadApprovalPolicy
 import ai.sakana.aura.gallery.domain.editing.AgentEditJobLifecyclePolicy
 import ai.sakana.aura.gallery.domain.editing.AgentEditJobStage
 import javax.inject.Inject
@@ -54,22 +56,96 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
             current.copy(planJson = plan, errorMessage = null)
         }
 
-    suspend fun recordCloudApproval(id: String): Boolean {
+    /** Stores a short-lived approval bound to this exact source/effect/provider/byte ceiling. */
+    suspend fun recordCloudApproval(id: String, approval: AgentRemoteUploadApproval): Boolean {
+        if (approval.operationId != id) return false
         val current = dao.getById(id) ?: return false
         if (current.stage !in setOf(AgentEditJobStage.EDITOR_OPEN.name, AgentEditJobStage.PREVIEW_READY.name)) return false
+        if (current.providerId != null && current.providerId != approval.providerId) return false
+        val plan = runCatching { JSONObject(current.planJson ?: "{}") }.getOrElse { JSONObject() }
+        plan.put("remoteUploadApproval", approval.toJson())
         val now = System.currentTimeMillis()
         return dao.updateIfStage(
             id,
             current.stage,
-            current.copy(requiresCloudApproval = true, cloudApprovedAtEpochMillis = now, updatedAtEpochMillis = now),
+            current.copy(
+                providerId = approval.providerId,
+                requiresCloudApproval = true,
+                cloudApprovedAtEpochMillis = null,
+                planJson = plan.toString().take(8_000),
+                updatedAtEpochMillis = now,
+            ),
         )
     }
 
-    suspend fun markProcessing(id: String, providerId: String? = null): Boolean {
+    /**
+     * Remote processing consumes the exact persisted grant atomically with the EDITOR_OPEN ->
+     * PROCESSING transition. Timestamp-only approval is never sufficient.
+     */
+    suspend fun markProcessing(
+        id: String,
+        providerId: String? = null,
+        remoteApproval: AgentRemoteUploadApproval? = null,
+        actualUploadBytes: Long? = null,
+    ): Boolean {
         val current = dao.getById(id) ?: return false
-        if (current.requiresCloudApproval && current.cloudApprovedAtEpochMillis == null) return false
-        return transition(id, AgentEditJobStage.PROCESSING) { it.copy(providerId = providerId?.take(128) ?: it.providerId, errorMessage = null) }
+        val effectiveProvider = providerId?.take(128) ?: current.providerId
+        val requiresRemoteGrant = current.requiresCloudApproval ||
+            effectiveProvider?.startsWith("colab-", ignoreCase = true) == true
+        var consumedAt: Long? = null
+        var updatedPlan = current.planJson
+        if (requiresRemoteGrant) {
+            val approval = remoteApproval ?: return false
+            val plan = runCatching { JSONObject(current.planJson ?: "{}") }.getOrNull() ?: return false
+            val stored = plan.optJSONObject("remoteUploadApproval")?.toRemoteUploadApproval() ?: return false
+            if (stored != approval) return false
+            if (!AgentRemoteUploadApprovalPolicy.matches(
+                    approval = approval,
+                    operationId = id,
+                    providerId = effectiveProvider.orEmpty(),
+                    actualUploadBytes = actualUploadBytes ?: -1L,
+                )
+            ) return false
+            plan.remove("remoteUploadApproval")
+            plan.put("consumedRemoteApprovalSha256", approval.approvalSha256)
+            updatedPlan = plan.toString().take(8_000)
+            consumedAt = System.currentTimeMillis()
+        } else if (remoteApproval != null || actualUploadBytes != null) {
+            return false
+        }
+        return transition(id, AgentEditJobStage.PROCESSING) {
+            it.copy(
+                providerId = effectiveProvider,
+                planJson = updatedPlan,
+                cloudApprovedAtEpochMillis = consumedAt,
+                errorMessage = null,
+            )
+        }
     }
+
+    private fun AgentRemoteUploadApproval.toJson(): JSONObject = JSONObject().apply {
+        put("operationId", operationId)
+        put("providerId", providerId)
+        put("sourceSha256", sourceSha256)
+        put("effectSha256", effectSha256)
+        put("maxUploadBytes", maxUploadBytes)
+        put("approvedAtEpochMillis", approvedAtEpochMillis)
+        put("expiresAtEpochMillis", expiresAtEpochMillis)
+        put("approvalSha256", approvalSha256)
+    }
+
+    private fun JSONObject.toRemoteUploadApproval(): AgentRemoteUploadApproval? = runCatching {
+        AgentRemoteUploadApproval(
+            operationId = getString("operationId"),
+            providerId = getString("providerId"),
+            sourceSha256 = getString("sourceSha256"),
+            effectSha256 = getString("effectSha256"),
+            maxUploadBytes = getLong("maxUploadBytes"),
+            approvedAtEpochMillis = getLong("approvedAtEpochMillis"),
+            expiresAtEpochMillis = getLong("expiresAtEpochMillis"),
+            approvalSha256 = getString("approvalSha256"),
+        )
+    }.getOrNull()
 
     suspend fun markPreviewReady(id: String, previewContentUri: String?): Boolean =
         transition(id, AgentEditJobStage.PREVIEW_READY) { it.copy(previewContentUri = previewContentUri?.take(512), errorMessage = null) }
