@@ -75,11 +75,11 @@ jobs:
             -alias "$AURA_RELEASE_KEY_ALIAS" \
             -storepass "$AURA_RELEASE_STORE_PASSWORD" >/dev/null
           {
-            printf 'AURA_RELEASE_STORE_FILE=%s\\n' "$KEYSTORE_PATH"
-            printf 'AURA_RELEASE_STORE_TYPE=%s\\n' "$AURA_RELEASE_STORE_TYPE"
-            printf 'AURA_RELEASE_STORE_PASSWORD=%s\\n' "$AURA_RELEASE_STORE_PASSWORD"
-            printf 'AURA_RELEASE_KEY_ALIAS=%s\\n' "$AURA_RELEASE_KEY_ALIAS"
-            printf 'AURA_RELEASE_KEY_PASSWORD=%s\\n' "$AURA_RELEASE_KEY_PASSWORD"
+            printf 'AURA_RELEASE_STORE_FILE=%s\n' "$KEYSTORE_PATH"
+            printf 'AURA_RELEASE_STORE_TYPE=%s\n' "$AURA_RELEASE_STORE_TYPE"
+            printf 'AURA_RELEASE_STORE_PASSWORD=%s\n' "$AURA_RELEASE_STORE_PASSWORD"
+            printf 'AURA_RELEASE_KEY_ALIAS=%s\n' "$AURA_RELEASE_KEY_ALIAS"
+            printf 'AURA_RELEASE_KEY_PASSWORD=%s\n' "$AURA_RELEASE_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
       - name: Validate physical-device benchmark and instrumentation diagnostics scripts
         run: |
