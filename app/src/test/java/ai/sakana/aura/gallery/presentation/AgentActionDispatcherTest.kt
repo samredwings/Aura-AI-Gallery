@@ -21,7 +21,7 @@ class AgentActionDispatcherTest {
             AgentActionDispatchContext(visibleItems = listOf(photo, video)),
         )
 
-        val raw = results.single().second
+        val raw = results.results.single().second
         val result = JsonParser.parseString(
             AgentToolResultSanitizer.sanitizeForNativeToolResponse("search_media", raw),
         ).asJsonObject
@@ -40,7 +40,7 @@ class AgentActionDispatcherTest {
             ),
         )
 
-        val result = JsonParser.parseString(results.single().second).asJsonObject
+        val result = JsonParser.parseString(results.results.single().second).asJsonObject
         assertFalse(result.get("ok").asBoolean)
         assertEquals(0, refreshCalls)
     }
@@ -59,7 +59,7 @@ class AgentActionDispatcherTest {
         )
 
         assertEquals(newer, opened)
-        assertTrue(JsonParser.parseString(results.single().second).asJsonObject.get("ok").asBoolean)
+        assertTrue(JsonParser.parseString(results.results.single().second).asJsonObject.get("ok").asBoolean)
     }
 
     @Test
@@ -77,7 +77,7 @@ class AgentActionDispatcherTest {
                         findContinuationShotSuggestions = { throw CancellationException("stop remaining actions") },
                     ),
                 ),
-                onActionResult = { result -> published.add(result); Unit },
+                onStepUpdate = { step -> if (step.status == ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.SUCCEEDED) published.add(step.tool to step.summary) },
             )
         } catch (_: CancellationException) {
             wasCancelled = true
@@ -87,7 +87,7 @@ class AgentActionDispatcherTest {
         assertEquals(1, refreshCalls)
         assertEquals(1, published.size)
         assertEquals("refresh_library", published.single().first)
-        assertTrue(JsonParser.parseString(published.single().second).asJsonObject.get("ok").asBoolean)
+        assertEquals("Completed", published.single().second)
     }
 
     @Test
@@ -103,7 +103,7 @@ class AgentActionDispatcherTest {
             ),
         )
 
-        assertFalse(JsonParser.parseString(results.single().second).asJsonObject.get("ok").asBoolean)
+        assertFalse(JsonParser.parseString(results.results.single().second).asJsonObject.get("ok").asBoolean)
         assertEquals(null, queued)
     }
 
@@ -122,7 +122,7 @@ class AgentActionDispatcherTest {
         )
 
         assertEquals(listOf(selectedPhoto), queued)
-        assertTrue(JsonParser.parseString(results.single().second).asJsonObject.get("ok").asBoolean)
+        assertTrue(JsonParser.parseString(results.results.single().second).asJsonObject.get("ok").asBoolean)
     }
 
     @Test
@@ -143,7 +143,7 @@ class AgentActionDispatcherTest {
             ),
         )
 
-        val raw = results.single().second
+        val raw = results.results.single().second
         val result = JsonParser.parseString(
             AgentToolResultSanitizer.sanitizeForNativeToolResponse("find_continuation_shots", raw),
         ).asJsonObject
@@ -151,6 +151,98 @@ class AgentActionDispatcherTest {
         val group = result.getAsJsonArray("suggestions").single().asJsonObject
         assertEquals(2, group.getAsJsonArray("media").size())
         assertEquals(listOf(suggestion), updated)
+    }
+
+    @Test
+    fun actionPlanStopsAtFirstFailureAndMarksLaterStepsSkipped() = runBlocking {
+        var refreshCalls = 0
+        val steps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+        val result = AgentActionDispatcher().execute(
+            listOf(
+                action("open_latest_media", mapOf("media_type" to "photo", "query" to "missing")),
+                action("refresh_library"),
+            ),
+            AgentActionDispatchContext(callbacks = AgentActionCallbacks(refreshLibrary = { refreshCalls++ })),
+            onStepUpdate = steps::add,
+        )
+
+        assertEquals(AgentActionStopReason.FAILED, result.stopReason)
+        assertEquals(1, result.results.size)
+        assertEquals(0, refreshCalls)
+        assertEquals(
+            listOf(
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.RUNNING,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.FAILED,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.SKIPPED,
+            ),
+            steps.map { it.status },
+        )
+    }
+
+    @Test
+    fun externalConfirmationHandoffStopsLaterActionsWithoutSendingTheQuery() = runBlocking {
+        var queuedQuery: String? = null
+        var refreshCalls = 0
+        val steps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+        val result = AgentActionDispatcher().execute(
+            listOf(
+                action("search_web", mapOf("query" to "Aura privacy policy")),
+                action("refresh_library"),
+            ),
+            AgentActionDispatchContext(
+                callbacks = AgentActionCallbacks(
+                    queueWebSearch = { queuedQuery = it },
+                    refreshLibrary = { refreshCalls++ },
+                ),
+            ),
+            onStepUpdate = steps::add,
+        )
+
+        assertEquals(AgentActionStopReason.CONFIRMATION_REQUIRED, result.stopReason)
+        assertEquals("Aura privacy policy", queuedQuery)
+        assertEquals(0, refreshCalls)
+        assertEquals(
+            listOf(
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.RUNNING,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.CONFIRMATION_REQUIRED,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.SKIPPED,
+            ),
+            steps.map { it.status },
+        )
+    }
+
+    @Test
+    fun editorHandoffStopsThePlanAndDoesNotRunLaterActions() = runBlocking {
+        val photo = mediaItem(id = 10, name = "portrait.jpg", capturedAt = 100)
+        var refreshCalls = 0
+        val steps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+        val result = AgentActionDispatcher().execute(
+            listOf(
+                action("open_tone_editor", mapOf("query" to "portrait")),
+                action("refresh_library"),
+            ),
+            AgentActionDispatchContext(
+                visibleItems = listOf(photo),
+                callbacks = AgentActionCallbacks(
+                    markEditJobEditorOpened = { _, _ -> true },
+                    openToneEditor = { _, _ -> },
+                    refreshLibrary = { refreshCalls++ },
+                ),
+            ),
+            onStepUpdate = steps::add,
+        )
+
+        assertEquals(AgentActionStopReason.EDITOR_HANDOFF, result.stopReason)
+        assertEquals(1, result.results.size)
+        assertEquals(0, refreshCalls)
+        assertEquals(
+            listOf(
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.RUNNING,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.EDITOR_HANDOFF,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.SKIPPED,
+            ),
+            steps.map { it.status },
+        )
     }
 
     private fun action(
