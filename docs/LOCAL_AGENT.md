@@ -1,6 +1,6 @@
 # Aura Local Agent and AI Erase
 
-This guide describes the Android implementation on main as reconciled on 20 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
+This guide describes the Android implementation on `main` as reconciled on 24 December 2026. It distinguishes available workflows from model-quality and device-acceptance work that remains open.
 
 ## 1. Aura Local Agent
 
@@ -38,13 +38,16 @@ The response parser accepts only the following named tools and validates their a
 - analyze_library()
 - scan_duplicates(mode)
 - open_ai_erase(query, operation)
-- open_tone_editor(query)
+- open_tone_editor(query, media_ref)
+- open_video_editor(query, media_ref)
 - find_continuation_shots()
 - save_continuation_set(group_index, name)
 - move_media_to_trash(query)
 - restore_from_trash(query)
 - open_settings()
 - search_web(query)
+
+`open_video_editor` resolves the selected or searched video from the current permission-filtered gallery snapshot and opens Video Studio as an editor handoff. It stops the approved action plan; the user must choose and apply an operation in Video Studio. Opening the editor does not upload, edit or save the video. The same handoff rule applies to photo editors.
 
 The model does not execute generated Kotlin, Java, shell commands, downloaded scripts or arbitrary plugin code. Unknown tools and malformed tool structures are rejected. Tool output is bounded and sanitized before it is returned to the model; media names and folder labels are framed as untrusted data. Overlapping chat requests are ignored, recoverable native conversation-state errors can rebuild the local session and retry once, and coroutine cancellation is propagated rather than turned into an apparent success.
 
@@ -110,15 +113,15 @@ This is targeted inpainting, not general prompt-driven image generation. The Edi
 
 ## 3. Chat, skills and media-version persistence
 
-The current Room database is version 18. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
+The current Room database is version 21. Local Agent tool proposals are stored in `agent_pending_actions`; unapproved proposals are restored after process restart and require an explicit Approve & Run action. Discard removes them without running a tool. Approval consumes the saved batch atomically before execution to prevent automatic replay.
 
 - media_versions stores the source URI, derivative URI, operation, prompt, model ID and creation timestamp.
 - agent_skills stores skill identity, name, description, instructions, optional source URI, enabled state and creation timestamp.
 - agent_messages stores local chat messages, generated row IDs and timestamps. UI rows retain these values rather than deriving keys from position or message text.
 
-Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds Generation Intelligence persistence; 12→13 adds pending Agent actions; 13→14 adds character references; 14→15 adds message attachment references and a draft edit-job table; 15→16 adds Agent memories; 16→17 removes the unused edit-job table while preserving attachments and memories. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
+Migration 9→10 creates media_versions and agent_skills. Migration 10→11 creates agent_messages; migration 11→12 adds Generation Intelligence persistence; 12→13 adds pending Agent actions; 13→14 adds character references; 14→15 adds message attachment references and an edit-job table; 15→16 adds Agent memories; 16→17 removes the then-unused edit-job table while preserving attachments and memories; 17→18 adds distinct Aura-trash and system-trash state; 18→19 restores the active Agent edit-job table; 19→20 adds custom albums and memberships; 20→21 adds the durable operation-job ledger. The Agent restores the latest 100 messages and caps stored history at 500 messages; clearing history is an explicit user action.
 
-The original media row remains the source of truth. Inpainted output is a separate derivative. The database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/18.json.
+The original media row remains the source of truth. Inpainted output is a separate derivative. The current database schema export is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/21.json.
 
 ## 4. Implementation map
 
