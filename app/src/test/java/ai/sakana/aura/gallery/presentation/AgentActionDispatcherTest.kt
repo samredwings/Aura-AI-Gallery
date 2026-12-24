@@ -333,6 +333,41 @@ class AgentActionDispatcherTest {
         )
     }
 
+    @Test
+    fun dispatcherDelegatesPhotoAndVideoEditingToDedicatedSpecialists() = runBlocking {
+        val photo = mediaItem(id = 61, name = "portrait.jpg", capturedAt = 600)
+        val photoSteps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+        AgentActionDispatcher().execute(
+            listOf(action("open_ai_erase", mapOf("query" to "portrait", "operation" to "remove watermark"))),
+            AgentActionDispatchContext(
+                visibleItems = listOf(photo),
+                latestVisibleItems = listOf(photo),
+                callbacks = AgentActionCallbacks(
+                    markEditJobEditorOpened = { _, _ -> true },
+                    openAiErase = { _, _, _ -> },
+                ),
+            ),
+            onStepUpdate = photoSteps::add,
+        )
+        assertEquals("Delegating to Photo Editing specialist", photoSteps.first().summary)
+
+        val video = mediaItem(id = 62, name = "concert.mp4", capturedAt = 700, mediaType = "VIDEO")
+        val videoSteps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+        AgentActionDispatcher().execute(
+            listOf(action("open_video_editor", mapOf("query" to "concert"))),
+            AgentActionDispatchContext(
+                visibleItems = listOf(video),
+                latestVisibleItems = listOf(video),
+                callbacks = AgentActionCallbacks(
+                    markEditJobEditorOpened = { _, _ -> true },
+                    openVideoEditor = { _, _ -> },
+                ),
+            ),
+            onStepUpdate = videoSteps::add,
+        )
+        assertEquals("Delegating to Video Editing specialist", videoSteps.first().summary)
+    }
+
     private fun action(
         tool: String,
         arguments: Map<String, String> = emptyMap(),

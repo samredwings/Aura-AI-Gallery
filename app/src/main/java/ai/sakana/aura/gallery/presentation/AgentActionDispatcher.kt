@@ -11,7 +11,6 @@ import ai.sakana.aura.gallery.data.operation.AgentActionStep
 import ai.sakana.aura.gallery.data.operation.AgentActionStepStatus
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultEnvelope
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
-import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
 import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
@@ -91,9 +90,11 @@ internal class AgentActionDispatcher {
         for ((index, action) in actions.withIndex()) {
             val capability = AgentCapabilityRegistry.find(action.tool)
             val request = AgentToolRequestParser.parse(action.tool, action.arguments)
-            onStepUpdate(AgentActionStep(action.id, index, action.tool, AgentActionStepStatus.RUNNING, "Executing"))
+            val specialist = AgentSpecialistRegistry.find(action.tool)
+            val delegationSummary = specialist?.let { "Delegating to ${it.displayName} specialist" } ?: "Validating capability"
+            onStepUpdate(AgentActionStep(action.id, index, action.tool, AgentActionStepStatus.RUNNING, delegationSummary))
             val typedResult = try {
-                if (capability == null || request == null || request.tool != action.tool) {
+                if (capability == null || specialist == null || request == null || request.tool != action.tool) {
                     error("Aura rejected this saved action because its arguments are no longer valid. Ask Aura to prepare them again.")
                 }
                 val value = executeOne(action, request, originalPrompt, context)
@@ -162,7 +163,17 @@ internal class AgentActionDispatcher {
         return AgentActionBatchResult(results, stopReason, stoppedActionId)
     }
 
+    private val specialistRouter = AgentSpecialistRouter()
+
     private suspend fun executeOne(
+        action: PendingAgentAction,
+        request: AgentToolRequest,
+        originalPrompt: String,
+        context: AgentActionDispatchContext,
+    ): String = specialistRouter.execute(action, request, originalPrompt, context)
+        ?: executeCoreOne(action, request, originalPrompt, context)
+
+    private suspend fun executeCoreOne(
         action: PendingAgentAction,
         request: AgentToolRequest,
         originalPrompt: String,
@@ -235,67 +246,9 @@ internal class AgentActionDispatcher {
                 callbacks.openLatestMedia(latest)
                 "Opened ${latest.displayName ?: if (latest.isVideo) "latest video" else "latest photo"}."
             }
-            is AgentToolRequest.OpenAiErase -> {
-                val query = request.query
-                val referencedPhoto = request.mediaRef?.let { mediaRef ->
-                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
-                        ?.takeUnless(MediaItem::isVideo)
-                        ?: error("That photo reference expired or the item is no longer accessible. Search the gallery again.")
-                }
-                val currentPhoto = context.agentContextMedia?.takeUnless(MediaItem::isVideo)
-                    ?.takeIf { current -> context.latestVisibleItems.any { it.contentUri == current.contentUri } }
-                val found = referencedPhoto
-                    ?: currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
-                    ?: AgentMediaSearch.matchingMedia(query, "photo", context.latestVisibleItems)
-                        .maxByOrNull(MediaItem::dateTakenEpochMillis)
-                    ?: error("I couldn't find an accessible photo matching this request. Open the photo first or choose one from the gallery.")
-                check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
-                    "This AI Erase plan is no longer approved. Ask Aura to prepare it again."
-                }
-                callbacks.openAiErase(action.id, found, request.operation.ifBlank { originalPrompt })
-                "Opened ${found.displayName ?: "the selected photo"} in AI Erase. Paint over the object or detect text, then review and save a separate copy."
-            }
-            is AgentToolRequest.OpenToneEditor -> {
-                val query = request.query
-                val referencedPhoto = request.mediaRef?.let { mediaRef ->
-                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
-                        ?.takeUnless(MediaItem::isVideo)
-                        ?: error("That photo reference expired or the item is no longer accessible. Search the gallery again.")
-                }
-                val currentPhoto = context.agentContextMedia?.takeUnless(MediaItem::isVideo)
-                    ?.takeIf { current -> context.latestVisibleItems.any { it.contentUri == current.contentUri } }
-                val found = referencedPhoto
-                    ?: currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
-                    ?: AgentMediaSearch.matchingMedia(query, "photo", context.latestVisibleItems)
-                        .maxByOrNull(MediaItem::dateTakenEpochMillis)
-                    ?: error("I couldn't find an accessible photo to edit. Open a photo first or choose one from the gallery.")
-                check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
-                    "This tone-edit plan is no longer approved. Ask Aura to prepare it again."
-                }
-                callbacks.openToneEditor(action.id, found)
-                "Opened ${found.displayName ?: "the selected photo"} in Aura's non-destructive tone editor. Adjust the preview and save a new version."
-            }
-            is AgentToolRequest.OpenVideoEditor -> {
-                val query = request.query
-                val referencedVideo = request.mediaRef?.let { mediaRef ->
-                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
-                        ?.takeIf(MediaItem::isVideo)
-                        ?: error("That video reference expired or the item is no longer accessible. Search the gallery again.")
-                }
-                val currentVideo = context.agentContextMedia?.takeIf(MediaItem::isVideo)
-                    ?.takeIf { current -> context.latestVisibleItems.any { it.contentUri == current.contentUri } }
-                val found = referencedVideo ?: if (AgentVideoMediaContextPolicy.isCurrentVideoReference(query)) {
-                    currentVideo ?: error("The selected video is no longer available to Aura. Reopen it from the accessible gallery and try again.")
-                } else {
-                    AgentMediaSearch.matchingMedia(query, "video", context.latestVisibleItems)
-                        .maxByOrNull(MediaItem::dateTakenEpochMillis)
-                } ?: error("I couldn't find an accessible video matching this request. Open a video first or ask me to find one by name.")
-                check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
-                    "This video-edit plan is no longer approved. Ask Aura to prepare it again."
-                }
-                callbacks.openVideoEditor(action.id, found)
-                "Opened ${found.displayName ?: "the selected video"} in Video Studio. Choose an edit and apply it there; nothing has been uploaded or changed yet."
-            }
+            is AgentToolRequest.OpenAiErase,
+            is AgentToolRequest.OpenToneEditor,
+            is AgentToolRequest.OpenVideoEditor -> error("The specialist router did not handle this editing request.")
             AgentToolRequest.RefreshLibrary -> {
                 if (context.access == MediaAccessLevel.DENIED) error("Grant Aura media access before refreshing the device library.")
                 callbacks.refreshLibrary()
