@@ -715,7 +715,7 @@ class LocalAgentViewModel @Inject constructor(
     }
 
     /** Ends a plan at the first failure or editor handoff; no later tool is resumed automatically. */
-    fun finishApprovedActionPlan(stopReason: AgentActionStopReason, stoppedActionId: String?) {
+    internal fun finishApprovedActionPlan(stopReason: AgentActionStopReason, stoppedActionId: String?) {
         val operationJobId = activeOperationJobId ?: return
         val latest = operationJobStore.get(operationJobId)
         val stopped = latest?.agentSteps?.firstOrNull { it.actionId == stoppedActionId }
