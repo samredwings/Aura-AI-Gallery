@@ -39,6 +39,48 @@ jobs:
         uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Configure stable signing identity for debug and release artifacts
+        env:
+          AURA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURA_RELEASE_KEYSTORE_BASE64 }}
+          AURA_RELEASE_STORE_PASSWORD: ${{ secrets.AURA_RELEASE_STORE_PASSWORD }}
+          AURA_RELEASE_KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
+          AURA_RELEASE_KEY_PASSWORD: ${{ secrets.AURA_RELEASE_KEY_PASSWORD }}
+          AURA_RELEASE_STORE_TYPE: ${{ secrets.AURA_RELEASE_STORE_TYPE || 'PKCS12' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            AURA_RELEASE_KEYSTORE_BASE64
+            AURA_RELEASE_STORE_PASSWORD
+            AURA_RELEASE_KEY_ALIAS
+            AURA_RELEASE_KEY_PASSWORD
+          )
+          missing=()
+          for name in "${required[@]}"; do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::warning::Stable APK signing is not configured (missing Actions secrets: ${missing[*]}). Debug artifacts from this run will use the temporary runner key."
+            exit 0
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/aura-gallery-signing.p12"
+          printf '%s' "$AURA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" \
+            -storetype "$AURA_RELEASE_STORE_TYPE" \
+            -alias "$AURA_RELEASE_KEY_ALIAS" \
+            -storepass "$AURA_RELEASE_STORE_PASSWORD" >/dev/null
+          {
+            printf 'AURA_RELEASE_STORE_FILE=%s\\n' "$KEYSTORE_PATH"
+            printf 'AURA_RELEASE_STORE_TYPE=%s\\n' "$AURA_RELEASE_STORE_TYPE"
+            printf 'AURA_RELEASE_STORE_PASSWORD=%s\\n' "$AURA_RELEASE_STORE_PASSWORD"
+            printf 'AURA_RELEASE_KEY_ALIAS=%s\\n' "$AURA_RELEASE_KEY_ALIAS"
+            printf 'AURA_RELEASE_KEY_PASSWORD=%s\\n' "$AURA_RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
       - name: Validate physical-device benchmark and instrumentation diagnostics scripts
         run: |
           bash -n tools/benchmark-gallery-scroll.sh tools/test-benchmark-gallery-scroll.sh
@@ -223,6 +265,9 @@ jobs:
           path: app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Remove temporary signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/aura-gallery-signing.p12"
 
   android-api-matrix:
     needs: verify

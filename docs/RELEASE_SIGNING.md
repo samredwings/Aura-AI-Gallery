@@ -2,9 +2,15 @@
 
 The Android release build is minified. It is signed only when all four signing values are present in the Gradle process environment. Keep the keystore, passwords, private key and base64-encoded keystore outside the repository. Never commit them to Git, include them in an artifact or share them in logs.
 
-## GitHub signed-release workflow
+## Stable signing identity for debug and release builds
 
-A separate workflow at `.github/workflows/release.yml` runs when a version tag matching `v*` is pushed. It materializes the signing keystore in the runner's temporary directory, passes the signing values to Gradle, verifies the APK signature with `apksigner`, and publishes the APK to a GitHub Release. The temporary keystore is removed after the job.
+The current stable Aura signing identity is a self-signed RSA-4096 PKCS#12 keystore with alias `aura-gallery` and certificate SHA-256 fingerprint:
+
+`95:8E:D0:7D:76:91:B4:04:8A:96:FB:A6:F3:EA:44:B9:2F:F2:9C:68:A8:F6:1B:78:05:14:A5:85:48:4E:57:DA`
+
+The private keystore and passwords are distributed separately and must remain outside Git. **This is a new signing identity. It cannot update installations signed by the former build #678 certificate.** Back up any in-app data before removing an older installation to move to this identity.
+
+When all four repository Actions secrets below are configured, the Android verification workflow materializes the keystore in the runner's temporary directory and uses this same identity for both debug APKs and minified release outputs. If the secrets are absent, CI warns and falls back to the runner-generated debug identity; such APKs are not stable across runners and should not be used as update packages. The temporary key file is removed after the verification job.
 
 Configure these GitHub Actions repository secrets before pushing a release tag:
 
@@ -21,7 +27,7 @@ The release workflow fails before building if the required secrets are missing. 
 
 ## Main-push verification behavior
 
-The regular Android verification workflow builds a minified release APK to validate R8 and release packaging, but does not sign or publish that APK. It continues to upload debug APK artifacts for testing. Only the version-tag workflow produces the signed GitHub Release artifact.
+The regular Android verification workflow builds debug APKs and a minified release APK. With the four signing secrets configured, the debug APKs and release APK use the same stable certificate. The version-tag workflow additionally verifies and publishes the signed APK and AAB to a GitHub Release.
 
 ## Local signing environment
 
@@ -76,8 +82,8 @@ Do not add the output to source files, workflow logs or artifacts.
 
 ## Artifact distinction
 
-- Main-push debug APK — short-lived Actions artifact, intended for testing.
-- Main-push minified release APK — unsigned build output for R8/release packaging verification only.
-- Version-tag signed release APK — signature-verified and published to GitHub Releases by `.github/workflows/release.yml`.
+- Main-push debug APKs — short-lived Actions artifacts; signed with the stable Aura identity only when the four repository signing secrets are configured.
+- Main-push minified release APK — signed with the stable Aura identity when the secrets are configured; otherwise Gradle emits an unsigned validation build.
+- Version-tag signed release APK/AAB — signature-verified and published to GitHub Releases by `.github/workflows/release.yml`.
 
-No signing key, private key, password or production credential is included in this repository.
+No signing key, private key, password, base64 keystore or production credential is included in this repository. The private `.p12` file is ignored by Git.

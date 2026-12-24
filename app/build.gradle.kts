@@ -338,6 +338,11 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            // Once repository signing secrets are configured, use one stable
+            // identity for CI debug APKs and signed release builds.
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             isMinifyEnabled = true

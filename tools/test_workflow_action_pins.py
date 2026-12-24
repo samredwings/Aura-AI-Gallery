@@ -36,6 +36,26 @@ class WorkflowActionPinTest(unittest.TestCase):
         self.assertIn("permissions:\n  contents: read", text)
         self.assertRegex(text, r"jobs:\s*\n  release:[\s\S]*?permissions:\s*\n      contents: write")
 
+    def test_debug_and_release_variants_share_configured_stable_signing_identity(self):
+        gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        debug_block = gradle.split("        debug {", 1)[1].split("        release {", 1)[0]
+        self.assertIn("if (releaseSigningConfigured)", debug_block)
+        self.assertIn('signingConfig = signingConfigs.getByName("release")', debug_block)
+
+        workflow = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
+        signing_step = workflow.index("Configure stable signing identity for debug and release artifacts")
+        build_step = workflow.index("Compile, lint, and test")
+        self.assertLess(signing_step, build_step)
+        self.assertIn("AURA_RELEASE_KEYSTORE_BASE64", workflow)
+        self.assertIn("AURA_RELEASE_STORE_PASSWORD", workflow)
+        self.assertIn('AURA_RELEASE_STORE_FILE=%s', workflow)
+        self.assertIn('>> "$GITHUB_ENV"', workflow)
+        self.assertIn('rm -f "$RUNNER_TEMP/aura-gallery-signing.p12"', workflow)
+
+    def test_private_signing_key_formats_are_ignored_by_git(self):
+        ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        for pattern in ("*.jks", "*.keystore", "*.p12", "*.pfx", "*.pem", "*.key"):
+            self.assertIn(pattern, ignore)
 
 if __name__ == "__main__":
     unittest.main()
