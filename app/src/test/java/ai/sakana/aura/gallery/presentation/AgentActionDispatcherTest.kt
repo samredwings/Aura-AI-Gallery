@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.presentation
 
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
+import ai.sakana.aura.gallery.domain.agent.AgentMediaReferenceStore
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
@@ -22,12 +23,47 @@ class AgentActionDispatcherTest {
         )
 
         val raw = results.results.single().second
+        assertFalse(raw.contains("content://"))
         val result = JsonParser.parseString(
             AgentToolResultSanitizer.sanitizeForNativeToolResponse("search_media", raw),
         ).asJsonObject
         assertTrue(result.toString(), result.get("ok").asBoolean)
         assertEquals(2, result.get("count").asInt)
         assertEquals(2, result.getAsJsonArray("items").size())
+        val refs = result.getAsJsonArray("items").map { it.asJsonObject.get("media_ref").asString }
+        assertTrue(refs.all { it.startsWith("mref_") && !it.contains("content://") })
+        assertEquals(setOf(photo.contentUri, video.contentUri), refs.mapNotNull { ref ->
+            AgentMediaReferenceStore.resolve(ref, listOf(photo, video))?.contentUri
+        }.toSet())
+    }
+
+    @Test
+    fun openLatestMediaResolvesOpaqueRefOnlyAgainstCurrentAccessibleMedia() = runBlocking {
+        val photo = mediaItem(id = 33, name = "exact-target.jpg", capturedAt = 300)
+        val hidden = mediaItem(id = 34, name = "not-accessible.jpg", capturedAt = 400)
+        val mediaRef = AgentMediaReferenceStore.issue(photo.contentUri)
+        var opened: MediaItem? = null
+        val inaccessible = AgentActionDispatcher().execute(
+            listOf(action("open_latest_media", mapOf("media_type" to "photo", "media_ref" to mediaRef))),
+            AgentActionDispatchContext(
+                visibleItems = listOf(hidden),
+                latestVisibleItems = listOf(hidden),
+                callbacks = AgentActionCallbacks(openLatestMedia = { opened = it }),
+            ),
+        )
+        assertFalse(JsonParser.parseString(inaccessible.results.single().second).asJsonObject.get("ok").asBoolean)
+        assertEquals(null, opened)
+
+        val exact = AgentActionDispatcher().execute(
+            listOf(action("open_latest_media", mapOf("media_type" to "photo", "media_ref" to mediaRef))),
+            AgentActionDispatchContext(
+                visibleItems = listOf(photo),
+                latestVisibleItems = listOf(photo),
+                callbacks = AgentActionCallbacks(openLatestMedia = { opened = it }),
+            ),
+        )
+        assertEquals(photo, opened)
+        assertTrue(JsonParser.parseString(exact.results.single().second).asJsonObject.get("ok").asBoolean)
     }
 
     @Test
@@ -150,6 +186,12 @@ class AgentActionDispatcherTest {
         assertTrue(result.get("ok").asBoolean)
         val group = result.getAsJsonArray("suggestions").single().asJsonObject
         assertEquals(2, group.getAsJsonArray("media").size())
+        val refs = group.getAsJsonArray("media").map { it.asJsonObject.get("media_ref").asString }
+        assertTrue(refs.all { it.startsWith("mref_") })
+        assertEquals(setOf(first.contentUri, second.contentUri), refs.mapNotNull { ref ->
+            AgentMediaReferenceStore.resolve(ref, listOf(first, second))?.contentUri
+        }.toSet())
+        assertFalse(raw.contains("content://"))
         assertEquals(listOf(suggestion), updated)
     }
 
