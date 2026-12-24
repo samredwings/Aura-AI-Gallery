@@ -14,6 +14,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.io.ByteArrayOutputStream
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
+import ai.sakana.aura.gallery.domain.agent.AgentRemoteUploadApprovalPolicy
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
 import ai.sakana.aura.gallery.data.agent.ColabBridgeCredentialStore
@@ -219,16 +220,12 @@ class AiEraseViewModel @Inject constructor(
             var output: Bitmap? = null
             operationJobStore.markRunning(operationJobId, "Running AI inpainting")
             try {
-                agentEditJobId?.let { editId ->
-                    if (engine == AiEraseEngine.COLAB_GPU) {
-                        check(agentEditJobRepository.recordCloudApproval(editId)) {
-                            "Cloud upload approval could not be recorded. Nothing was uploaded."
+                if (engine == AiEraseEngine.ON_DEVICE) {
+                    agentEditJobId?.let { editId ->
+                        check(agentEditJobRepository.markProcessing(editId, providerId = "local-lama")) {
+                            "The edit request is no longer approved. Reopen it from Aura Agent."
                         }
                     }
-                    check(agentEditJobRepository.markProcessing(
-                        editId,
-                        providerId = if (engine == AiEraseEngine.COLAB_GPU) "colab-ai-erase" else "local-lama",
-                    )) { "The edit request is no longer approved. Reopen it from Aura Agent." }
                 }
                 val (editedBitmap, modelId) = when (engine) {
                     AiEraseEngine.ON_DEVICE -> {
@@ -253,11 +250,44 @@ class AiEraseViewModel @Inject constructor(
                             maxBytes = ColabBridgeClient.MAX_UPLOAD_BYTES,
                             errorMessage = "The reviewed mask could not be prepared for Colab.",
                         )
+                        val remotePrompt = prompt.takeIf(String::isNotBlank)?.take(2_000)
+                            ?: "Remove the content inside the reviewed mask and naturally reconstruct the surrounding image."
+                        val sourceDigest = AgentRemoteUploadApprovalPolicy.sha256(imageBytes)
+                        val maskDigest = AgentRemoteUploadApprovalPolicy.sha256(maskBytes)
+                        val effectDigest = AgentRemoteUploadApprovalPolicy.effectDigest(
+                            "image.object_inpaint",
+                            remotePrompt,
+                            original.width.toString(),
+                            original.height.toString(),
+                            maskDigest,
+                        )
+                        val uploadBytes = imageBytes.size.toLong() + maskBytes.size.toLong()
+                        val approval = AgentRemoteUploadApprovalPolicy.issue(
+                            operationId = agentEditJobId ?: operationJobId,
+                            providerId = "colab-ai-erase",
+                            sourceSha256 = sourceDigest,
+                            effectSha256 = effectDigest,
+                            maxUploadBytes = uploadBytes,
+                        )
+                        if (agentEditJobId != null) {
+                            check(agentEditJobRepository.recordCloudApproval(agentEditJobId!!, approval)) {
+                                "Exact Cloud upload approval could not be recorded. Nothing was uploaded."
+                            }
+                            check(agentEditJobRepository.markProcessing(
+                                agentEditJobId!!,
+                                providerId = "colab-ai-erase",
+                                remoteApproval = approval,
+                                actualUploadBytes = uploadBytes,
+                            )) { "The upload approval expired or no longer matches this image and reviewed mask. Review and apply again." }
+                        } else {
+                            check(AgentRemoteUploadApprovalPolicy.matches(
+                                approval, operationJobId, "colab-ai-erase", uploadBytes,
+                            )) { "The Cloud upload approval is no longer valid. Review and apply again." }
+                        }
                         val response = colabBridgeClient.executeInpaint(
                             baseUrl = savedCredentials.baseUrl,
                             token = savedCredentials.token,
-                            prompt = prompt.takeIf(String::isNotBlank)?.take(2_000)
-                                ?: "Remove the content inside the reviewed mask and naturally reconstruct the surrounding image.",
+                            prompt = remotePrompt,
                             imageBytes = imageBytes,
                             maskBytes = maskBytes,
                         )
