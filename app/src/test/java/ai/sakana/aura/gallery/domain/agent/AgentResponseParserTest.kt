@@ -102,7 +102,7 @@ class AgentResponseParserTest {
     fun tool_results_accept_the_search_media_contract() {
         val payload = AgentToolResultSanitizer.serialize(
             listOf(
-                "search_media" to """{"ok":true,"count":1,"items":[{"uri":"content://media/1","name":"IMG_1.jpg","type":"photo","folder":"Camera","captured_at":1730000000000}]}""",
+                "search_media" to """{"ok":true,"count":1,"items":[{"media_ref":"mref_00000000000000000000000000000001","name":"IMG_1.jpg","type":"photo","folder":"Camera","captured_at":1730000000000}]}""",
             ),
         )
 
@@ -213,7 +213,7 @@ class AgentResponseParserTest {
         add("media", com.google.gson.JsonArray().apply {
             repeat(mediaCount) { mediaIndex ->
                 add(JsonObject().apply {
-                    addProperty("uri", "content://media/$groupIndex/$mediaIndex")
+                    addProperty("media_ref", "mref_" + String.format("%032x", groupIndex * 100 + mediaIndex))
                     addProperty("name", "shot-$mediaIndex.jpg")
                 })
             }
@@ -227,7 +227,7 @@ class AgentResponseParserTest {
             add("items", com.google.gson.JsonArray().apply {
                 repeat(16) { index ->
                     add(JsonObject().apply {
-                        addProperty("uri", "content://" + "u".repeat(400) + index.toString())
+                        addProperty("media_ref", "mref_" + String.format("%032x", index))
                         addProperty("name", "n".repeat(240))
                         addProperty("type", "photo")
                         addProperty("folder", "f".repeat(160))
