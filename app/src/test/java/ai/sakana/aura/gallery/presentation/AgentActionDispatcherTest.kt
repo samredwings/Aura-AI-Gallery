@@ -287,6 +287,52 @@ class AgentActionDispatcherTest {
         )
     }
 
+    @Test
+    fun openVideoEditorResolvesOpaqueVideoRefAndStopsPlanUntilUserAppliesEdit() = runBlocking {
+        val selectedVideo = mediaItem(id = 51, name = "concert.mp4", capturedAt = 500, mediaType = "VIDEO")
+        val unrelatedPhoto = mediaItem(id = 52, name = "portrait.jpg", capturedAt = 600)
+        val mediaRef = AgentMediaReferenceStore.issue(selectedVideo.contentUri)
+        var opened: MediaItem? = null
+        var refreshCalls = 0
+        val steps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+
+        val result = AgentActionDispatcher().execute(
+            listOf(
+                action(
+                    "open_video_editor",
+                    mapOf("query" to "selected video", "media_ref" to mediaRef),
+                    prompt = "Open this video in Video Studio",
+                ),
+                action("refresh_library"),
+            ),
+            AgentActionDispatchContext(
+                visibleItems = listOf(unrelatedPhoto, selectedVideo),
+                latestVisibleItems = listOf(unrelatedPhoto, selectedVideo),
+                callbacks = AgentActionCallbacks(
+                    markEditJobEditorOpened = { _, _ -> true },
+                    openVideoEditor = { _, media -> opened = media },
+                    refreshLibrary = { refreshCalls++ },
+                ),
+            ),
+            onStepUpdate = steps::add,
+        )
+
+        assertEquals(selectedVideo, opened)
+        assertEquals(AgentActionStopReason.EDITOR_HANDOFF, result.stopReason)
+        assertEquals(1, result.results.size)
+        assertTrue(result.results.single().second.contains("nothing has been uploaded or changed yet"))
+        assertFalse(result.results.single().second.contains("content://"))
+        assertEquals(0, refreshCalls)
+        assertEquals(
+            listOf(
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.RUNNING,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.EDITOR_HANDOFF,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.SKIPPED,
+            ),
+            steps.map { it.status },
+        )
+    }
+
     private fun action(
         tool: String,
         arguments: Map<String, String> = emptyMap(),
