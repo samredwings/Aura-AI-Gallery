@@ -1018,8 +1018,11 @@ class LocalAgentViewModel @Inject constructor(
         val approvalJob = activeApprovalJob?.takeIf { it.isActive }
         if (approvalJob != null) {
             // The dispatcher can launch the follow-up model turn before the approval callback
-            // returns. Stop both jobs together so the brief handoff window cannot outlive Stop.
+            // returns. Also, native tool calls remain pending during approval-only execution, so
+            // Stop must discard that session even when the follow-up job has not started yet.
             val followUpJob = activeTurnJob?.takeIf { it.isActive }
+            val hasPendingNativeToolCalls = conversationGateway.hasPendingNativeToolCalls
+            val shouldReloadConversation = followUpJob != null || hasPendingNativeToolCalls
             activeApprovalJob = null
             activeTurnJob = null
             activeOperationJobId?.let {
@@ -1029,6 +1032,7 @@ class LocalAgentViewModel @Inject constructor(
             AgentExecutionStopper.cancelActiveJobs(
                 approvalJob = approvalJob,
                 followUpJob = followUpJob,
+                hasPendingNativeToolCalls = hasPendingNativeToolCalls,
                 cause = CancellationException("Aura Agent approved action execution stopped by user."),
                 cancelConversation = { conversationGateway.cancel() },
             )
@@ -1036,15 +1040,15 @@ class LocalAgentViewModel @Inject constructor(
                 current.copy(
                     isThinking = current.pendingActions.isNotEmpty(),
                     isGeneratingResponse = false,
-                    isModelReady = if (followUpJob != null) false else current.isModelReady,
-                    isLoadingModel = if (followUpJob != null) false else current.isLoadingModel,
+                    isModelReady = if (shouldReloadConversation) false else current.isModelReady,
+                    isLoadingModel = if (shouldReloadConversation) false else current.isLoadingModel,
                     isRetrying = false,
                     isProcessingPendingActions = false,
                     streamingMessage = null,
                     modelError = "Approved actions stopped. Some may have completed; check operation history before retrying.",
                 )
             }
-            if (followUpJob != null) modelScope.launch { loadModel() }
+            if (shouldReloadConversation) modelScope.launch { loadModel() }
             return
         }
 

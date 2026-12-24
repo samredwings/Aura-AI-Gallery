@@ -45,6 +45,24 @@ class AgentExecutionStopperTest {
     }
 
     @Test
+    fun stopDuringApprovalCancelsPendingNativeToolCallBeforeFollowUpStarts() {
+        val approval = Job()
+        var conversationCancelCount = 0
+
+        val cancelled = AgentExecutionStopper.cancelActiveJobs(
+            approvalJob = approval,
+            followUpJob = null,
+            hasPendingNativeToolCalls = true,
+            cause = CancellationException("user pressed Stop"),
+            cancelConversation = { conversationCancelCount++ },
+        )
+
+        assertTrue(cancelled)
+        assertTrue(approval.isCancelled)
+        assertEquals(1, conversationCancelCount)
+    }
+
+    @Test
     fun stopOfFollowUpTurnCancelsNativeConversationEvenIfApprovalAlreadyFinished() {
         val followUp = Job()
         var conversationCancelCount = 0
