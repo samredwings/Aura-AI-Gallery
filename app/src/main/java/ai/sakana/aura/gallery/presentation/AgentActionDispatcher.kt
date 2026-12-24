@@ -2,7 +2,12 @@ package ai.sakana.aura.gallery.presentation
 
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
-import ai.sakana.aura.gallery.domain.agent.AgentToolArgumentPolicy
+import ai.sakana.aura.gallery.domain.agent.AgentCapabilityRegistry
+import ai.sakana.aura.gallery.domain.agent.AgentExecutionClass
+import ai.sakana.aura.gallery.domain.agent.AgentToolRequest
+import ai.sakana.aura.gallery.domain.agent.AgentToolRequestParser
+import ai.sakana.aura.gallery.data.operation.AgentActionStep
+import ai.sakana.aura.gallery.data.operation.AgentActionStepStatus
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultEnvelope
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
 import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
@@ -62,53 +67,118 @@ internal data class AgentActionDispatchContext(
  * Compose and receives only the current permission-filtered media snapshot plus UI callbacks.
  * Persisted proposals are revalidated here so old rows cannot bypass the latest argument policy.
  */
+internal enum class AgentActionStopReason { COMPLETED, FAILED, EDITOR_HANDOFF, CONFIRMATION_REQUIRED }
+
+internal data class AgentActionBatchResult(
+    val results: List<Pair<String, String>>,
+    val stopReason: AgentActionStopReason,
+    val stoppedActionId: String? = null,
+)
+
 internal class AgentActionDispatcher {
     suspend fun execute(
         actions: List<PendingAgentAction>,
         context: AgentActionDispatchContext,
-        onActionResult: (Pair<String, String>) -> Unit = {},
-    ): List<Pair<String, String>> {
-        if (actions.isEmpty()) return emptyList()
+        onStepUpdate: (AgentActionStep) -> Unit = {},
+    ): AgentActionBatchResult {
+        if (actions.isEmpty()) return AgentActionBatchResult(emptyList(), AgentActionStopReason.COMPLETED)
         val originalPrompt = actions.first().originalUserPrompt
         val results = ArrayList<Pair<String, String>>(actions.size)
-        for (action in actions) {
-            val result = try {
-                val validationError = AgentToolArgumentPolicy.validationError(action.tool, action.arguments)
-                if (validationError != null) {
+        var stopReason = AgentActionStopReason.COMPLETED
+        var stoppedActionId: String? = null
+
+        for ((index, action) in actions.withIndex()) {
+            val capability = AgentCapabilityRegistry.find(action.tool)
+            val request = AgentToolRequestParser.parse(action.tool, action.arguments)
+            onStepUpdate(AgentActionStep(action.id, index, action.tool, AgentActionStepStatus.RUNNING, "Executing"))
+            val typedResult = try {
+                if (capability == null || request == null || request.tool != action.tool) {
                     error("Aura rejected this saved action because its arguments are no longer valid. Ask Aura to prepare them again.")
                 }
-                val value = executeOne(action, originalPrompt, context)
-                AgentToolResultEnvelope.success(action.tool, value)
+                val value = executeOne(action, request, originalPrompt, context)
+                AgentToolResultEnvelope.parseSuccess(action.tool, value)
             } catch (cancelled: CancellationException) {
+                onStepUpdate(AgentActionStep(action.id, index, action.tool, AgentActionStepStatus.INTERRUPTED, "Interrupted; check the result before retrying"))
+                actions.drop(index + 1).forEachIndexed { offset, pending ->
+                    onStepUpdate(AgentActionStep(pending.id, index + offset + 1, pending.tool, AgentActionStepStatus.SKIPPED, "Not run after interruption"))
+                }
                 throw cancelled
             } catch (error: Exception) {
                 if (action.tool in EDIT_TOOLS) {
                     context.callbacks.failEditJob(action.id, error.message ?: "The editor couldn't be opened.")
                 }
-                AgentToolResultEnvelope.failure(error.message ?: "The action failed.")
+                ai.sakana.aura.gallery.domain.agent.AgentActionFailure(
+                    action.tool,
+                    error.message ?: "The action failed.",
+                )
             }
-            val toolResult = action.tool to result
-            results += toolResult
-            // Persist progress before starting the next action. A later cancellation must not
-            // erase the outcomes of tools that already completed and may have changed the UI.
-            onActionResult(toolResult)
+            val result = AgentToolResultEnvelope.encode(typedResult)
+            results += action.tool to result
+            val successful = typedResult !is ai.sakana.aura.gallery.domain.agent.AgentActionFailure
+            val editorHandoff = successful && capability?.executionClass == AgentExecutionClass.EDITOR_HANDOFF
+            val confirmationHandoff = successful && capability?.executionClass == AgentExecutionClass.EXTERNAL_CONFIRMATION
+            val stepStatus = when {
+                !successful -> AgentActionStepStatus.FAILED
+                editorHandoff -> AgentActionStepStatus.EDITOR_HANDOFF
+                confirmationHandoff -> AgentActionStepStatus.CONFIRMATION_REQUIRED
+                else -> AgentActionStepStatus.SUCCEEDED
+            }
+            val safeSummary = when (stepStatus) {
+                AgentActionStepStatus.SUCCEEDED -> "Completed"
+                AgentActionStepStatus.FAILED -> "Failed"
+                AgentActionStepStatus.EDITOR_HANDOFF -> "Editor opened; user review required"
+                AgentActionStepStatus.CONFIRMATION_REQUIRED -> "Waiting for separate user confirmation"
+                else -> stepStatus.name
+            }
+            onStepUpdate(AgentActionStep(action.id, index, action.tool, stepStatus, safeSummary))
+
+            if (!successful || editorHandoff || confirmationHandoff) {
+                stopReason = when {
+                    editorHandoff -> AgentActionStopReason.EDITOR_HANDOFF
+                    confirmationHandoff -> AgentActionStopReason.CONFIRMATION_REQUIRED
+                    else -> AgentActionStopReason.FAILED
+                }
+                stoppedActionId = action.id
+                val skippedReason = when {
+                    editorHandoff -> "Not run after editor handoff"
+                    confirmationHandoff -> "Not run while separate confirmation is pending"
+                    else -> "Not run after earlier failure"
+                }
+                actions.drop(index + 1).forEachIndexed { offset, pending ->
+                    onStepUpdate(
+                        AgentActionStep(
+                            pending.id,
+                            index + offset + 1,
+                            pending.tool,
+                            AgentActionStepStatus.SKIPPED,
+                            skippedReason,
+                        ),
+                    )
+                }
+                break
+            }
         }
-        return results
+        return AgentActionBatchResult(results, stopReason, stoppedActionId)
     }
 
     private suspend fun executeOne(
         action: PendingAgentAction,
+        request: AgentToolRequest,
         originalPrompt: String,
         context: AgentActionDispatchContext,
     ): String {
-        val args = action.arguments
         val callbacks = context.callbacks
-        return when (action.tool) {
-            "navigate" -> callbacks.requestNavigation(args["screen"].orEmpty())
-            "search_media" -> {
+        return when (request) {
+            is AgentToolRequest.Navigate -> callbacks.requestNavigation(request.screen)
+            is AgentToolRequest.SearchMedia -> {
+                val mediaType = when (request.mediaType) {
+                    ai.sakana.aura.gallery.domain.agent.MediaQueryType.PHOTO -> "photo"
+                    ai.sakana.aura.gallery.domain.agent.MediaQueryType.VIDEO -> "video"
+                    ai.sakana.aura.gallery.domain.agent.MediaQueryType.ALL -> "all"
+                }
                 val matches = AgentMediaSearch.matchingMedia(
-                    args["query"].orEmpty(),
-                    args["media_type"].orEmpty(),
+                    request.query,
+                    mediaType,
                     context.visibleItems,
                 ).sortedByDescending(MediaItem::dateTakenEpochMillis).take(AgentToolResultSanitizer.MAX_MEDIA_ITEMS)
                 val array = JsonArray()
@@ -127,9 +197,9 @@ internal class AgentActionDispatcher {
                     add("items", array)
                 }.toString()
             }
-            "open_latest_media" -> {
-                val mediaType = args["media_type"].orEmpty().ifBlank { "photo" }
-                val query = args["query"].orEmpty()
+            is AgentToolRequest.OpenLatestMedia -> {
+                val mediaType = if (request.mediaType == ai.sakana.aura.gallery.domain.agent.LatestMediaType.VIDEO) "video" else "photo"
+                val query = request.query
                 val namedMatches = AgentMediaSearch.matchingMedia(query, mediaType, context.visibleItems)
                 val matches = when {
                     namedMatches.isNotEmpty() -> namedMatches
@@ -151,8 +221,8 @@ internal class AgentActionDispatcher {
                 callbacks.openLatestMedia(latest)
                 "Opened ${latest.displayName ?: if (latest.isVideo) "latest video" else "latest photo"}."
             }
-            "open_ai_erase" -> {
-                val query = args["query"].orEmpty()
+            is AgentToolRequest.OpenAiErase -> {
+                val query = request.query
                 val currentPhoto = context.agentContextMedia?.takeUnless(MediaItem::isVideo)
                     ?.takeIf { current -> context.visibleItems.any { it.contentUri == current.contentUri } }
                 val found = currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
@@ -162,11 +232,11 @@ internal class AgentActionDispatcher {
                 check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
                     "This AI Erase plan is no longer approved. Ask Aura to prepare it again."
                 }
-                callbacks.openAiErase(action.id, found, args["operation"] ?: originalPrompt)
+                callbacks.openAiErase(action.id, found, request.operation.ifBlank { originalPrompt })
                 "Opened ${found.displayName ?: "the selected photo"} in AI Erase. Paint over the object or detect text, then review and save a separate copy."
             }
-            "open_tone_editor" -> {
-                val query = args["query"].orEmpty()
+            is AgentToolRequest.OpenToneEditor -> {
+                val query = request.query
                 val currentPhoto = context.agentContextMedia?.takeUnless(MediaItem::isVideo)
                     ?.takeIf { current -> context.visibleItems.any { it.contentUri == current.contentUri } }
                 val found = currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
@@ -179,8 +249,8 @@ internal class AgentActionDispatcher {
                 callbacks.openToneEditor(action.id, found)
                 "Opened ${found.displayName ?: "the selected photo"} in Aura's non-destructive tone editor. Adjust the preview and save a new version."
             }
-            "open_video_editor" -> {
-                val query = args["query"].orEmpty()
+            is AgentToolRequest.OpenVideoEditor -> {
+                val query = request.query
                 val currentVideo = context.agentContextMedia?.takeIf(MediaItem::isVideo)
                     ?.takeIf { current -> context.visibleItems.any { it.contentUri == current.contentUri } }
                 val found = if (AgentVideoMediaContextPolicy.isCurrentVideoReference(query)) {
@@ -195,13 +265,13 @@ internal class AgentActionDispatcher {
                 callbacks.openVideoEditor(action.id, found)
                 "Opened ${found.displayName ?: "the selected video"} in Video Studio. Choose an edit and apply it there; nothing has been uploaded or changed yet."
             }
-            "refresh_library" -> {
+            AgentToolRequest.RefreshLibrary -> {
                 if (context.access == MediaAccessLevel.DENIED) error("Grant Aura media access before refreshing the device library.")
                 callbacks.refreshLibrary()
                 "Started a local refresh of your device media index."
             }
-            "analyze_library" -> {
-                args["destination"]?.let(callbacks.selectAnalysisDestination)
+            is AgentToolRequest.AnalyzeLibrary -> {
+                callbacks.selectAnalysisDestination(request.destination)
                 if (context.visibleItems.isEmpty()) error("No accessible media is indexed yet. Add media or grant access before analysis.")
                 if (context.recognitionInProgress) "On-device face and scene analysis is already running for the accessible library."
                 else {
@@ -209,17 +279,17 @@ internal class AgentActionDispatcher {
                     "Started on-device face and scene analysis for ${context.visibleItems.size} accessible media items."
                 }
             }
-            "scan_duplicates" -> {
+            is AgentToolRequest.ScanDuplicates -> {
                 if (context.visibleItems.isEmpty()) error("No accessible media is indexed yet. Add media or grant access before scanning.")
                 if (context.duplicateScanInProgress) "A duplicate scan is already running."
                 else {
                     callbacks.openOptimize()
-                    val mode = args["mode"].orEmpty().ifBlank { "exact" }
+                    val mode = request.mode.wireValue
                     callbacks.scanDuplicates(mode, context.latestVisibleItems.mapTo(linkedSetOf(), MediaItem::contentUri))
                     "Opened Optimize and started a read-only $mode duplicate scan."
                 }
             }
-            "find_continuation_shots" -> {
+            AgentToolRequest.FindContinuationShots -> {
                 val permittedPhotoUris = context.latestVisibleItems.filterNot(MediaItem::isVideo)
                     .mapTo(mutableSetOf(), MediaItem::contentUri)
                 val suggestions = ContinuationShotAccessPolicy.filter(
@@ -254,26 +324,26 @@ internal class AgentActionDispatcher {
                     add("suggestions", groups)
                 }.toString()
             }
-            "save_continuation_set" -> {
+            is AgentToolRequest.SaveContinuationSet -> {
                 if (!AgentActionPolicy.authorizeContinuationSave(originalPrompt)) {
                     error("I won't save a continuation set unless your request explicitly asks me to save, create, or add the suggested group.")
                 }
-                val index = args["group_index"]?.toIntOrNull() ?: error("Choose a continuation group index from the suggestions first.")
+                val index = request.groupIndex
                 val group = context.continuationShotSuggestions.getOrNull(index)
                     ?: error("That continuation group is no longer available. Run the search again.")
                 if (context.latestAccess == MediaAccessLevel.DENIED) error("Grant Aura media access again before saving continuation shots.")
                 val currentlyPermittedUris = context.latestVisibleItems.filterNot(MediaItem::isVideo)
                     .mapTo(mutableSetOf(), MediaItem::contentUri)
                 val safeUris = ContinuationShotAccessPolicy.requirePermitted(group.contentUris, currentlyPermittedUris)
-                val name = args["name"].orEmpty().ifBlank { "Continuation ${index + 1}" }
+                val name = request.name ?: "Continuation ${index + 1}"
                 callbacks.saveAiSet(name, safeUris, currentlyPermittedUris)
                 "Saved '$name' as a user-confirmed AI Set with ${safeUris.size} shots."
             }
-            "move_media_to_trash" -> {
+            is AgentToolRequest.MoveMediaToTrash -> {
                 if (!AgentActionPolicy.authorizeTrash(originalPrompt)) {
                     error("I won't move media to Trash because your original request didn't explicitly ask to delete, trash, or move it to Recently Deleted.")
                 }
-                val query = args["query"].orEmpty()
+                val query = request.query
                 val matches = if (query.equals("selected", true)) {
                     context.visibleItems.filter { it.contentUri in context.selectedContentUris }
                 } else {
@@ -283,25 +353,24 @@ internal class AgentActionDispatcher {
                 callbacks.showTrashConfirmation(matches.distinctBy(MediaItem::contentUri))
                 "Found ${matches.size} matching item(s). Review the Recently Deleted confirmation in Aura to move them into the recoverable bin. Permanent deletion is not available."
             }
-            "restore_from_trash" -> {
-                val matches = AgentMediaSearch.matchingMedia(args["query"].orEmpty(), "all", context.visibleTrashedItems)
+            is AgentToolRequest.RestoreFromTrash -> {
+                val matches = AgentMediaSearch.matchingMedia(request.query, "all", context.visibleTrashedItems)
                 if (matches.isEmpty()) error("No matching items were found in Recently Deleted.")
                 callbacks.restoreFromTrash(matches)
                 "Requested Android-approved restore for ${matches.size} item(s) from Recently Deleted."
             }
-            "open_settings" -> {
+            AgentToolRequest.OpenSettings -> {
                 callbacks.openSettings()
                 "Opened Aura Settings."
             }
-            "search_web" -> {
-                val query = args["query"].orEmpty()
+            is AgentToolRequest.SearchWeb -> {
+                val query = request.query
                 val policyError = WebSearchPolicy.validationError(query, context.webSearchPrivateValues)
                 if (policyError != null) error(policyError)
                 if (context.pendingWebSearchQuery != null) error("A web search is already waiting for your confirmation.")
                 callbacks.queueWebSearch(query.trim())
                 "Waiting for your confirmation. No browser was opened and no search query was sent."
             }
-            else -> error("Aura rejected an unsupported action: ${action.tool}.")
         }
     }
 
