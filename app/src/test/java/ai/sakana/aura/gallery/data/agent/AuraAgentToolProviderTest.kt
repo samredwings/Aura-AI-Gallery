@@ -41,6 +41,17 @@ class AuraAgentToolProviderTest {
     }
 
     @Test
+    fun searchMediaDescriptionOnlyPromisesMetadataMatching() {
+        val descriptions = AuraAgentToolDefinitions.all.map { JsonParser.parseString(it.toOpenApiJsonString()).asJsonObject }
+        val searchMedia = descriptions.single { it.get("name").asString == "search_media" }
+
+        assertEquals(
+            "Find accessible photos or videos by file name, folder, path or MIME type.",
+            searchMedia.get("description").asString,
+        )
+    }
+
+    @Test
     fun toolDefinitionsRejectDirectExecutionUntilTheAppApprovalFlowRuns() {
         val result = AuraAgentToolDefinitions.all
             .single { it.name == "move_media_to_trash" }
