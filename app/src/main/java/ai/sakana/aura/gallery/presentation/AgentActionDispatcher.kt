@@ -2,6 +2,7 @@ package ai.sakana.aura.gallery.presentation
 
 import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
+import ai.sakana.aura.gallery.domain.agent.AgentMediaReferenceStore
 import ai.sakana.aura.gallery.domain.agent.AgentCapabilityRegistry
 import ai.sakana.aura.gallery.domain.agent.AgentExecutionClass
 import ai.sakana.aura.gallery.domain.agent.AgentToolRequest
@@ -184,7 +185,7 @@ internal class AgentActionDispatcher {
                 val array = JsonArray()
                 matches.forEach { item ->
                     array.add(JsonObject().apply {
-                        addProperty("uri", item.contentUri)
+                        addProperty("media_ref", AgentMediaReferenceStore.issue(item.contentUri))
                         addProperty("name", item.displayName ?: "Untitled")
                         addProperty("type", if (item.isVideo) "video" else "photo")
                         addProperty("folder", item.bucketName)
@@ -198,16 +199,29 @@ internal class AgentActionDispatcher {
                 }.toString()
             }
             is AgentToolRequest.OpenLatestMedia -> {
-                val mediaType = if (request.mediaType == ai.sakana.aura.gallery.domain.agent.LatestMediaType.VIDEO) "video" else "photo"
+                val referenced = request.mediaRef?.let { mediaRef ->
+                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
+                        ?: error("That media reference expired or the item is no longer accessible. Search the gallery again.")
+                }
+                if (referenced != null && request.mediaType != null) {
+                    val requestedVideo = request.mediaType == ai.sakana.aura.gallery.domain.agent.LatestMediaType.VIDEO
+                    check(referenced.isVideo == requestedVideo) { "The media reference does not match the requested media type." }
+                }
+                val mediaType = when (request.mediaType) {
+                    ai.sakana.aura.gallery.domain.agent.LatestMediaType.VIDEO -> "video"
+                    else -> "photo"
+                }
                 val query = request.query
-                val namedMatches = AgentMediaSearch.matchingMedia(query, mediaType, context.visibleItems)
+                val namedMatches = if (referenced != null) emptyList() else
+                    AgentMediaSearch.matchingMedia(query, mediaType, context.visibleItems)
                 val matches = when {
+                    referenced != null -> listOf(referenced)
                     namedMatches.isNotEmpty() -> namedMatches
                     mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query) ->
                         AgentMediaSearch.matchingPhotosWithAtLeastFaces(context.visibleItems, context.detectedFaces)
                     else -> emptyList()
                 }
-                val latest = matches.maxByOrNull(MediaItem::dateTakenEpochMillis)
+                val latest = if (referenced != null) referenced else matches.maxByOrNull(MediaItem::dateTakenEpochMillis)
                 if (latest == null) {
                     if (query.isBlank()) error("No matching media is available on this device.")
                     else if (mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query) && context.detectedFaces.isEmpty()) {
@@ -223,10 +237,16 @@ internal class AgentActionDispatcher {
             }
             is AgentToolRequest.OpenAiErase -> {
                 val query = request.query
+                val referencedPhoto = request.mediaRef?.let { mediaRef ->
+                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
+                        ?.takeUnless(MediaItem::isVideo)
+                        ?: error("That photo reference expired or the item is no longer accessible. Search the gallery again.")
+                }
                 val currentPhoto = context.agentContextMedia?.takeUnless(MediaItem::isVideo)
-                    ?.takeIf { current -> context.visibleItems.any { it.contentUri == current.contentUri } }
-                val found = currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
-                    ?: AgentMediaSearch.matchingMedia(query, "photo", context.visibleItems)
+                    ?.takeIf { current -> context.latestVisibleItems.any { it.contentUri == current.contentUri } }
+                val found = referencedPhoto
+                    ?: currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
+                    ?: AgentMediaSearch.matchingMedia(query, "photo", context.latestVisibleItems)
                         .maxByOrNull(MediaItem::dateTakenEpochMillis)
                     ?: error("I couldn't find an accessible photo matching this request. Open the photo first or choose one from the gallery.")
                 check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
@@ -237,10 +257,16 @@ internal class AgentActionDispatcher {
             }
             is AgentToolRequest.OpenToneEditor -> {
                 val query = request.query
+                val referencedPhoto = request.mediaRef?.let { mediaRef ->
+                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
+                        ?.takeUnless(MediaItem::isVideo)
+                        ?: error("That photo reference expired or the item is no longer accessible. Search the gallery again.")
+                }
                 val currentPhoto = context.agentContextMedia?.takeUnless(MediaItem::isVideo)
-                    ?.takeIf { current -> context.visibleItems.any { it.contentUri == current.contentUri } }
-                val found = currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
-                    ?: AgentMediaSearch.matchingMedia(query, "photo", context.visibleItems)
+                    ?.takeIf { current -> context.latestVisibleItems.any { it.contentUri == current.contentUri } }
+                val found = referencedPhoto
+                    ?: currentPhoto.takeIf { AgentMediaContextPolicy.isCurrentPhotoReference(query) }
+                    ?: AgentMediaSearch.matchingMedia(query, "photo", context.latestVisibleItems)
                         .maxByOrNull(MediaItem::dateTakenEpochMillis)
                     ?: error("I couldn't find an accessible photo to edit. Open a photo first or choose one from the gallery.")
                 check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
@@ -251,12 +277,17 @@ internal class AgentActionDispatcher {
             }
             is AgentToolRequest.OpenVideoEditor -> {
                 val query = request.query
+                val referencedVideo = request.mediaRef?.let { mediaRef ->
+                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
+                        ?.takeIf(MediaItem::isVideo)
+                        ?: error("That video reference expired or the item is no longer accessible. Search the gallery again.")
+                }
                 val currentVideo = context.agentContextMedia?.takeIf(MediaItem::isVideo)
-                    ?.takeIf { current -> context.visibleItems.any { it.contentUri == current.contentUri } }
-                val found = if (AgentVideoMediaContextPolicy.isCurrentVideoReference(query)) {
+                    ?.takeIf { current -> context.latestVisibleItems.any { it.contentUri == current.contentUri } }
+                val found = referencedVideo ?: if (AgentVideoMediaContextPolicy.isCurrentVideoReference(query)) {
                     currentVideo ?: error("The selected video is no longer available to Aura. Reopen it from the accessible gallery and try again.")
                 } else {
-                    AgentMediaSearch.matchingMedia(query, "video", context.visibleItems)
+                    AgentMediaSearch.matchingMedia(query, "video", context.latestVisibleItems)
                         .maxByOrNull(MediaItem::dateTakenEpochMillis)
                 } ?: error("I couldn't find an accessible video matching this request. Open a video first or ask me to find one by name.")
                 check(callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
@@ -313,7 +344,7 @@ internal class AgentActionDispatcher {
                             members.forEach { item ->
                                 add(JsonObject().apply {
                                     addProperty("name", item.displayName ?: "Untitled")
-                                    addProperty("uri", item.contentUri)
+                                    addProperty("media_ref", AgentMediaReferenceStore.issue(item.contentUri))
                                 })
                             }
                         })
@@ -344,10 +375,12 @@ internal class AgentActionDispatcher {
                     error("I won't move media to Trash because your original request didn't explicitly ask to delete, trash, or move it to Recently Deleted.")
                 }
                 val query = request.query
-                val matches = if (query.equals("selected", true)) {
-                    context.visibleItems.filter { it.contentUri in context.selectedContentUris }
+                val matches = request.mediaRef?.let { mediaRef ->
+                    listOfNotNull(AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems))
+                } ?: if (query.equals("selected", true)) {
+                    context.latestVisibleItems.filter { it.contentUri in context.selectedContentUris }
                 } else {
-                    AgentMediaSearch.matchingMedia(query, "all", context.visibleItems)
+                    AgentMediaSearch.matchingMedia(query, "all", context.latestVisibleItems)
                 }
                 if (matches.isEmpty()) error("No matching photos or videos were found. Nothing was moved.")
                 callbacks.showTrashConfirmation(matches.distinctBy(MediaItem::contentUri))
