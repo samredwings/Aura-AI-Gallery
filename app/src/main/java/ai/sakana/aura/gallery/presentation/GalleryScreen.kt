@@ -720,9 +720,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     suspend fun executeAgentActions(actions: List<PendingAgentAction>) {
         if (actions.isEmpty()) return
         val originalPrompt = actions.first().originalUserPrompt
-        val results = agentActionDispatcher.execute(
+        val batch = agentActionDispatcher.execute(
             actions = actions,
-            onActionResult = { (tool, result) -> agentViewModel.recordApprovedToolResult(tool, result) },
+            onStepUpdate = agentViewModel::updateApprovedActionStep,
             context = AgentActionDispatchContext(
                 visibleItems = visibleItems,
                 latestVisibleItems = latestVisibleItems,
@@ -787,7 +787,12 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 ),
             ),
         )
-        agentViewModel.provideToolResults(results, originalPrompt)
+        when (batch.stopReason) {
+            AgentActionStopReason.COMPLETED -> agentViewModel.provideToolResults(batch.results, originalPrompt)
+            AgentActionStopReason.FAILED,
+            AgentActionStopReason.EDITOR_HANDOFF,
+            AgentActionStopReason.CONFIRMATION_REQUIRED -> agentViewModel.finishApprovedActionPlan(batch.stopReason, batch.stoppedActionId)
+        }
     }
 
     exportProgress?.let { progress ->
