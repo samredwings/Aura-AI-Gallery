@@ -7,6 +7,7 @@ import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
+import ai.sakana.aura.gallery.domain.agent.AgentRemoteUploadApprovalPolicy
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.data.local.AgentEditJobRepository
 import ai.sakana.aura.gallery.data.recognition.VideoDurationResolver
@@ -148,14 +149,6 @@ class VideoEditorViewModel @Inject constructor(
             val publishedVideoUri = AtomicReference<Uri?>(null)
             operationJobStore.markRunning(operationJobId, "Uploading and processing video")
             try {
-                agentEditJobId?.let { editId ->
-                    check(agentEditJobRepository.recordCloudApproval(editId)) {
-                        "Cloud upload approval could not be recorded. The video was not uploaded."
-                    }
-                    check(agentEditJobRepository.markProcessing(editId, providerId = "colab-video")) {
-                        "The edit request is no longer approved. Reopen it from Aura Agent."
-                    }
-                }
                 val sourceUri = Uri.parse(item.contentUri)
                 val sourceDurationMillis = withContext(Dispatchers.IO) {
                     VideoDurationResolver.readSourceDurationMillis(context, sourceUri, durationMillis)
@@ -206,6 +199,54 @@ class VideoEditorViewModel @Inject constructor(
                     )
                 }
                 currentCoroutineContext().ensureActive()
+                val (sourceDigest, maskDigest, audioDigest, overlayDigest) = withContext(Dispatchers.IO) {
+                    val source = AgentRemoteUploadApprovalPolicy.sha256(requireNotNull(sourceFile))
+                    val reviewedMask = maskFile?.let { AgentRemoteUploadApprovalPolicy.sha256(it) }
+                        ?: AgentRemoteUploadApprovalPolicy.sha256("no-mask".toByteArray())
+                    val replacementAudio = audioFile?.let { AgentRemoteUploadApprovalPolicy.sha256(it) }
+                        ?: AgentRemoteUploadApprovalPolicy.sha256("no-audio".toByteArray())
+                    val overlayVideo = overlayFile?.let { AgentRemoteUploadApprovalPolicy.sha256(it) }
+                        ?: AgentRemoteUploadApprovalPolicy.sha256("no-overlay".toByteArray())
+                    listOf(source, reviewedMask, replacementAudio, overlayVideo)
+                }
+                val effectDigest = AgentRemoteUploadApprovalPolicy.effectDigest(
+                    "video." + operation.wireValue,
+                    startMillis.toString(),
+                    endMillis.toString(),
+                    anchorMillis.toString(),
+                    replacementText,
+                    speedStart.toString(),
+                    speedEnd.toString(),
+                    overlayPosition,
+                    overlaySizeFraction.toString(),
+                    maskDigest,
+                    audioDigest,
+                    overlayDigest,
+                )
+                val uploadBytes = listOfNotNull(sourceFile, maskFile, audioFile, overlayFile)
+                    .sumOf { it.length() }
+                val approval = AgentRemoteUploadApprovalPolicy.issue(
+                    operationId = agentEditJobId ?: operationJobId,
+                    providerId = "colab-video",
+                    sourceSha256 = sourceDigest,
+                    effectSha256 = effectDigest,
+                    maxUploadBytes = uploadBytes,
+                )
+                if (agentEditJobId != null) {
+                    check(agentEditJobRepository.recordCloudApproval(agentEditJobId!!, approval)) {
+                        "Exact Cloud upload approval could not be recorded. The video was not uploaded."
+                    }
+                    check(agentEditJobRepository.markProcessing(
+                        agentEditJobId!!,
+                        providerId = "colab-video",
+                        remoteApproval = approval,
+                        actualUploadBytes = uploadBytes,
+                    )) { "The upload approval expired or no longer matches this video and edit settings. Review and apply again." }
+                } else {
+                    check(AgentRemoteUploadApprovalPolicy.matches(
+                        approval, operationJobId, "colab-video", uploadBytes,
+                    )) { "The Cloud upload approval is no longer valid. Review and apply again." }
+                }
                 outputFile = File.createTempFile("aura-video-output-", ".mp4", context.cacheDir)
                 _state.update { it.copy(message = "Uploading securely to your Colab GPU…") }
                 colabBridgeClient.executeVideoEdit(
