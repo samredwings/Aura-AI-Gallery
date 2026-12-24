@@ -59,23 +59,6 @@ class AgentToolResultEnvelopeTest {
     fun structuredSearchResultsAreParsedIntoTypedResultModelsBeforeEncoding() {
         val typed = AgentToolResultEnvelope.parseSuccess(
             "search_media",
-            """{"ok":true,"count":1,"items":[{"uri":"content://media/external/images/media/7","name":"summer.jpg","type":"photo","folder":"Camera","captured_at":1730000000000}]}""",
-        )
-
-        assertTrue(typed is AgentMediaSearchSuccess)
-        assertEquals("summer.jpg", (typed as AgentMediaSearchSuccess).items.single().name)
-
-        val typedFailure = AgentActionFailure("search_media", "Permission unavailable")
-        assertEquals(
-            """{"ok":false,"error":"Permission unavailable"}""",
-            AgentToolResultEnvelope.encode(typedFailure),
-        )
-    }
-
-    @Test
-    fun structuredSearchResultsAreParsedIntoTypedResultModelsBeforeEncoding() {
-        val typed = AgentToolResultEnvelope.parseSuccess(
-            "search_media",
             """{"ok":true,"count":1,"items":[{"media_ref":"mref_00000000000000000000000000000007","name":"summer.jpg","type":"photo","folder":"Camera","captured_at":1730000000000}]}""",
         )
 
