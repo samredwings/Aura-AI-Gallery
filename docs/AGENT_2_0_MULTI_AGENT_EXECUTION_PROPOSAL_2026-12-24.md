@@ -5,6 +5,8 @@
 **Planning baseline:** `main` at `a77e1cadbeb325270f7ea1b79e92d309f5d4fc67`; application verification checkpoint `279c326cc26be91660c98c2781c697b60b45fc00`  
 **Status:** Proposed architecture and roadmap; not a claim that the proposed work has been implemented.
 
+**Current-main revalidation:** Rechecked against [main at df4eaec456bcf62c9b66edf00d8c1207e1ed7e7d](https://github.com/samredwings/Aura-AI-Gallery/commit/df4eaec456bcf62c9b66edf00d8c1207e1ed7e7d) on 24 December 2026. Section 21 supersedes conflicting earlier baseline statements and work items.
+
 ---
 
 ## 1. Executive decision
@@ -64,7 +66,7 @@ References:
 
 ### 2.3 Confirmed gaps and design constraints
 
-1. **Structured tool-result integration defect.** In the current `GalleryScreen.executeAgentActions` dispatcher, `search_media` and `find_continuation_shots` construct structured JSON containing `items` or `suggestions`, then the common dispatcher wraps that entire JSON string inside a `result` string. `AgentToolResultSanitizer` expects structured fields at the result-object level. This prevents those arrays from being sanitized and returned in the intended structured form. Fix this before adding more tools or specialists.
+1. **Structured tool-result integration defect — resolved in current main.** This was a valid finding at the original planning baseline. Current `AgentActionDispatcher` returns results through `AgentToolResultEnvelope.success/failure`; `AgentConversationOrchestrator` sanitizes results for both native `ToolResponse` and legacy continuation. `AgentActionDispatcherTest`, `AgentToolResultEnvelopeTest` and `AgentConversationOrchestratorTest` cover the structured arrays and response paths. Treat MA-00 as implemented in source; retain these as regression gates and verify them on the exact release SHA. Do not track this as an open implementation blocker.
 2. **Insufficient integration-level tests.** Existing provider tests prove the allowed tool schemas and approval-required behavior. Sanitizer tests prove its own input validation. Add tests that run actual dispatcher results through the sanitizer and through both native ToolResponse and legacy continuation paths.
 3. **No generic specialist task graph yet.** Pending actions and edit jobs are persisted. `OperationJobStore` persists generic operation history, but it currently marks unfinished operations interrupted on app startup rather than resuming a specialist DAG. There is no general parent/child specialist-step graph with dependency tracking and safe resumption.
 4. **Provider routing is policy, not a complete registry.** `AiProviderRoutingRules` makes the local-first and per-job-consent decision. A registry still needs to expose configured capabilities, health, availability, operation limits and provider adapters to the scheduler.
@@ -648,9 +650,9 @@ The uploaded Premium Upgrade Blueprint estimates **45–60 engineer-days** for i
 **Goal:** make the code and function-calling pipeline provable before expanding it.
 
 Work:
-- fix the nested structured-result envelope for `search_media` and `find_continuation_shots`;
-- centralize canonical tool-result serialization and sanitization;
-- test native ToolResponse and legacy continuation through the actual dispatcher boundary;
+- preserve the canonical structured-result envelope and sanitizer for `search_media` and `find_continuation_shots`;
+- retain regression coverage for native ToolResponse and legacy continuation through the actual dispatcher boundary, and execute it on the exact release SHA;
+- use any newly discovered end-to-end failures to identify new contract gaps; do not re-implement the existing envelope fix;
 - add negative tests for unknown fields, unsafe URI, oversized payload, malformed JSON and prompt-injection-like media labels;
 - inspect current Roborazzi/CI and keep the exact-SHA verification gate;
 - retain current dependency/SBOM/OSV/license workflows and triage unresolved findings;
@@ -892,10 +894,10 @@ The first sprint should be deliberately narrow. Its goal is to prove the new pip
 
 ### Sprint deliverables
 
-1. Extract the current `GalleryScreen` action switch into an injectable `AgentActionDispatcher`.
-2. Fix the `search_media` and `find_continuation_shots` structured-result nesting defect.
-3. Introduce canonical typed `AgentToolResult` and per-tool payload schemas.
-4. Add real dispatcher → sanitizer → native ToolResponse/legacy continuation tests.
+1. Revalidate the existing `AgentActionDispatcher` extraction and Compose callback boundary; add dependency injection only if it improves lifecycle ownership or testability.
+2. Preserve the structured-result envelope fix and its regression tests; verify both response paths on the exact main/release SHA rather than re-implementing the fix.
+3. Introduce typed request/result data classes and versioned per-capability schemas; replace the current string-map contract additively and keep legacy parsing during migration.
+4. Extend dispatcher → envelope → sanitizer → native ToolResponse/legacy continuation tests to cover all currently exposed tools and their failure/partial-result paths.
 5. Freeze `SpecialistId`, `CapabilityId`, `SpecialistRequest`, `SpecialistResult` and `TaskPlan` contracts.
 6. Build a no-op/fake specialist test harness and register the first existing Gallery and Image operations.
 7. Define the operation parent/child migration proposal after a full v21 schema and migration review; do not alter Room until that review is complete.
@@ -926,3 +928,176 @@ The first sprint should be deliberately narrow. Its goal is to prove the new pip
 ---
 
 **Final recommendation:** execute this as **Aura Agent 2.0**, nested inside the existing Premium Upgrade program. Start with function-calling correctness and the shared orchestration contract, then deliver the Boss with Image and Video specialists as the first vertical slice. Add People, cross-modal Storytelling, Provider Management and Gallery Management on that same foundation. This produces a system that can grow in capability without multiplying LLMs, fragmenting the UI or weakening Aura's local-first and user-approval guarantees.
+
+
+---
+
+## 21. Revalidation against current main (24 December 2026)
+
+This section supersedes any conflicting description of current implementation, open P0 work or first-sprint tasks above. The source revision checked is [df4eaec456bcf62c9b66edf00d8c1207e1ed7e7d](https://github.com/samredwings/Aura-AI-Gallery/commit/df4eaec456bcf62c9b66edf00d8c1207e1ed7e7d), on the existing main branch. The GitHub combined-status query returned no status entries for this exact SHA at review time. The source and test files cited below are present, but this addendum does not claim that CI passed on that exact SHA.
+
+### 21.1 What the Agent actually does today
+
+Aura has one local text-reasoning conversation, one allowlisted action vocabulary and a set of native application workflows. The current catalog contains these 15 tools:
+
+- navigate
+- search_media
+- open_latest_media
+- refresh_library
+- analyze_library
+- scan_duplicates
+- open_ai_erase
+- open_tone_editor
+- open_video_editor
+- find_continuation_shots
+- save_continuation_set
+- move_media_to_trash
+- restore_from_trash
+- open_settings
+- search_web
+
+Use this task boundary when designing specialists:
+
+| User intent | Current Agent action | What happens after the action |
+|---|---|---|
+| Open a gallery destination or Settings | navigate / open_settings | Compose navigation opens the destination. |
+| Find accessible photos/videos by name or folder | search_media | Deterministic local metadata matching; it does not perform semantic visual search. |
+| Open the latest matching item | open_latest_media | The dispatcher resolves a currently visible item and opens the viewer. |
+| Analyze faces or scenes | analyze_library | Existing local recognition/scene pipelines run; People and AI Sets remain review surfaces. |
+| Find exact/similar duplicates | scan_duplicates | Opens Optimize/review; the Agent does not permanently delete candidates. |
+| Remove an object/text or change tone | open_ai_erase / open_tone_editor | Opens the existing editor. The user performs/reviews the edit and explicitly saves a separate derivative. The Agent must not report that pixels changed merely because the editor opened. |
+| Edit a video | open_video_editor | Opens Video Studio. The user chooses/applies the edit there; remote processing is not started merely by opening the editor. |
+| Find related photo sequences | find_continuation_shots | Returns heuristic suggestions based on existing local signals; saving a named AI Set is a separate explicit action. |
+| Save a suggested sequence | save_continuation_set | Saves a previously surfaced group, after explicit user intent. |
+| Move media to Recently Deleted / restore | move_media_to_trash / restore_from_trash | Trash is a review/confirmation path; permanent deletion is not an Agent tool. |
+| Search the web | search_web | Shows the exact query for separate user confirmation; no local photo or private URI is attached. |
+
+Important constraints:
+
+- The Qwen chat model is text-only for this workflow. The system prompt explicitly says it cannot inspect image pixels or video frames; attachments contribute bounded local reference/metadata, not visual understanding. Do not describe it as a vision agent or let it claim that it viewed a clip.
+- AgentMediaSearch.matchingMedia currently compares the query against display name, bucket name, relative path and MIME type. It does not query a caption or embedding index. The existing tool description mentions “description”; that wording overstates the implementation. Correct the description/documentation or add and validate a real caption/embedding index before promising semantic “find the photo of …” search.
+- The Agent opens AI Erase, Tone Editor and Video Studio; these are not equivalent to direct conversational edit execution. Keep editor opening, processing, preview review and derivative commit as separate states and report only the state actually reached.
+- The current VideoEditOperation contract lists text removal/replacement, lighting, restore, enhance, 2× upscale, speed ramp, soundtrack replacement and picture-in-picture. It does not define generic trim or crop/reframe operations. Do not list those as Agent-delegable operations until a current processor contract and UI path are verified.
+- Continuation suggestions and video keyframe indexing exist, but an end-to-end mixed-media storyboard, automatic story assembly and narrative export pipeline are not established by the current Agent tool catalog. Keep Storytelling as a later capability proposal, not a current feature claim.
+- Image generation and provider workflows exist elsewhere in the app, but the 15-tool Agent allowlist does not itself expose every Image Studio or provider operation. Provider capability must not be inferred from a screen or provider being present.
+
+Source-of-truth implementation files:
+- [Local Agent behavior and current tool catalog](LOCAL_AGENT.md)
+- [AgentSystemPrompt.kt](../app/src/main/java/ai/sakana/aura/gallery/domain/agent/AgentSystemPrompt.kt)
+- [AgentResponseParser.kt](../app/src/main/java/ai/sakana/aura/gallery/domain/agent/AgentResponseParser.kt)
+- [AgentLocalCommandRouter.kt](../app/src/main/java/ai/sakana/aura/gallery/domain/agent/AgentLocalCommandRouter.kt)
+- [AgentMediaSearch.kt](../app/src/main/java/ai/sakana/aura/gallery/domain/agent/AgentMediaSearch.kt)
+- [AgentActionDispatcher.kt](../app/src/main/java/ai/sakana/aura/gallery/presentation/AgentActionDispatcher.kt)
+- [VideoEditRequestRules.kt](../app/src/main/java/ai/sakana/aura/gallery/domain/editing/VideoEditRequestRules.kt)
+
+### 21.2 Current foundations and corrections to the proposal
+
+The following pieces already exist and should be extended rather than rebuilt:
+
+1. **Deterministic fast path.** AgentLocalCommandRouter already recognizes a bounded set of Settings, navigation, latest-media, library-analysis and video-editor requests before invoking the model. Expand this only with explicit, well-tested command patterns. Keep fallback to Qwen for genuinely ambiguous language; do not call the model for every deterministic command.
+2. **One bounded local reasoning runtime.** LiteRT-LM uses Qwen3.5 0.8B on CPU, with a 2,048-token KV-cache ceiling, a 256-token thinking budget and conversation rebuilding before the hard context limit. AgentPromptBudget currently caps the turn prompt at 1,100 UTF-8 bytes, the request at 700 bytes and legacy tool results at 250 bytes. This is a strong argument against six independent LLMs or repeated planner/reflection loops on the phone. Keep one Boss reasoning session initially; domain specialists should be Kotlin use cases/adapters, not six model sessions.
+3. **Structured action validation.** AgentResponseParser and AgentToolArgumentPolicy enforce the existing tool allowlist and argument bounds. Native tool calls are accepted only when they can be represented without loss. The current argument representation is still predominantly Map<String, String>; move toward typed request objects and per-capability schema versions before adding a large tool catalog.
+4. **Structured result correction is already present.** AgentActionDispatcher uses AgentToolResultEnvelope.success/failure. AgentConversationOrchestrator sanitizes results for native and legacy paths. Current test sources include [AgentActionDispatcherTest](../app/src/test/java/ai/sakana/aura/gallery/presentation/AgentActionDispatcherTest.kt), [AgentToolResultEnvelopeTest](../app/src/test/java/ai/sakana/aura/gallery/domain/agent/AgentToolResultEnvelopeTest.kt) and [AgentConversationOrchestratorTest](../app/src/test/java/ai/sakana/aura/gallery/data/agent/AgentConversationOrchestratorTest.kt). MA-00 is a regression/verification item, not an unimplemented first-sprint extraction/fix.
+5. **Approval and action history already exist.** Model-proposed tools are not automatically executed: automaticToolCalling is disabled, pending actions are persisted for explicit review, and the dispatcher revalidates saved arguments and the current permission-filtered media snapshot. OperationJobStore records parent operation outcomes and deliberately marks unfinished work interrupted on startup rather than replaying it. AgentEditJobRepository has an edit lifecycle and preview/commit lineage. Build on these contracts.
+6. **Provider routing policy already exists.** AiProviderRoutingRules distinguishes Offline-only, Auto and Remote-only, and requires remote consent for the current job. Treat that as a policy foundation, not a complete registry: configuration, authentication, reachability, quota and per-operation capability are separate states.
+7. **Imported skills are not executable plugins.** Learn Skill content is untrusted bounded reference material. It cannot add tools, grant permissions or override the system prompt. Keep the capability registry compiled into trusted app code in the first implementation; do not turn imported Markdown into dynamic executable behavior.
+
+### 21.3 Correct the specialist roster
+
+Retain the Boss as the single user-facing orchestrator, but do not interpret “six specialists” as six independently reasoning agents:
+
+- **Image Editing capability package:** deterministic orchestration over existing AI Erase, tone and derivative/version workflows. The existing editor owns editing controls and commit.
+- **Video Editing capability package:** deterministic orchestration over the current Video Studio operations and validated provider contract. Do not give it an independent LLM until a tested visual reasoning requirement exists.
+- **People & Recognition capability package:** local face detection/embedding/grouping and reviewable user actions. Identity suggestions remain suggestions; no automatic identity confirmation or cloud face transfer.
+- **Gallery & Library capability package:** metadata search, navigation, refresh, analysis entry points, duplicates, Recently Deleted and restore. Keep the present accessible-media boundary.
+- **Sequence capability package (deferred expansion):** continuation suggestions and keyframe-derived timeline inputs can be reused. Storyboard/story assembly becomes a specialist only after Aura has a defined timeline model, deterministic composition/export path, output review and acceptance dataset.
+- **Provider control plane (not an LLM specialist):** deterministic registry, credential/health checks and route selection. The Boss may explain its result, but must not infer that a provider is connected or healthy from conversation.
+
+The first four packages are capability boundaries around existing work. Sequence is a later vertical slice. Provider management is infrastructure. This keeps the Boss/Sub-Agent design without adding unnecessary model sessions or claiming capabilities that are not implemented.
+
+### 21.4 Recommended Boss pipeline and contracts
+
+Use this order:
+
+```text
+User request + selected media context
+    -> deterministic intent fast path
+    -> Boss reasoning only when needed
+    -> typed TaskPlan
+    -> capability/schema/access validation
+    -> risk + approval + remote-consent checks
+    -> dependency-aware scheduler
+    -> specialist adapter
+    -> existing native processor/provider
+    -> postcondition verifier
+    -> preview/review/commit
+    -> one consolidated Boss response
+```
+
+The Boss should own intent resolution, plan construction, delegation and truthful user communication. It must not choose arbitrary file paths, invent tools, call provider SDKs, alter MediaStore directly or mark a task complete without evidence. Specialists should be bounded executors with no authority to expand their own tools or permissions.
+
+A plan step should carry at least: plan ID, step ID, capability ID/version, typed arguments, opaque target references, dependency IDs, risk/effect class, execution preference, approval binding, idempotency key, deadline/retry policy and an explicit postcondition. A result should carry: status (succeeded, partial, failed, cancelled, interrupted, awaiting review), typed output references, side-effect classification, verifier evidence, retryability and a bounded user-safe message.
+
+Prefer opaque app-owned media references in model-facing contracts over raw content URIs. Resolve them to actual URIs only inside trusted Kotlin handlers after rechecking current access. This reduces URI exposure to the model and prevents the model from becoming the authority for choosing arbitrary media paths.
+
+### 21.5 Approval binding and safe recovery
+
+The current AgentEditJobRepository.recordCloudApproval stores a timestamp and markProcessing checks that a required timestamp exists. The generic routing policy accepts a per-job consent boolean. Those are useful current safeguards, but a multi-step delegated pipeline should bind approval to the exact effect, not only to a job ID or timestamp.
+
+For remote processing, bind a short-lived one-use approval to:
+- operation and provider ID;
+- exact source media reference(s) and a content/version digest;
+- reviewed mask/selection digest and relevant processing parameters;
+- maximum upload bytes and expected output contract;
+- plan/step version and expiry.
+
+Invalidate it if the source, mask, selected items, provider, operation or parameters change. Keep remote-media consent distinct from approving a local edit, and never fall back remotely after local failure without a new explicit consent decision.
+
+For recovery, keep the current “interrupted, do not replay blindly” policy. If a step ledger is added, distinguish: not started; claimed but effect not known; effect started; output discovered; output verified; committed. After process death, reconcile known output/provider job IDs first. Resume only operations proven idempotent with stable inputs and a durable idempotency key. An external upload, paid inference request, trash operation or MediaStore publication with unknown outcome must pause for reconciliation or user review—never be repeated merely because a coroutine or process died.
+
+Reuse operation_jobs as the parent operation record and agent_edit_jobs for edit lineage. Add a specialist-step table only after the TaskPlan contract and v21 migration review are complete; do not create duplicate job histories or automatically bump Room just to fit the diagram.
+
+### 21.6 Performance, concurrency and Android lifecycle
+
+- **Avoid LLM fan-out.** A 0.8B CPU model with a 2K context budget is not a suitable basis for six simultaneous reasoning agents. Use one Boss model call for an ambiguous/composite plan; use deterministic handlers for execution. For multi-domain work, parallelize only independent read-only or low-memory preparation steps.
+- **Centralize resource admission.** Before starting local inference, account for model residency, available RAM/app heap, CPU/GPU/NNAPI use, thermal state, battery, bitmap sizes, video frame buffers and storage I/O. Serialize memory-heavy inference and video export on constrained devices. Hashing/metadata lookups may be batched in the background. Never let multiple specialists independently load competing models.
+- **Fence late results.** Associate every run and step with a generation/version token. Cancellation or superseding a request must prevent an old callback from updating a newer UI state, committing an output or sending stale tool results into the active conversation.
+- **Do not make WorkManager the universal executor.** Aura currently uses WorkManager for model downloads. Long-running WorkManager workers still rely on JobScheduler and can consume app job quota on Android 16; user-initiated data transfer jobs are an option for user-started large uploads/downloads. For long media conversion, evaluate the mediaProcessing foreground-service type (Android 15+) and its time limit rather than automatically wrapping every job in a long-running worker. Choose per job type and API-level behavior, declare required service type/permission, surface progress/cancel, and test interruption. See [long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running), [user-initiated data transfer](https://developer.android.com/develop/background-work/background-tasks/uidt) and [foreground-service types](https://developer.android.com/develop/background-work/services/fgs/service-types).
+
+### 21.7 Additional design patterns from reference implementations
+
+Use these as patterns, not code-import instructions:
+
+- [Android Agent Harness](https://github.com/susyimes/android-agent-harness): exact-effect approval bound to target/argument hash/evidence/expiry, bounded run lifecycle, late-result fences and deterministic trace validation. Strong reference for the policy and task-control plane.
+- [ClosePaw](https://github.com/imoonkey/closepaw): semantic target resolution distinguishes “not found” from “ambiguous”; post-action observation and bounded loop detection are useful for UI automation. Aura should borrow the principle of ambiguity-safe media resolution, not add screenshot-driven tapping to native gallery workflows.
+- [RelayAgent](https://github.com/ShadowNearby/RelayAgent): capability cards, plan validation/repair and capability-based routing support a schema-first design. Aura should implement its registry as trusted Kotlin metadata first, not remote YAML scripts.
+- [Mobilerun Agents](https://github.com/droidrun/mobilerun-agents): planner/executor separation, explicit step budgets, isolated subgoal context and progress guards reinforce the bounded-plan design.
+- [PalmClaw](https://github.com/ModalityDance/PalmClaw): useful on-device session/context/skill/subagent patterns, but its AGPL-3.0 license is a material restriction; do not copy implementation code without a deliberate legal decision.
+- [Ghost in the Droid](https://github.com/ghost-in-the-droid/android-agent): state probes, skill preconditions/postconditions and hard-vs-soft skill boundaries are useful concepts. Its MIT license does not remove the need to review provenance and third-party dependencies.
+
+### 21.8 Revised priority order and measurable acceptance
+
+**P0 — correctness before delegation**
+1. Correct the search_media tool description so it promises metadata matching only; do not advertise semantic visual search yet.
+2. Freeze typed capability/request/result contracts and a single canonical result envelope, preserving legacy ToolResponse behavior during migration.
+3. Add exact-effect approval binding for external media processing and prove that changed media/mask/provider/parameters invalidate approval.
+4. Verify the dispatcher, sanitizer, native response and legacy continuation tests on the exact main SHA; add an integration test for the user-visible editor/preview/commit lifecycle.
+5. Define a small representative evaluation suite for every existing tool and record baseline latency, error and memory metrics before changing routing.
+
+**P1 — first vertical slice**
+1. Add the Boss plan compiler and static capability registry; deterministic routes bypass the LLM.
+2. Persist a parent operation plus specialist steps only where actual multi-step work requires it; maintain no-blind-replay recovery.
+3. Deliver Image and Video capability packages around the current editors/processors, with visible per-step progress and verified output review.
+4. Keep the single current local reasoning model and current engine runtimes.
+
+**P2 — expand only on demonstrated product need**
+1. Integrate People and face-group review under the same capability contract.
+2. Build cross-modal Sequence & Storytelling only after timeline/storyboard/export requirements are designed and test data exists.
+3. Add a deterministic Provider Manager/control plane with truthful configured/authenticated/reachable/quota states.
+4. Add semantic visual search only after a real local caption/embedding index and labelled retrieval evaluation exist.
+
+Acceptance must include: zero unapproved remote transfers; zero original-file overwrites; zero permanent deletions through Agent tools; every terminal success backed by a task-specific verifier; no duplicate paid/remote/destructive effect after interruption; exact tool/argument/target accuracy on a labelled task set; p50/p95 per-stage latency; cold/warm model load time; PSS/peak native memory; thermal/battery behavior; cancellation latency; and UI frame-time measurements on the actual target device. Keep the existing 95%-within-16-ms scrolling gate, but do not treat emulator evidence as physical-device acceptance. Set numerical latency and memory limits only after measuring the target-device baseline.
+
+---
+
+**Revalidation conclusion:** the overall direction is sound, but implementation should be framed as a deterministic, capability-driven Boss orchestrator with a few bounded domain executors—not six autonomous LLMs. Current main already contains more of the safety and action pipeline than the original gap list implied. The next highest-value work is typed contracts, exact approval binding, plan/step durability, honest capability descriptions and measured resource scheduling. Do those before adding Storytelling or more agent instances.
