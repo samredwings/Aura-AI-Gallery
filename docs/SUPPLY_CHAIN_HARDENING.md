@@ -8,7 +8,7 @@ Labels: **Finding** = observed in source or a real scanner/build result; **Imple
 
 The AURA-12 controls described below are merged on `main` at `279c326cc26be91660c98c2781c697b60b45fc00`. Supply-chain run #9 passed its exact-SHA policy/evidence tests, strict Gradle dependency verification, CycloneDX generation, license extraction and OSV scan. The Android run #719 also passed on that same commit, including the Room v21 schema gate and API 35/34/36 emulator instrumentation.
 
-The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records remain documented for explicit triage. Dependency locking and reviewed lockfiles remain a separate unimplemented follow-up.
+The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records remain documented for explicit triage. Gradle dependency locking is now enabled for all app configurations and generated lockfiles are checked in; see the validation note below.
 
 ## Repository and toolchain findings
 
@@ -23,7 +23,7 @@ The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 3
 | Java | JDK 21 in CI; bytecode target 17 | Confirmed by current workflow/build configuration. |
 | Dependency repositories | `google()`, `mavenCentral()`; plugin repos include Gradle Plugin Portal | Repositories are centralized in settings. |
 | Extra R8 source | `com.android.tools:r8:9.1.29` from Google's R8 release Maven URL in `settings.gradle.kts` | Buildscript classpath is outside the standard project dependency graph; it needs explicit artifact verification. |
-| Lockfiles | No Gradle lockfiles at the inspected source | Dependency locking is not yet enabled/committed. |
+| Lockfiles | `app/gradle.lockfile` and `settings-gradle.lockfile` generated on 24 December 2026 | All app configurations are locked; strict Android and CycloneDX validation passed locally. |
 | Existing Actions controls | `contents: read` at workflow level; release job scopes `contents: write`; third-party actions use full SHA refs | Preserved; new workflow pins all new action references. |
 
 `app/build.gradle.kts` downloads the NCNN archive and the local model assets during build. Those inputs are checked against SHA-256 values in the existing build script. The SFace model URL references a moving `resolve/main` ref, but the checksum causes changed content to fail rather than be silently accepted. This is integrity protection, not publisher identity verification.
@@ -106,9 +106,11 @@ The resolved SBOM produced 389 unique third-party Maven coordinates in the extra
 
 The full action set is checked by the existing `tools/test_workflow_action_pins.py`. New actions in this workflow use immutable 40-character commit SHAs.
 
-## Dependency locking — recommended follow-up, not represented as done
+## Dependency locking — implemented on 24 December 2026
 
-No lockfile was present in the inspected source and no `dependencyLocking { lockAllConfigurations() }` declaration was added in this work. Gradle dependency locking is appropriate to make resolved versions reproducible across builds, but should be enabled deliberately for the app's resolvable configurations and reviewed with Compose BOM, Android variants, KSP/Hilt processor configurations and test toolchains. Gradle's project dependency locking does not automatically cover the `pluginManagement.buildscript` R8 classpath; SHA-256 verification metadata is still required for that classpath. A follow-up should add lock configuration in the Gradle build owner’s scope, generate lockfiles using `--write-locks`, run the full Android workflow and review lock diffs. Do not claim this has been completed by the verification metadata file.
+The app module now enables `dependencyLocking { lockAllConfigurations() }` and commits Gradle-generated `app/gradle.lockfile` plus `settings-gradle.lockfile`. The app lock state covers Android debug/release, unit/instrumentation tests, KSP/Hilt processor paths and Android tooling configurations observed during the full dependency report. The release runtime lock entries pin Guava `33.7.2-android` and protobuf-javalite `4.27.5`; aggregate SBOM-only Netty coordinates remain confined to Android test-platform tooling configurations in the generated lockfile, not the app release runtime classpath.
+
+Strict validation on the exact working tree passed `:app:check`, debug/release unit tests, lint, Roborazzi visual verification, universal debug APK, minified release APK and AAB assembly using the generated locks and SHA-256 verification metadata. The strict CycloneDX `cyclonedxBom` task also passed with the pinned init script. The pluginManagement/buildscript R8 classpath is not governed by project dependency locking; the existing SHA-256 verification metadata remains necessary for that classpath. New or changed dependency graphs must regenerate and review the lockfiles with `--write-locks`, then pass exact-SHA CI.
 
 ## Primary sources checked on 23 December 2026
 
@@ -133,7 +135,7 @@ No lockfile was present in the inspected source and no `dependencyLocking { lock
 | OSV scan against exact SBOM | locally executed; findings recorded above; triage open |
 | License-map extraction | locally executed; named/unknown metadata requires review |
 | Gradle SHA-256 verification metadata | generated; strict app checks and strict SBOM task passed locally |
-| Gradle dependency locking | not implemented; follow-up proposed |
+| Gradle dependency locking | implemented for all app configurations; local strict Android and CycloneDX validation passed; exact-SHA CI pending |
 | Policy/evidence/gfxinfo unit tests | local pass (see integration status report) |
 | GitHub dependency-review and new workflow | implemented in candidate; post-integration Actions run pending |
 | Signed release, SBOM attestation/provenance | not run; external/release-owner gate |

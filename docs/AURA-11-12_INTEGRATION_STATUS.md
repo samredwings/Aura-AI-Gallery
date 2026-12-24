@@ -1,14 +1,14 @@
 # AURA-11 / AURA-12 integration status
 
-**Date:** 24 December 2026  
-**Repository:** `samredwings/Aura-AI-Gallery`  
-**Current main source:** `279c326cc26be91660c98c2781c697b60b45fc00`  
-**Scope:** Perplexity handoff AURA-11 and AURA-12. PR [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) merged this integration into `main` as commit `279c326cc26be91660c98c2781c697b60b45fc00`. Android run [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain run [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) both passed on that exact SHA. The generated 423,255-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
+**Date:** 24 December 2026
+**Repository:** `samredwings/Aura-AI-Gallery`
+**AURA-11/AURA-12 integration commit:** `279c326cc26be91660c98c2781c697b60b45fc00`
+**Scope:** Perplexity handoff AURA-11 and AURA-12 plus the 24 December dependency-locking follow-up. The AURA-11/AURA-12 integration was merged by PR [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) at `279c326cc26be91660c98c2781c697b60b45fc00`; Android run [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain run [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) passed on that historical integration SHA. The pre-lock follow-up base `8615f3c438ef8f6e86d3ead9633570d12d81510e` has Android run [#817](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51479571537) pending and supply-chain run [#107](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51479571468) passed. The generated 423,255-byte `gradle/verification-metadata.xml` is stored compressed at `gradle/verification-metadata.xml.gz`; a helper verifies the archive and restored XML SHA-256 before strict Gradle tasks.
 
 ## Summary
 
 - AURA-11: the physical-device acceptance protocol, device snapshot capture, raw gfxinfo framestats percentile analyzer, evidence schema and strict evidence validator are merged. Their automated tests passed in supply-chain run #9. Physical-device and other external acceptance remain **not run**.
-- AURA-12: strict Gradle dependency verification metadata, resolved CycloneDX SBOM generation, OSV scanning, conservative license map, delta-aware policy checks and the least-privilege dependency workflow are merged. The exact-main supply-chain workflow passed; its aggregate scan still reports 84 package/version findings requiring configuration and reachability triage.
+- AURA-12: strict Gradle dependency verification metadata, resolved CycloneDX SBOM generation, OSV scanning, conservative license map, delta-aware policy checks and the least-privilege dependency workflow are merged. Gradle dependency locking is now enabled for all app configurations with generated app/settings lockfiles; strict Android and CycloneDX local validation passed on the follow-up working tree. The aggregate scan still reports 84 package/version findings requiring configuration and reachability triage.
 - PR #27 also updates Android CI with a checksum-verified retry for the pinned SFace model fetch and updates Room schema verification/upload from v20 to v21.
 - No API token, keystore, signing credential, R8 mapping or private user media is included.
 
@@ -72,7 +72,7 @@ The workflow deliberately treats the current main findings as baseline evidence.
 3. Live Hugging Face image/video; live Colab GPU; ONNX outbound traffic capture.
 4. TalkBack/accessibility; install/update; encrypted backup/restore on a second device.
 5. Signed APK/AAB verification with the authorized release key owner; R8 mapping remains private.
-6. Gradle dependency locking and reviewed lockfiles (proposed but not implemented).
+6. Gradle dependency locking is now implemented for all app configurations; generated app/settings lockfiles passed strict local Android and CycloneDX validation. Exact-SHA GitHub CI for this follow-up is pending.
 7. Exact-main Android run #719 and supply-chain run #9 passed on merged SHA `279c326cc26be91660c98c2781c697b60b45fc00`; continue to require exact-SHA CI after each later main commit.
 
 ## Integration constraint

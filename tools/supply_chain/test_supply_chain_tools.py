@@ -141,6 +141,28 @@ class SupplyChainPolicyTests(unittest.TestCase):
         self.assertEqual(bom["bomFormat"], "CycloneDX")
         self.assertEqual(bom, g.build(ROOT / "gradle/libs.versions.toml", "sha", True))
 
+    def test_gradle_dependency_locking_covers_android_runtime_versions(self):
+        build = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn("dependencyLocking {", build)
+        self.assertIn("lockAllConfigurations()", build)
+
+        lockfile = ROOT / "app/gradle.lockfile"
+        self.assertTrue(lockfile.is_file(), "app Gradle dependency lockfile must be committed")
+        entries = {
+            line.split("=", 1)[0]: line.split("=", 1)[1]
+            for line in lockfile.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#") and "=" in line
+        }
+        guava = "com.google.guava:guava:33.7.2-android"
+        protobuf = "com.google.protobuf:protobuf-javalite:4.27.5"
+        self.assertIn(guava, entries)
+        self.assertIn(protobuf, entries)
+        self.assertIn("releaseRuntimeClasspath", entries[guava])
+        self.assertIn("releaseRuntimeClasspath", entries[protobuf])
+
+        settings_lockfile = ROOT / "settings-gradle.lockfile"
+        self.assertTrue(settings_lockfile.is_file(), "Gradle settings lock state must be committed")
+
     def test_verification_metadata_covers_artifacts_seen_on_ci_runners(self):
         namespace = {"gradle": "https://schema.gradle.org/dependency-verification"}
         with gzip.open(ROOT / "gradle/verification-metadata.xml.gz", "rb") as metadata:

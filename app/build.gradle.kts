@@ -15,6 +15,10 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 val githubRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toLongOrNull()?.takeIf { it > 0L }
 val resolvedRunNumber = githubRunNumber ?: 1L
 val generatedVersionCode = (resolvedRunNumber.coerceAtMost(Int.MAX_VALUE.toLong() - 1_000L) + 1_000L).toInt()
