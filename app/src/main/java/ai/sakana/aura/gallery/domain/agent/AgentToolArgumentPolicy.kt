@@ -33,13 +33,29 @@ object AgentToolArgumentPolicy {
                 value.length > MAX_TEXT_LENGTH || value.any { it.code < 0x20 }
             }) return "Argument value is too long or contains control characters."
 
+        val mediaRef = arguments["media_ref"]
+        if (mediaRef != null && !Regex("mref_[a-f0-9]{32}").matches(mediaRef)) {
+            return "Invalid opaque media reference."
+        }
+
         val missing = requiredArguments[tool].orEmpty().firstOrNull { arguments[it].isNullOrBlank() }
         if (missing != null) return "A required argument is missing."
 
         return when (tool) {
             "navigate" -> if (arguments.getValue("screen").trim().lowercase() in supportedScreens) null else "Unsupported destination."
             "search_media" -> enumError(arguments["media_type"], setOf("photo", "video", "all"))
-            "open_latest_media" -> enumError(arguments["media_type"], setOf("photo", "video"))
+            "open_latest_media" -> {
+                val mediaTypeError = enumError(arguments["media_type"], setOf("photo", "video"))
+                when {
+                    mediaTypeError != null -> mediaTypeError
+                    arguments["media_ref"].isNullOrBlank() && arguments["query"].isNullOrBlank() -> "A media reference or query is required."
+                    else -> null
+                }
+            }
+            "open_ai_erase", "open_tone_editor", "open_video_editor", "move_media_to_trash" ->
+                if (arguments["media_ref"].isNullOrBlank() && arguments["query"].isNullOrBlank()) {
+                    "A media reference or query is required."
+                } else null
             "analyze_library" -> enumError(arguments["destination"], setOf("people", "ai_sets", "sets"))
             "scan_duplicates" -> enumError(arguments["mode"], setOf("exact", "similar"))
             "save_continuation_set" -> {
