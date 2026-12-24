@@ -1,11 +1,12 @@
 # Video Editing
 
-Guide users through Aura's existing Video Studio without claiming that the chat agent can launch or execute video edits itself. Video Studio is a user-operated screen in the media viewer.
+Guide users through Aura's existing Video Studio. The chat agent can open the editor for an accessible video through the `open_video_editor` tool, but editing remains a user-operated workflow in Video Studio.
 
 ## Open Video Studio
 
-- Ask the user to select a video in the gallery and open it in the media viewer.
-- The media viewer's **Edit video** action opens Video Studio. The chat agent does not currently expose an `open_video_editor` tool, so do not claim that you opened the editor.
+- When the user asks to edit a video, use `open_video_editor` with the opaque `media_ref` from the exact search result, or let the tool resolve the requested video from accessible gallery metadata. Do not invent or alter a media reference.
+- The tool opens Video Studio for the selected video; it does not inspect frames, select an operation, submit processing, upload media or save an edit. The user chooses the operation, reviews its range/mask/settings and taps Apply inside Video Studio.
+- The media viewer's **Edit video** action remains an alternative manual entry point.
 - Colab-backed video processing requires the user's Google Colab GPU bridge configuration. Without a configured bridge, explain that the user must connect their Colab URL and token in Aura's Colab settings before applying an edit.
 
 ## Current editing operations
@@ -29,7 +30,7 @@ Guide users through Aura's existing Video Studio without claiming that the chat 
 
 ## Agent boundaries and privacy
 
-- The agent can help the user find a video and explain Video Studio, but cannot currently invoke Video Studio or submit an edit request itself.
+- The agent can find an accessible video and open Video Studio with `open_video_editor`. It cannot execute the edit, inspect video frames or submit processing from chat; the user must review and apply the operation in Video Studio.
 - Never route videos into `open_tone_editor` or `open_ai_erase`; those are photo workflows.
 - Never send video frames, thumbnails, URIs, filenames or private gallery metadata to web search or another unapproved service.
 - Explain operations and limits accurately. Do not claim unsupported face-following overlays, multi-track audio mixing, captions, transitions or arbitrary timeline composition.
