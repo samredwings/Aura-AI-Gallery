@@ -68,29 +68,8 @@ Supply-chain run [#173](https://github.com/samredwings/Aura-AI-Gallery/actions/r
 
 CI uploaded universal and ARM64 **debug** APK artifacts. These are debug-key builds and are not established as update-compatible with an APK installed using a different signing key. The minified release APK/AAB were build- and contract-verified in CI; this is not a signed store release or proof that the protected production signing key was used.
 
-## Remaining Release 1 acceptance work
 
-- Physical-device acceptance: interactive permission grants/revocation, real-device memory/latency/thermal measurements, process-death behavior, plan progress, editor handoff, and rejection of changed/expired remote-consent payloads.
-- Live-provider acceptance: execute the consent-bound Colab path and verify upload, failure, cancellation and result-import behavior against a real configured service. Do not infer this from emulator tests.
-- Signed-release acceptance: verify the actual production signing configuration and install/update compatibility with the previously distributed app. No production signing key or signed store-ready APK is claimed here.
-
-The CI compile, lint, unit, schema/migration and emulator instrumentation gates are now green for the source checkpoint above. Physical-device, live-provider and production-signing gates remain open. Deferred scope remains separate: specialist LLMs, parallel agents, new image/video capabilities, semantic visual search, Storytelling, provider-manager UI, new runtimes and Room v22.
-
-
-## Final exact-main CI verification — 24 December 2026
-
-This section supersedes the earlier “CI pending / Android tests not run” statements above. Those statements describe the earlier audit checkpoint, not the current source.
-
-**Verified source SHA:** `a4e8d5d68541dbb7bf93e849dd3e0084bbc779e3`  
-**Source commit:** [test(agent): align fixtures with opaque media refs](https://github.com/samredwings/Aura-AI-Gallery/commit/a4e8d5d68541dbb7bf93e849dd3e0084bbc779e3)
-
-- **Android verification:** [run #883](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567) — passed.
-- **Supply-chain verification:** [run #173](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905243) — passed.
-- The Android verify job passed `:app:check`, debug/release unit tests, lint, Compose/Robo­razzi visual-baseline verification, debug packaging, minified release APK/AAB build and verification, generated version validation, Room schema v21 checks and Room migration instrumentation.
-- Android emulator instrumentation passed on **API 34** and **API 36**. These are emulator results, not physical-handset acceptance.
-- The opaque media-reference change is included: model-facing search and continuation results use `media_ref` tokens rather than raw `content://` URIs. The updated contract fixtures and associated parser/sanitizer tests passed in this exact-main verification.
-
-### Build artifacts from run #883
+### Downloadable artifacts from Android run #883
 
 | Artifact | Size | Download |
 |---|---:|---|
@@ -98,20 +77,21 @@ This section supersedes the earlier “CI pending / Android tests not run” sta
 | ARM64 debug APK archive | 89,658,365 bytes | [GitHub artifact](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567/artifacts/17740224378) |
 | Room schema v21 archive | 4,874 bytes | [GitHub artifact](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567/artifacts/17739829872) |
 
-The recorded SHA-256 values below are for the uploaded **artifact ZIP archives**, not standalone APK files:
+SHA-256 values below cover the uploaded **artifact ZIP archives**, not the standalone APK bytes:
 
 - Universal debug archive: `e7dba6ca39787491af18679c5d9b64b15e26bcdcc948a895c051254b9c069800`
 - ARM64 debug archive: `0ef3d4ec1b28abf1d90af74f5f32fb24a8b68718e778997b4c78560ea81539c1`
 
-The workflow verified the minified release APK and Android App Bundle, but it did not publish them as downloadable artifacts in this run. The two downloadable packages above are **debug** builds. No claim is made that they use the user's previously installed APK's signing identity.
+The downloadable APKs are debug builds and are not established as update-compatible with an APK signed by a different key. CI built and contract-verified the minified release APK/AAB, but did not publish those release packages or prove use of the protected production signing key.
 
-### Remaining acceptance gates
+### Supply-chain baseline note
 
-1. **Physical handset:** not verified. The Android API 34/36 jobs are emulators. The ATL sandbox could not be started in this session because the account had no compute credit; therefore no connected physical device or real-device interaction result is claimed.
-2. **Live provider flows:** Colab upload/processing and Hugging Face/Fal generation still need a credentialed end-to-end smoke test. Contract tests are not a live-provider test.
-3. **Installed-app upgrade/signature:** the previously installed APK's signing certificate/keystore has not been matched against these debug artifacts. A store-ready signed upgrade test remains open.
-4. **Aggregate dependency findings:** the latest OSV scan completed and uploaded evidence, but a green scan job is not a zero-vulnerability claim. The normalized aggregate SBOM reported 84 package/version records. The repository's supply-chain baseline documents these as aggregate configuration findings (not proof that every record ships in or is reachable from the release APK); the CRITICAL/HIGH baseline needs ongoing dependency-configuration triage and new PR-introduced CRITICAL/HIGH findings remain policy-blocking.
+The exact-main supply-chain run completed successfully and uploaded its SBOM/license/OSV evidence. The normalized aggregate SBOM reported **84 package/version records**. The repository's baseline inventory records these as 2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW records. They are aggregate resolved-configuration findings, not proof that every component ships in or is runtime-reachable from the release APK. The successful main-branch inventory job is not a claim of zero vulnerabilities; the configured policy blocks new PR-introduced CRITICAL/HIGH findings.
 
-### Release 1 conclusion
+## Remaining Release 1 acceptance work
 
-The Release 1 **source implementation and exact-main Android CI gates are verified** on the SHA above. Release 1 is not yet handset/provider/release-signature accepted. The Boss model is still one local Qwen planner over deterministic Kotlin orchestration: specialist sub-agent LLMs, parallel-agent execution and the deferred feature list remain out of this release.
+- Physical-device acceptance: interactive permission grants/revocation, real-device memory/latency/thermal measurements, process-death behavior, plan progress, editor handoff, and rejection of changed/expired remote-consent payloads.
+- Live-provider acceptance: execute the consent-bound Colab path and verify upload, failure, cancellation and result-import behavior against a real configured service. Do not infer this from emulator tests.
+- Signed-release acceptance: verify the actual production signing configuration and install/update compatibility with the previously distributed app. No production signing key or signed store-ready APK is claimed here.
+
+The CI compile, lint, unit, schema/migration and emulator instrumentation gates are now green for the source checkpoint above. Physical-device, live-provider and production-signing gates remain open. Deferred scope remains separate: specialist LLMs, parallel agents, new image/video capabilities, semantic visual search, Storytelling, provider-manager UI, new runtimes and Room v22.
