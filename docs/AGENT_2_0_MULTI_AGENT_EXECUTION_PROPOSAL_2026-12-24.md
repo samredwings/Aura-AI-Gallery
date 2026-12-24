@@ -1,6 +1,6 @@
 # Aura Agent 2.0: corrected execution proposal
 
-**Date:** 24 December 2026. **Status:** Release 1 implementation in progress; see the validation report for implemented scope and verification state. Replaces the earlier draft in full.
+**Date:** 24 December 2026. **Status:** Release 1 implementation is committed and Android CI-verified on source checkpoint `a4e8d5d68541dbb7bf93e849dd3e0084bbc779e3` (Android run [#883](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567)); supply-chain run [#173](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905243) passed. Physical-device and live-provider acceptance remain open. Replaces the earlier draft in full.
 
 ## 1. Goal
 
