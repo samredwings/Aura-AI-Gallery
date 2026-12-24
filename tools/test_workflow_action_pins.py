@@ -29,7 +29,7 @@ class WorkflowActionPinTest(unittest.TestCase):
     def test_android_verification_concurrency_is_scoped_to_ref(self):
         text = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
         self.assertIn("group: ${{ github.workflow }}-${{ github.ref }}", text)
-        self.assertIn("cancel-in-progress: false", text)
+        self.assertIn("cancel-in-progress: true", text)
 
     def test_release_write_permission_is_job_scoped(self):
         text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
