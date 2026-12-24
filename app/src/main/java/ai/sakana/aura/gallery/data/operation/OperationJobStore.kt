@@ -50,13 +50,14 @@ data class OperationJob(
     val error: String? = null,
     val pendingOutputUri: String? = null,
     val publishedOutputUri: String? = null,
+    val agentSteps: List<AgentActionStep> = emptyList(),
 )
 
 
 internal object OperationJobRecovery {
     fun markInterrupted(existing: List<OperationJob>, nowEpochMillis: Long): List<OperationJob> = existing.map { job ->
         if (job.status.isTerminal) job else {
-            val outcomes = AgentActionOutcomeLedger.decode(job.error)
+            val outcomes = AgentActionOutcomeLedger.decode(job.error)?.markInterruptedByProcessDeath()
             job.copy(
                 status = OperationJobStatus.INTERRUPTED,
                 updatedAtEpochMillis = nowEpochMillis,
@@ -79,7 +80,7 @@ internal object OperationJobOutcomePolicy {
             updatedAtEpochMillis = nowEpochMillis,
             finishedAtEpochMillis = nowEpochMillis,
             message = message,
-            error = outcomes?.takeIf { it.totalCount > 0 }?.encode(),
+            error = outcomes?.takeIf { it.totalCount > 0 || it.steps.isNotEmpty() }?.encode(),
         )
     }
 }
@@ -164,6 +165,21 @@ class OperationJobStore @Inject constructor(
         )
     }
 
+    /** Appends a review-approved, ordered action plan to the existing schema-backed outcome ledger. */
+    fun appendAgentActionPlan(id: String, steps: List<AgentActionStep>) = update(id) { job ->
+        val ledger = AgentActionOutcomeLedger.decode(job.error) ?: AgentActionOutcomeLedger()
+        val offset = ledger.steps.size
+        val next = ledger.appendPlan(steps.map { step -> step.copy(sequence = step.sequence + offset) })
+        job.copy(error = next.encode(), message = next.summary())
+    }
+
+    /** Persists per-step progress before the dispatcher begins the next effect. */
+    fun updateAgentActionStep(id: String, actionId: String, status: AgentActionStepStatus, summary: String = "") = update(id) { job ->
+        val ledger = AgentActionOutcomeLedger.decode(job.error) ?: AgentActionOutcomeLedger()
+        val next = ledger.updateStep(actionId, status, summary)
+        job.copy(error = next.encode(), message = next.summary())
+    }
+
     /** Accumulates validated tool envelopes before the model continues to its next turn. */
     fun recordAgentActionResults(id: String, results: List<Pair<String, String>>) = update(id) { job ->
         val outcomes = (AgentActionOutcomeLedger.decode(job.error) ?: AgentActionOutcomeLedger()).plus(results)
@@ -178,7 +194,7 @@ class OperationJobStore @Inject constructor(
             progress = 100,
             finishedAtEpochMillis = System.currentTimeMillis(),
             message = message ?: outcomes.summary(),
-            error = outcomes.takeIf { it.failedCount > 0 }?.encode(),
+            error = outcomes.takeIf { it.failedCount > 0 || it.steps.isNotEmpty() }?.encode(),
         )
     }
 
@@ -296,6 +312,7 @@ class OperationJobStore @Inject constructor(
         startedAtEpochMillis = startedAtEpochMillis, finishedAtEpochMillis = finishedAtEpochMillis,
         progress = progress, sourceContentUri = sourceContentUri, message = message, error = error,
         pendingOutputUri = pendingOutputUri, publishedOutputUri = publishedOutputUri,
+        agentSteps = AgentActionOutcomeLedger.decode(error)?.steps.orEmpty(),
     )
 
     private companion object {
