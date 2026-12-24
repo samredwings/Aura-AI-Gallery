@@ -214,25 +214,24 @@ The Boss plan should be structured rather than free-form JSON embedded in a chat
 
 The displayed plan is a human-readable rendering of this structured object. A user approval must bind to the exact plan version being executed; changing the media, provider, operation or material parameters invalidates the prior approval.
 
-## 6. Six specialist domains
+## 6. Six specialist domains and task-level subagents
+
+The six domains below are ownership boundaries, not six giant agents. Image and Video work must be delegated further to task-specific subagents such as inpainting/removal, restoration/enhancement, face masking and video lighting. The authoritative task-level roster and current implementation status are in [§22 — AI task sub-agent architecture](#22-ai-task-sub-agent-architecture).
 
 ### MA-01 — Image Intelligence & Editing Specialist
 
-**Mission:** understand image-edit requests and route supported work to an appropriate image processor.
+**Mission:** own the image task family and dispatch to narrow image subagents. It must not be a single monolithic image agent that chooses arbitrary processors.
 
-Initial capabilities:
-- local AI Erase with reviewed masks using the existing LaMa ONNX path;
-- non-destructive tone edits, presets, crop/rotation and derivative export;
-- OCR-assisted text/watermark region suggestions, with user review;
-- image search and metadata-aware context resolution;
-- supported image generation through the existing provider adapter;
-- image result comparison, validation and version-history creation.
+Current task subagents/capabilities:
+- Image Removal & Inpainting: reviewed manual masks, OCR-assisted text/watermark region suggestions and the existing LaMa ONNX path; optional Colab GPU route only after separate per-job consent.
+- Basic Image Editing: deterministic tone edits, presets, freeform crop/rotation and non-destructive derivative/version export.
+- Image Search & Context: metadata-based matching and permission-filtered media resolution; this does not yet mean semantic visual search.
 
-Later capabilities, only after model/provider validation:
-- background removal;
-- image upscaling and enhancement;
-- image-to-image variation;
-- provider-backed inpainting and more advanced generative edits.
+Planned task subagents, gated by a real model/processor and quality tests:
+- Image Restoration: repair old/damaged/blurred photos with a declared restoration model and verifiable output contract.
+- Image Enhancement: denoise, sharpen, upscale or improve detail using separately evaluated operations; do not advertise still-image enhancement merely because Video Studio has enhancement operations.
+- Face Masking: generate reviewable pixel masks for face/skin/subject-specific editing. Current face detection and face-embedding grouping do not themselves provide a precise segmentation mask.
+- Background Removal and image-to-image variation, only after model/provider validation.
 
 Boundaries:
 - the specialist returns an edit plan; it cannot silently save over an original;
@@ -242,19 +241,18 @@ Boundaries:
 
 ### MA-02 — Video Intelligence & Editing Specialist
 
-**Mission:** plan and execute supported video operations through the existing Video Studio and verified video providers.
+**Mission:** own video task planning and delegate to operation-specific video subagents rather than one unrestricted video worker.
 
-Initial capabilities:
-- resolve and inspect accessible video references;
-- expose existing edit operations such as trim, crop/reframe, speed ramp and picture-in-picture only where the current processor contract supports them;
-- use existing Colab video-processing workflows where configured and approved;
-- produce a reviewable video output and save it as a separate derivative.
+Current task subagents/capabilities:
+- Video Lighting & Color: the current `LIGHT_FIX` operation, with frame-consistent correction; document the current processor honestly (OpenCV correction, not a learned relighting model).
+- Video Restore & Enhancement: the current `RESTORE`, `ENHANCE` and `UPSCALE` operation contracts, subject to the actual model/fallback selected by the bridge.
+- Video Masked Text Editing: current `TEXT_REMOVE` and `TEXT_REPLACE` operations with a reviewed mask and frame tracking.
+- Video Editing & Composition: current speed-ramp, soundtrack-replacement and picture-in-picture contracts where their preconditions are met.
 
-Later capabilities:
-- video enhancement/upscaling;
-- video inpainting/object removal;
-- image-to-video and video generation through verified provider APIs;
-- temporal scene continuity and multi-clip composition.
+Planned task subagents, gated by implementation and temporal-quality validation:
+- Video Object Inpainting/Removal beyond the currently declared text-removal/replacement operations;
+- Video Face Masking & Tracking for stable frame-to-frame masks;
+- additional generative video editing or multi-clip composition only after verified provider and export contracts.
 
 Boundaries:
 - image capability does not imply video capability;
@@ -1101,3 +1099,181 @@ Acceptance must include: zero unapproved remote transfers; zero original-file ov
 ---
 
 **Revalidation conclusion:** the overall direction is sound, but implementation should be framed as a deterministic, capability-driven Boss orchestrator with a few bounded domain executors—not six autonomous LLMs. Current main already contains more of the safety and action pipeline than the original gap list implied. The next highest-value work is typed contracts, exact approval binding, plan/step durability, honest capability descriptions and measured resource scheduling. Do those before adding Storytelling or more agent instances.
+
+
+---
+
+## 22. AI task sub-agent architecture
+
+This section makes the product intent explicit: **AI editing and enhancement work is performed by a specialist sub-agent, selected by the Boss for the exact task.** A broad Image Specialist or Video Specialist may own routing and lifecycle, but actual work is delegated to a narrower task sub-agent. Examples include Watermark Removal, Inpainting, Image Restoration, Image Enhancement, Face Masking, Video Lighting and Video Restore/Enhancement.
+
+### 22.1 Hierarchy
+
+```text
+User
+ |
+ v
+Aura Boss Agent
+(intent, clarify ambiguity, scope, plan, approvals, progress, final answer)
+ |
+ +--> Image task router
+ |      +--> Watermark / Text Removal sub-agent
+ |      +--> Object Removal / Inpainting sub-agent
+ |      +--> Image Restoration sub-agent
+ |      +--> Image Enhancement sub-agent
+ |      +--> Basic Image Editing sub-agent
+ |      +--> Face / Subject Masking sub-agent
+ |
+ +--> Video task router
+ |      +--> Video Lighting / Color sub-agent
+ |      +--> Video Restore / Enhancement sub-agent
+ |      +--> Video Masked Removal / Inpainting sub-agent
+ |      +--> Video Face Masking / Tracking sub-agent
+ |      +--> Video Editing / Composition sub-agent
+ |
+ +--> People & Recognition capability
+ |      +--> Face detection / embedding / reviewable grouping
+ |
+ +--> Gallery / Library capability
+        +--> Search, navigation, duplicate review, trash / restore
+
+Each task sub-agent
+   -> capability-specific Kotlin workflow
+   -> approved model/provider adapter
+   -> output verifier
+   -> preview/review
+   -> derivative commit (only after user confirmation)
+```
+
+The task router and task sub-agents are logical execution units, not a requirement to create a separate LiteRT-LM session for each one. Keep one Boss reasoning model initially. A sub-agent may call a specialist vision model, OCR model, segmentation model, inpainting model or media processor when the capability contract requires it. Such model inference is not another conversational agent. A specialist LLM is justified only if a benchmark shows that independent reasoning materially improves task quality enough to offset memory, latency and reliability costs.
+
+### 22.2 Task sub-agent roster and implementation truth
+
+| Sub-agent ID | Responsibility | Current Aura foundation | Status / boundary |
+|---|---|---|---|
+| `image.watermark_text_remove` | Detect text/watermark candidates, build/review mask and route to inpainting | OCR-assisted selection in AI Erase; `AiEraseRequestRules`; LaMa path | Partially implemented as AI Erase workflow; OCR regions are suggestions and require user review. |
+| `image.object_inpaint` | Remove an object/region using a reviewed mask and reconstruct only masked pixels | `AiEraseProcessor` uses local LaMa ONNX, context crop and masked compositing; optional Colab path | Existing AI Erase capability; user paints/reviews mask and saves a new derivative. Do not claim autonomous object detection for every object. |
+| `image.restore` | Restore damaged/old/blurred still photos | No verified still-image restoration task/model contract found in current Agent/AI Erase path | Planned specialist; requires a selected and licensed model, input/output limits, quality set and device test. |
+| `image.enhance` | Still-photo denoise, deblur, sharpen, detail recovery or upscale | Basic tone editing exists; current restore/enhance/upscale enum belongs to Video Studio | Planned still-image specialist; do not reuse video operation labels as proof of image capability. |
+| `image.basic_edit` | Crop, rotate, tone, presets and derivative/version handling | Existing non-destructive tone editing, crop geometry, export and version history | Current deterministic editing capability; the sub-agent should orchestrate the existing editor/renderer, not replace it. |
+| `image.face_mask` | Produce face/skin/subject pixel masks for selective editing, blur or inpainting | ML Kit face detection and SFace embeddings support detection/grouping, not a verified segmentation-mask editing pipeline | Planned. A face box/embedding is not a pixel-accurate mask; add a segmentation model and review controls first. |
+| `video.lighting_color` | Correct lighting/exposure/shadows/highlights consistently across frames | `VideoEditOperation.LIGHT_FIX` in Video Studio contract | Existing operation contract; current correction is OpenCV-based, not learned relighting. Validate flicker and color drift. |
+| `video.restore_enhance` | Restore, enhance and upscale video | `RESTORE`, `ENHANCE` and `UPSCALE` video operation contracts | Existing video workflow contract; runtime may select a model or a documented fallback. Validate actual output, not the operation label alone. |
+| `video.text_inpaint` | Remove or replace masked text in video frames | `TEXT_REMOVE` and `TEXT_REPLACE`, mask tracking and Colab bridge | Existing operation contract; it is not proof of general object removal or stable arbitrary face masks. |
+| `video.object_inpaint` | Remove arbitrary moving objects from video | No general object-removal operation in the current `VideoEditOperation` enum | Planned. Requires object mask propagation/tracking, occlusion/scene-cut handling and temporal artifact tests. |
+| `video.face_mask_track` | Detect/segment faces and keep masks stable across frames | Current face detection/identity grouping is a separate local people workflow; no verified editor mask-tracking capability | Planned. Do not treat identity embeddings as a segmentation or tracking mask. |
+| `video.edit_compose` | Speed ramp, soundtrack replacement and picture-in-picture | Current Video Studio contracts | Existing deterministic edit family; media synchronization and export checks remain mandatory. |
+| `people.face_recognition` | Detect faces, create embeddings and suggest repeated-person groups | ML Kit + SFace/ONNX with reviewable People groups | Current local recognition workflow; separate from `image.face_mask` and `video.face_mask_track`. |
+
+This table is the capability truth source for Agent 2.0 planning. A task may be labelled “existing operation contract” without being labelled “fully accepted quality.” Real-device, live-provider and labelled-quality gates remain independent.
+
+### 22.3 How delegation should work
+
+1. **Boss intent classification:** identify medium (image/video), selected media scope, requested effect and constraints. Resolve ambiguous targets or effects with the user before dispatch.
+2. **Capability matching:** query a trusted, compiled registry. Match the exact operation, media type, mask requirements, model/provider availability, device eligibility and offline/remote preference.
+3. **Task sub-agent selection:** choose one specialist sub-agent per operation family. If multiple operations are requested, produce ordered steps or a dependency graph rather than one vague “edit media” command.
+4. **Sub-agent preflight:** validate source URI ownership/access, dimensions/duration, codec/MIME type, mask coordinates, supported operation and resource budget. A sub-agent cannot widen its own permissions or switch to an unregistered provider.
+5. **Model/provider selection:** the sub-agent asks the deterministic provider registry for a compatible execution adapter. Local is preferred according to the user's routing setting; remote execution requires separate, exact, per-job consent.
+6. **Execute and verify:** run the bounded Kotlin workflow and model/media processor; validate output using task-specific postconditions before presenting success.
+7. **Review and refine:** show source/result comparison, editable mask or parameters, warnings and model/provider provenance. The user can refine, discard or approve saving.
+8. **Commit:** save a new derivative/version and link it to the source. The original remains untouched.
+9. **Boss aggregation:** report each requested subtask as completed, partially completed, blocked or failed. Never translate “editor opened” or “model returned bytes” into “edit saved.”
+
+### 22.4 Example: watermark removal
+
+```text
+User: "Remove the watermark from this photo"
+  -> Boss resolves the current selected photo and intent
+  -> image.watermark_text_remove
+       -> local OCR proposes text/watermark regions
+       -> user reviews / adjusts the mask
+       -> image.object_inpaint (shared inpainting executor)
+            -> local LaMa OR user-selected Colab GPU
+            -> validate dimensions and mask/source alignment
+            -> composite generated pixels only inside the mask
+       -> preview against original
+       -> user confirms Save as Copy
+  -> Boss reports saved derivative and source preserved
+```
+
+The watermark/text detector and inpainting executor should be separate capabilities because detection creates a proposed mask, while inpainting changes pixels. This allows manual brush masks, OCR masks and future segmentation masks to share one reviewed inpainting pipeline without conflating detection and editing.
+
+### 22.5 Example: face masking and selective editing
+
+```text
+User: "Mask the face and brighten it"
+  -> Boss resolves the selected photo and asks whether "mask" means a selective edit region if ambiguous
+  -> image.face_mask
+       -> local face detector proposes candidate region
+       -> segmentation model creates a pixel mask (planned capability)
+       -> user reviews/refines mask edges
+  -> image.basic_edit OR image.enhance (depending on requested operation)
+       -> apply only inside approved mask
+       -> validate no pixels outside the intended region changed beyond tolerance
+  -> preview / save derivative
+```
+
+Do not reuse SFace identity embeddings to generate pixel masks. Identity grouping and spatial segmentation solve different problems. If the user means privacy masking (blur/cover) rather than selective enhancement, dispatch a distinct operation under the face-mask capability and make the chosen effect visible before commit.
+
+### 22.6 Example: video lighting
+
+```text
+User: "Improve the lighting in this video"
+  -> Boss resolves selected video and requested range
+  -> video.lighting_color
+       -> inspect metadata, rotation, duration and stream layout
+       -> run current LIGHT_FIX correction (or compatible provider)
+       -> check frame-to-frame flicker, exposure/color consistency,
+          audio preservation/sync, codec and output playback
+       -> preview
+       -> user saves a new video derivative
+  -> Boss reports the actual correction path and any limitations
+```
+
+### 22.7 Sub-agent contract
+
+Each task sub-agent must have a versioned, narrow contract:
+
+- **Identity:** stable sub-agent ID, capability version and supported media type(s).
+- **Inputs:** opaque app-owned media references, requested operation, validated parameters, optional reviewed mask reference and constraints. Raw content URIs are resolved only in trusted Kotlin code.
+- **Preconditions:** permission/access, model readiness, media bounds, required mask, provider capability and available resource budget.
+- **Authority:** only the tools and providers explicitly listed for that sub-agent; no permission escalation, generic shell, arbitrary network access or recursive agent spawning.
+- **Execution:** deterministic workflow stages, model adapter(s), cancellation points and bounded resource estimates.
+- **Approval:** exact operation/target/parameter binding; remote-media consent remains a separate one-use approval.
+- **Postconditions:** task-specific output evidence (e.g. image decodes, matching dimensions, correct duration/audio streams, expected mask region, output file exists, source remains unchanged).
+- **Result:** typed status, output reference(s), verifier evidence, warnings, provider/model/version, retryability and user-safe summary.
+- **Lifecycle:** timeout, cancellation, cleanup, idempotency and interruption reconciliation.
+
+The sub-agent may use an LLM/VLM internally only when its contract explicitly permits it and the model is selected by the trusted registry. It must not rewrite the user's request or independently approve a destructive, external or save operation.
+
+### 22.8 Scheduling and cost control
+
+- Instantiate only the selected task sub-agent(s), not the entire roster for every prompt.
+- Keep planning to one Boss call where possible; the task executor should not ask an LLM to repeat deterministic steps.
+- Run OCR and metadata preflight before loading a large inpainting/restoration model.
+- Run independent lightweight analysis in parallel only within the shared scheduler budget.
+- Serialize high-memory work such as LaMa inference, large image enhancement and video decoding/export on constrained devices.
+- Reuse model sessions only when model/runtime contracts allow safe reuse; unload under memory pressure and after the configured idle window.
+- Do not load Qwen, LaMa, face segmentation and video models simultaneously merely because several sub-agents exist.
+- Record p50/p95 latency, peak PSS/native heap, thermal/battery impact, output-quality score and failure category per sub-agent, model version and device tier.
+
+### 22.9 Revised implementation order
+
+**P0 — make the boundaries real**
+1. Register the current AI Erase/inpainting, basic image edit, video lighting, video restore/enhance, masked video text editing and video composition workflows as narrow capability contracts.
+2. Split watermark/text region detection from the shared inpainting executor; preserve reviewed masks and original-file protection.
+3. Ensure all task sub-agents return typed results and use task-specific postcondition verifiers.
+4. Correct tool labels so only implemented media/operation combinations are exposed.
+
+**P1 — add the missing AI specializations**
+1. Select and evaluate a still-image restoration model and build `image.restore`.
+2. Select and evaluate still-image enhancement/upscale models and build `image.enhance`.
+3. Select a face/subject segmentation model and build `image.face_mask` with manual refinement and mask-edge validation.
+4. Extend video face mask tracking and general object inpainting only after temporal consistency and scene-cut evaluation.
+
+**P2 — advanced autonomy only after quality evidence**
+1. Permit visual reasoning inside selected sub-agents for mask suggestions or edit diagnosis where a measurable benefit exists.
+2. Add automatic multi-step refinements only behind bounded loops, user-visible previews and a maximum attempt budget.
+3. Consider an independent specialist LLM only where it outperforms the deterministic pipeline/VLM-assisted alternative on the labelled task set and target-device budget.
+
+**Decision:** Aura should have a Boss Agent that delegates image/video AI work to specific task sub-agents—Watermark/Text Removal, Inpainting, Restoration, Enhancement, Face Masking, Video Lighting, Video Restore/Enhancement and Video Masked Editing. These sub-agents own their specialized workflows and verified engines; the Boss owns intent, routing, approvals, scheduling, progress and truthful result delivery. The word “sub-agent” describes a bounded specialist executor, not necessarily a separate conversational LLM.
