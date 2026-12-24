@@ -99,6 +99,37 @@ class AgentEditJobRepositoryTest {
         assertFalse(repository.commit(id, "content://media/external/images/media/6"))
     }
 
+
+    @Test
+    fun explicitProviderChoiceCanSwitchCloudAndRetryLocallyWithoutStaleConsent() = runBlocking {
+        val id = "provider-switch-edit"
+        assertTrue(repository.createRequested(id, null, "Remove an object", "[]"))
+        assertTrue(repository.markPlanned(id, """{"tool":"open_ai_erase"}"""))
+        assertTrue(repository.approve(id))
+        assertTrue(repository.markEditorOpened(id, "content://media/external/images/media/31"))
+
+        // The first Apply is explicitly on-device.
+        assertTrue(repository.markProcessing(id, providerId = "local-lama"))
+        assertTrue(repository.markPreviewReady(id, null))
+
+        // A later, explicit Cloud Apply must be able to select a different provider and
+        // record a new grant bound to this exact upload.
+        val cloudApproval = AgentRemoteUploadApprovalPolicy.issue(
+            operationId = id,
+            providerId = "colab-ai-erase",
+            sourceSha256 = AgentRemoteUploadApprovalPolicy.sha256("source".toByteArray()),
+            effectSha256 = AgentRemoteUploadApprovalPolicy.effectDigest("inpaint", "mask-2", "prompt-2"),
+            maxUploadBytes = 512L,
+        )
+        assertTrue(repository.recordCloudApproval(id, cloudApproval))
+        assertTrue(repository.markProcessing(id, "colab-ai-erase", cloudApproval, 512L))
+
+        // A failed Cloud attempt must not force a fresh, explicit on-device retry to
+        // present a remote-upload grant or silently reuse the consumed approval.
+        assertTrue(repository.fail(id, "Colab unavailable"))
+        assertTrue(repository.markProcessing(id, providerId = "local-lama"))
+    }
+
     @Test
     fun discardAndCancelAreTerminalForAnUnapprovedOrOpenedEdit() = runBlocking {
         val discardId = "discarded-edit"

@@ -60,8 +60,14 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
     suspend fun recordCloudApproval(id: String, approval: AgentRemoteUploadApproval): Boolean {
         if (approval.operationId != id) return false
         val current = dao.getById(id) ?: return false
-        if (current.stage !in setOf(AgentEditJobStage.EDITOR_OPEN.name, AgentEditJobStage.PREVIEW_READY.name)) return false
-        if (current.providerId != null && current.providerId != approval.providerId) return false
+        if (current.stage !in setOf(
+                AgentEditJobStage.EDITOR_OPEN.name,
+                AgentEditJobStage.PREVIEW_READY.name,
+                AgentEditJobStage.FAILED.name,
+            )
+        ) return false
+        // A newly selected Cloud action is an explicit provider choice. It must be able to
+        // replace a previous local provider (or retry a failed edit) with a fresh exact grant.
         val plan = runCatching { JSONObject(current.planJson ?: "{}") }.getOrElse { JSONObject() }
         plan.put("remoteUploadApproval", approval.toJson())
         val now = System.currentTimeMillis()
@@ -89,9 +95,12 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
         actualUploadBytes: Long? = null,
     ): Boolean {
         val current = dao.getById(id) ?: return false
-        val effectiveProvider = providerId?.take(128) ?: current.providerId
-        val requiresRemoteGrant = current.requiresCloudApproval ||
-            effectiveProvider?.startsWith("colab-", ignoreCase = true) == true
+        val explicitProvider = providerId?.take(128)
+        val effectiveProvider = explicitProvider ?: current.providerId
+        // An explicit local provider choice overrides a stale Cloud-required flag from a
+        // previous attempt. If no provider is supplied, preserve the legacy fail-closed rule.
+        val requiresRemoteGrant = explicitProvider?.startsWith("colab-", ignoreCase = true)
+            ?: (current.requiresCloudApproval || effectiveProvider?.startsWith("colab-", ignoreCase = true) == true)
         var consumedAt: Long? = null
         var updatedPlan = current.planJson
         if (requiresRemoteGrant) {
@@ -116,6 +125,7 @@ class AgentEditJobRepository @Inject constructor(private val dao: AgentEditJobDa
         return transition(id, AgentEditJobStage.PROCESSING) {
             it.copy(
                 providerId = effectiveProvider,
+                requiresCloudApproval = requiresRemoteGrant,
                 planJson = updatedPlan,
                 cloudApprovedAtEpochMillis = consumedAt,
                 errorMessage = null,
