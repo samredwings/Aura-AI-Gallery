@@ -1017,21 +1017,34 @@ class LocalAgentViewModel @Inject constructor(
     fun stopGeneration() {
         val approvalJob = activeApprovalJob?.takeIf { it.isActive }
         if (approvalJob != null) {
+            // The dispatcher can launch the follow-up model turn before the approval callback
+            // returns. Stop both jobs together so the brief handoff window cannot outlive Stop.
+            val followUpJob = activeTurnJob?.takeIf { it.isActive }
             activeApprovalJob = null
+            activeTurnJob = null
             activeOperationJobId?.let {
                 operationJobStore.cancel(it, "Aura Agent approved action execution stopped by user")
             }
             activeOperationJobId = null
-            approvalJob.cancel(CancellationException("Aura Agent approved action execution stopped by user."))
+            AgentExecutionStopper.cancelActiveJobs(
+                approvalJob = approvalJob,
+                followUpJob = followUpJob,
+                cause = CancellationException("Aura Agent approved action execution stopped by user."),
+                cancelConversation = { conversationGateway.cancel() },
+            )
             _state.update { current ->
                 current.copy(
                     isThinking = current.pendingActions.isNotEmpty(),
                     isGeneratingResponse = false,
+                    isModelReady = if (followUpJob != null) false else current.isModelReady,
+                    isLoadingModel = if (followUpJob != null) false else current.isLoadingModel,
+                    isRetrying = false,
                     isProcessingPendingActions = false,
                     streamingMessage = null,
                     modelError = "Approved actions stopped. Some may have completed; check operation history before retrying.",
                 )
             }
+            if (followUpJob != null) modelScope.launch { loadModel() }
             return
         }
 
