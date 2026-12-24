@@ -17,7 +17,7 @@ class AgentToolRequestParserTest {
             AgentToolRequestParser.parse("save_continuation_set", mapOf("group_index" to "2", "name" to "Vacation")),
         )
         assertEquals(
-            AgentToolRequest.OpenVideoEditor("latest clip"),
+            AgentToolRequest.OpenVideoEditor("latest clip", null),
             AgentToolRequestParser.parse("open_video_editor", mapOf("query" to "latest clip")),
         )
     }
@@ -29,7 +29,7 @@ class AgentToolRequestParserTest {
             AgentToolRequestParser.parse("search_media", mapOf("query" to "beach")),
         )
         assertEquals(
-            AgentToolRequest.OpenLatestMedia(LatestMediaType.PHOTO, "latest"),
+            AgentToolRequest.OpenLatestMedia(null, "latest", null),
             AgentToolRequestParser.parse("open_latest_media", mapOf("query" to "latest")),
         )
         assertEquals(
@@ -39,7 +39,26 @@ class AgentToolRequestParserTest {
     }
 
     @Test
+    fun acceptsOpaqueMediaReferencesForExactTargetActions() {
+        val mediaRef = "mref_00000000000000000000000000000007"
+        assertEquals(
+            AgentToolRequest.OpenLatestMedia(LatestMediaType.PHOTO, "", mediaRef),
+            AgentToolRequestParser.parse("open_latest_media", mapOf("media_type" to "photo", "media_ref" to mediaRef)),
+        )
+        assertEquals(
+            AgentToolRequest.OpenToneEditor("", mediaRef),
+            AgentToolRequestParser.parse("open_tone_editor", mapOf("media_ref" to mediaRef)),
+        )
+        assertEquals(
+            AgentToolRequest.MoveMediaToTrash("", mediaRef),
+            AgentToolRequestParser.parse("move_media_to_trash", mapOf("media_ref" to mediaRef)),
+        )
+    }
+
+    @Test
     fun rejectsUnknownToolsInvalidEnumsAndMalformedIntegerArguments() {
+        assertNull(AgentToolRequestParser.parse("open_latest_media", mapOf("media_ref" to "content://media/1")))
+        assertNull(AgentToolRequestParser.parse("move_media_to_trash", mapOf("media_ref" to "mref_bad")))
         assertNull(AgentToolRequestParser.parse("unknown_tool", emptyMap()))
         assertNull(AgentToolRequestParser.parse("search_media", mapOf("query" to "beach", "media_type" to "semantic")))
         assertNull(AgentToolRequestParser.parse("save_continuation_set", mapOf("group_index" to "-1")))
