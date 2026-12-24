@@ -19,6 +19,15 @@ class AgentSystemPromptTest {
     }
 
     @Test
+    fun promptRequiresOpaqueMediaRefsAndForbidsRawUriExposure() {
+        val prompt = AgentSystemPrompt.build()
+        assertTrue(prompt.contains("opaque app-owned media_ref tokens"))
+        assertTrue(prompt.contains("never content:// URIs or file paths"))
+        assertTrue(prompt.contains("current permission-filtered media snapshot"))
+        assertTrue(prompt.contains("Never invent, modify or expose a media_ref"))
+    }
+
+    @Test
     fun promptExplainsVideoStudioRoutingAndDoesNotPretendTheChatModelCanWatchVideos() {
         val prompt = AgentSystemPrompt.build()
         assertTrue(prompt.contains("open_video_editor(query)"))
