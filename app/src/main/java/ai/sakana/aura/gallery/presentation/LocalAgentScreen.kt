@@ -145,6 +145,7 @@ internal fun LocalAgentScreen(
     var attachmentSelectionError by remember { mutableStateOf<String?>(null) }
     val draftAttachments = AgentAttachmentPolicy.sanitize(availableMedia.filter { it.contentUri in selectedAttachmentUris })
     val agentSettingsSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val latestAgentPlan = state.operationJobs.firstOrNull { it.agentSteps.isNotEmpty() }
     var pendingLargeSkillUri by remember { mutableStateOf<Uri?>(null) }
     var pendingLargeSkillSize by remember { mutableStateOf<Long?>(null) }
 
@@ -328,6 +329,64 @@ internal fun LocalAgentScreen(
                             enabled = !state.isProcessingPendingActions,
                         ) {
                             Text("DISCARD", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        latestAgentPlan?.let { plan ->
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                color = AuraTokens.Surface1,
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AuraTokens.PaperFaint.copy(alpha = 0.24f)),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val finished = plan.agentSteps.count { it.status.isFinished }
+                    val fraction = finished.toFloat() / plan.agentSteps.size.coerceAtLeast(1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "PLAN PROGRESS",
+                            modifier = Modifier.weight(1f),
+                            color = AuraTokens.Safelight,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.sp,
+                        )
+                        Text(
+                            finished.toString() + "/" + plan.agentSteps.size + " · " + plan.status.name.replace('_', ' '),
+                            color = AuraTokens.PaperMuted,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 8.sp,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = AuraTokens.Safelight,
+                        trackColor = AuraTokens.Surface3,
+                    )
+                    plan.agentSteps.forEach { step ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                (step.sequence + 1).toString() + ". " + step.tool.replace('_', ' '),
+                                modifier = Modifier.weight(1f),
+                                color = AuraTokens.Paper,
+                                fontFamily = Manrope,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                step.status.name.replace('_', ' '),
+                                color = when (step.status.name) {
+                                    "FAILED", "INTERRUPTED" -> MaterialTheme.colorScheme.error
+                                    "SUCCEEDED", "EDITOR_HANDOFF", "CONFIRMATION_REQUIRED" -> AuraTokens.Safelight
+                                    else -> AuraTokens.PaperMuted
+                                },
+                                fontFamily = JetBrainsMono,
+                                fontSize = 7.sp,
+                            )
                         }
                     }
                 }
