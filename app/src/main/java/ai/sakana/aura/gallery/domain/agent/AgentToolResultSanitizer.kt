@@ -19,14 +19,14 @@ object AgentToolResultSanitizer {
     const val MAX_MEDIA_ITEMS = 16
     const val MAX_SUGGESTION_GROUPS = 6
     const val MAX_GROUP_MEDIA_ITEMS = 6
-    private const val MAX_URI_CHARS = 512
+    private const val MAX_MEDIA_REF_CHARS = 37
     private const val MAX_NAME_CHARS = 240
     private const val MAX_FOLDER_CHARS = 160
 
     private val resultKeys = setOf("ok", "result", "error", "count", "items", "suggestions")
-    private val mediaItemKeys = setOf("uri", "name", "type", "folder", "captured_at")
+    private val mediaItemKeys = setOf("media_ref", "name", "type", "folder", "captured_at")
     private val suggestionKeys = setOf("group_index", "count", "start_time", "end_time", "media")
-    private val suggestionMediaKeys = setOf("uri", "name")
+    private val suggestionMediaKeys = setOf("media_ref", "name")
 
     /** Returns one validated result object for LiteRT-LM's native ToolResponse content. */
     fun sanitizeForNativeToolResponse(tool: String, rawResult: String): String {
@@ -110,12 +110,12 @@ object AgentToolResultSanitizer {
                 require(element.isJsonObject) { "Media item must be an object." }
                 val item = element.asJsonObject
                 require(item.entrySet().all { it.key in mediaItemKeys }) { "Unexpected media-item field." }
-                val uri = boundedString(item.get("uri"), MAX_URI_CHARS)
-                require(uri.startsWith("content://")) { "Media URI is not a content URI." }
+                val mediaRef = boundedString(item.get("media_ref"), MAX_MEDIA_REF_CHARS)
+                require(Regex("mref_[a-f0-9]{32}").matches(mediaRef)) { "Media reference is not an opaque Aura reference." }
                 val type = boundedString(item.get("type"), 16)
                 require(type == "photo" || type == "video") { "Unknown media type." }
                 add(JsonObject().apply {
-                    addProperty("uri", uri)
+                    addProperty("media_ref", mediaRef)
                     addProperty("name", boundedString(item.get("name"), MAX_NAME_CHARS))
                     addProperty("type", type)
                     addProperty("folder", boundedString(item.get("folder"), MAX_FOLDER_CHARS))
@@ -149,8 +149,8 @@ object AgentToolResultSanitizer {
                             require(item.entrySet().all { it.key in suggestionMediaKeys }) {
                                 "Unexpected suggestion media field."
                             }
-                            val uri = boundedString(item.get("uri"), MAX_URI_CHARS)
-                            require(uri.startsWith("content://")) { "Media URI is not a content URI." }
+                            val mediaRef = boundedString(item.get("media_ref"), MAX_MEDIA_REF_CHARS)
+                            require(Regex("mref_[a-f0-9]{32}").matches(mediaRef)) { "Media reference is not an opaque Aura reference." }
                             add(JsonObject().apply {
                                 addProperty("uri", uri)
                                 addProperty("name", boundedString(item.get("name"), MAX_NAME_CHARS))
