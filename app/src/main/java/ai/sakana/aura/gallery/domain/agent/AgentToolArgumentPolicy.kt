@@ -11,33 +11,8 @@ object AgentToolArgumentPolicy {
     private const val MAX_TEXT_LENGTH = 240
     private const val MAX_ACTION_NAME_LENGTH = 80
 
-    private val allowedArguments = mapOf(
-        "navigate" to setOf("screen"),
-        "search_media" to setOf("query", "media_type"),
-        "open_latest_media" to setOf("media_type", "query"),
-        "refresh_library" to emptySet(),
-        "analyze_library" to setOf("destination"),
-        "scan_duplicates" to setOf("mode"),
-        "open_ai_erase" to setOf("query", "operation"),
-        "open_tone_editor" to setOf("query"),
-        "open_video_editor" to setOf("query"),
-        "find_continuation_shots" to emptySet(),
-        "save_continuation_set" to setOf("group_index", "name"),
-        "move_media_to_trash" to setOf("query"),
-        "restore_from_trash" to setOf("query"),
-        "open_settings" to emptySet(),
-        "search_web" to setOf("query"),
-    )
-
-    private val requiredArguments = mapOf(
-        "navigate" to setOf("screen"),
-        "search_media" to setOf("query"),
-        "analyze_library" to setOf("destination"),
-        "move_media_to_trash" to setOf("query"),
-        "restore_from_trash" to setOf("query"),
-        "search_web" to setOf("query"),
-        "save_continuation_set" to setOf("group_index"),
-    )
+    private val allowedArguments = AgentCapabilityRegistry.all.associate { it.tool to it.allowedArguments }
+    private val requiredArguments = AgentCapabilityRegistry.all.associate { it.tool to it.requiredArguments }
 
     private val supportedScreens = setOf(
         "photos", "library", "gallery", "favorites", "favourites", "videos",
