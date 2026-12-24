@@ -184,27 +184,29 @@ object EditorCropRules {
         if (!normalizedX.isFinite() || !normalizedY.isFinite()) return null
         val x = normalizedX.coerceIn(0f, 1f)
         val y = normalizedY.coerceIn(0f, 1f)
+        // Float cushion prevents the final clamp rejecting an exact minimum-size edge.
+        val resizeMinimumExtent = minimumExtent + 0.00001f
         val next = when (handle) {
             FreeformCropHandle.TOP_LEFT -> current.copy(
-                left = x.coerceAtMost(current.right - minimumExtent),
-                top = y.coerceAtMost(current.bottom - minimumExtent),
+                left = x.coerceAtMost(current.right - resizeMinimumExtent),
+                top = y.coerceAtMost(current.bottom - resizeMinimumExtent),
             )
-            FreeformCropHandle.TOP -> current.copy(top = y.coerceAtMost(current.bottom - minimumExtent))
+            FreeformCropHandle.TOP -> current.copy(top = y.coerceAtMost(current.bottom - resizeMinimumExtent))
             FreeformCropHandle.TOP_RIGHT -> current.copy(
-                right = x.coerceAtLeast(current.left + minimumExtent),
-                top = y.coerceAtMost(current.bottom - minimumExtent),
+                right = x.coerceAtLeast(current.left + resizeMinimumExtent),
+                top = y.coerceAtMost(current.bottom - resizeMinimumExtent),
             )
-            FreeformCropHandle.RIGHT -> current.copy(right = x.coerceAtLeast(current.left + minimumExtent))
+            FreeformCropHandle.RIGHT -> current.copy(right = x.coerceAtLeast(current.left + resizeMinimumExtent))
             FreeformCropHandle.BOTTOM_RIGHT -> current.copy(
-                right = x.coerceAtLeast(current.left + minimumExtent),
-                bottom = y.coerceAtLeast(current.top + minimumExtent),
+                right = x.coerceAtLeast(current.left + resizeMinimumExtent),
+                bottom = y.coerceAtLeast(current.top + resizeMinimumExtent),
             )
-            FreeformCropHandle.BOTTOM -> current.copy(bottom = y.coerceAtLeast(current.top + minimumExtent))
+            FreeformCropHandle.BOTTOM -> current.copy(bottom = y.coerceAtLeast(current.top + resizeMinimumExtent))
             FreeformCropHandle.BOTTOM_LEFT -> current.copy(
-                left = x.coerceAtMost(current.right - minimumExtent),
-                bottom = y.coerceAtLeast(current.top + minimumExtent),
+                left = x.coerceAtMost(current.right - resizeMinimumExtent),
+                bottom = y.coerceAtLeast(current.top + resizeMinimumExtent),
             )
-            FreeformCropHandle.LEFT -> current.copy(left = x.coerceAtMost(current.right - minimumExtent))
+            FreeformCropHandle.LEFT -> current.copy(left = x.coerceAtMost(current.right - resizeMinimumExtent))
         }
         return next.clamped(minimumExtent)
     }
