@@ -54,6 +54,77 @@ class AgentActionOutcomeLedgerTest {
         assertEquals(OperationJobStatus.PARTIAL, secondRound.terminalStatus)
     }
 
+    @Test fun ordered_plan_steps_round_trip_and_keep_only_safe_step_summaries() {
+        val ledger = AgentActionOutcomeLedger()
+            .appendPlan(
+                listOf(
+                    AgentActionStep("action-1", 0, "search_media"),
+                    AgentActionStep("action-2", 1, "open_tone_editor"),
+                    AgentActionStep("action-3", 2, "refresh_library"),
+                ),
+            )
+            .updateStep("action-1", AgentActionStepStatus.SUCCEEDED, "Completed")
+            .updateStep("action-2", AgentActionStepStatus.EDITOR_HANDOFF, "Editor opened; user review required")
+            .updateStep("action-3", AgentActionStepStatus.SKIPPED, "Not run after editor handoff")
+
+        val restored = AgentActionOutcomeLedger.decode(ledger.encode())!!
+
+        assertEquals(2, restored.successfulCount)
+        assertEquals(0, restored.failedCount)
+        assertEquals(
+            listOf(
+                AgentActionStepStatus.SUCCEEDED,
+                AgentActionStepStatus.EDITOR_HANDOFF,
+                AgentActionStepStatus.SKIPPED,
+            ),
+            restored.steps.map { it.status },
+        )
+        assertTrue(restored.summary().contains("2/3 plan step(s) completed"))
+        assertTrue(restored.summary().contains("1 not run"))
+        assertFalse(restored.encode().contains("content://"))
+    }
+
+    @Test fun failed_plan_step_makes_the_parent_partial_when_an_earlier_step_succeeded() {
+        val ledger = AgentActionOutcomeLedger()
+            .appendPlan(
+                listOf(
+                    AgentActionStep("action-1", 0, "search_media"),
+                    AgentActionStep("action-2", 1, "open_latest_media"),
+                    AgentActionStep("action-3", 2, "refresh_library"),
+                ),
+            )
+            .updateStep("action-1", AgentActionStepStatus.SUCCEEDED)
+            .updateStep("action-2", AgentActionStepStatus.FAILED)
+            .updateStep("action-3", AgentActionStepStatus.SKIPPED)
+
+        assertEquals(OperationJobStatus.PARTIAL, ledger.terminalStatus)
+        assertEquals(1, ledger.successfulCount)
+        assertEquals(1, ledger.failedCount)
+    }
+
+    @Test fun process_recovery_marks_running_steps_interrupted_and_pending_steps_skipped() {
+        val ledger = AgentActionOutcomeLedger().appendPlan(
+            listOf(
+                AgentActionStep("running", 0, "open_video_editor", AgentActionStepStatus.RUNNING),
+                AgentActionStep("pending", 1, "refresh_library", AgentActionStepStatus.PENDING),
+                AgentActionStep("done", 2, "search_media", AgentActionStepStatus.SUCCEEDED),
+            ),
+        )
+
+        val recovered = AgentActionOutcomeLedger.decode(
+            ledger.markInterruptedByProcessDeath().encode(),
+        )!!
+
+        assertEquals(
+            listOf(
+                AgentActionStepStatus.INTERRUPTED,
+                AgentActionStepStatus.SKIPPED,
+                AgentActionStepStatus.SUCCEEDED,
+            ),
+            recovered.steps.map { it.status },
+        )
+    }
+
     @Test fun malformed_or_unstructured_results_fail_closed() {
         val ledger = AgentActionOutcomeLedger().plus(listOf(
             "search_media" to "not-json",
@@ -70,7 +141,7 @@ class AgentActionOutcomeLedgerTest {
         )
         val encoded = ledger.encode()
         assertFalse(encoded.contains("content://"))
-        assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V1:"))
+        assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V2:"))
         assertEquals(ledger, AgentActionOutcomeLedger.decode(encoded))
     }
 
@@ -96,6 +167,28 @@ class AgentActionOutcomeLedgerTest {
         assertEquals(ledger.encode(), cancelled.error)
     }
 
+    @Test fun cancellation_preserves_step_history_even_when_no_step_succeeded_or_failed() {
+        val ledger = AgentActionOutcomeLedger().appendPlan(
+            listOf(
+                AgentActionStep("running", 0, "open_video_editor", AgentActionStepStatus.INTERRUPTED),
+                AgentActionStep("pending", 1, "refresh_library", AgentActionStepStatus.SKIPPED),
+            ),
+        )
+        val job = OperationJob(
+            id = "cancelled-plan",
+            operation = "AGENT_TURN",
+            status = OperationJobStatus.RUNNING,
+            createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 2,
+            error = ledger.encode(),
+        )
+
+        val cancelled = OperationJobOutcomePolicy.cancelled(job, "Cancelled by user", 99)
+
+        assertEquals(ledger.encode(), cancelled.error)
+        assertEquals(2, AgentActionOutcomeLedger.decode(cancelled.error)?.steps?.size)
+    }
+
     @Test fun display_details_keeps_specific_errors_for_non_agent_operations() {
         val details = AgentActionOutcomeLedger.displayDetails(
             error = "Colab timed out after 30 seconds",
@@ -111,6 +204,6 @@ class AgentActionOutcomeLedgerTest {
         ))
         val details = AgentActionOutcomeLedger.displayDetails(ledger.encode(), ledger.summary())
         assertTrue(details.contains("1 approved action(s) succeeded; 1 failed"))
-        assertFalse(details.contains("AURA_AGENT_OUTCOMES_V1:"))
+        assertFalse(details.contains("AURA_AGENT_OUTCOMES_V2:"))
     }
 }
