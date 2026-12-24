@@ -36,6 +36,8 @@ import ai.sakana.aura.gallery.data.local.AgentPendingActionDao
 import ai.sakana.aura.gallery.data.local.AgentPendingActionEntity
 import ai.sakana.aura.gallery.data.local.AgentEditJobEntity
 import ai.sakana.aura.gallery.data.local.AgentEditJobRepository
+import ai.sakana.aura.gallery.data.operation.OperationJob
+import ai.sakana.aura.gallery.data.operation.AgentActionStep
 import ai.sakana.aura.gallery.data.operation.OperationJobStore
 import ai.sakana.aura.gallery.domain.agent.AgentSkillParser
 import ai.sakana.aura.gallery.domain.agent.AgentMemoryPolicy
@@ -119,6 +121,7 @@ data class LocalAgentUiState(
     val pendingActions: List<PendingAgentAction> = emptyList(),
     val isProcessingPendingActions: Boolean = false,
     val editJobs: List<AgentEditJobEntity> = emptyList(),
+    val operationJobs: List<OperationJob> = emptyList(),
     val installedSkills: Int = 0,
     val agentSkills: List<AgentSkillEntity> = emptyList(),
     val memories: List<AgentMemoryEntity> = emptyList(),
@@ -238,6 +241,11 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             editJobRepository.observeRecent().collect { jobs ->
                 _state.update { current -> current.copy(editJobs = jobs) }
+            }
+        }
+        modelScope.launch {
+            operationJobStore.recentJobs.collect { jobs ->
+                _state.update { current -> current.copy(operationJobs = jobs) }
             }
         }
         modelScope.launch {
@@ -695,10 +703,44 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
-    /** Persists each approved tool as soon as it finishes, so cancellation retains partial outcomes. */
-    fun recordApprovedToolResult(tool: String, result: String) {
+    /** Persists per-step execution state before the next approved action can run. */
+    fun updateApprovedActionStep(step: AgentActionStep) {
         val operationJobId = activeOperationJobId ?: return
-        operationJobStore.recordAgentActionResults(operationJobId, listOf(tool to result))
+        operationJobStore.updateAgentActionStep(
+            operationJobId,
+            step.actionId,
+            step.status,
+            step.summary,
+        )
+    }
+
+    /** Ends a plan at the first failure or editor handoff; no later tool is resumed automatically. */
+    fun finishApprovedActionPlan(stopReason: AgentActionStopReason, stoppedActionId: String?) {
+        val operationJobId = activeOperationJobId ?: return
+        val latest = operationJobStore.get(operationJobId)
+        val stopped = latest?.agentSteps?.firstOrNull { it.actionId == stoppedActionId }
+        val message = when (stopReason) {
+            AgentActionStopReason.EDITOR_HANDOFF ->
+                "I opened ${stopped?.tool?.replace('_', ' ') ?: "the editor"} for review and stopped the remaining plan. Apply and save in the editor when ready; any remote upload requires its own exact approval."
+            AgentActionStopReason.FAILED ->
+                "I stopped the plan because ${stopped?.tool?.replace('_', ' ') ?: "an action"} failed. Earlier completed steps are retained; later steps were not run."
+            AgentActionStopReason.CONFIRMATION_REQUIRED ->
+                "The requested query is waiting for your separate confirmation. Nothing was sent externally, and the remaining plan steps were not run."
+            AgentActionStopReason.COMPLETED -> "The approved plan completed."
+        }
+        viewModelScope.launch {
+            operationJobStore.completeAgentActions(operationJobId, message)
+            appendChatMessage(AgentChatEntry(false, message))
+            _state.update { current ->
+                current.copy(
+                    isThinking = false,
+                    isGeneratingResponse = false,
+                    isProcessingPendingActions = false,
+                    streamingMessage = null,
+                )
+            }
+            if (activeOperationJobId == operationJobId) activeOperationJobId = null
+        }
     }
 
     fun provideToolResults(results: List<Pair<String, String>>, originalPrompt: String) {
@@ -732,7 +774,10 @@ class LocalAgentViewModel @Inject constructor(
                 }
                 persistPendingActions(actions)
                 if (actions.isNotEmpty()) operationJobStore.awaitingReview(operationJobId, "Further gallery actions need approval")
-                else operationJobStore.completeAgentActions(operationJobId)
+                else {
+                    operationJobStore.completeAgentActions(operationJobId)
+                    if (activeOperationJobId == operationJobId) activeOperationJobId = null
+                }
                 if (parsed.message.isNotBlank()) appendChatMessage(AgentChatEntry(false, parsed.message))
                 _state.update { current ->
                     current.copy(pendingActions = actions, isProcessingPendingActions = false, isThinking = actions.isNotEmpty(), isGeneratingResponse = false, streamingMessage = null)
@@ -926,7 +971,17 @@ class LocalAgentViewModel @Inject constructor(
                         },
                     )
                 }
-                if (approved.isNotEmpty()) onApproved(approved) else operationJobStore.fail(operationJobId, "No valid approved Aura actions remained")
+                if (approved.isNotEmpty()) {
+                    operationJobStore.appendAgentActionPlan(
+                        operationJobId,
+                        approved.mapIndexed { index, action ->
+                            AgentActionStep(action.id, index, action.tool)
+                        },
+                    )
+                    onApproved(approved)
+                } else {
+                    operationJobStore.fail(operationJobId, "No valid approved Aura actions remained")
+                }
             } catch (cancelled: CancellationException) {
                 operationJobStore.cancel(operationJobId, "Aura action approval cancelled")
                 _state.update { current ->
