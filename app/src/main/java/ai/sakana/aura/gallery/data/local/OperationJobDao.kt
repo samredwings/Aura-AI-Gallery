@@ -24,16 +24,16 @@ interface OperationJobDao {
     @Query("SELECT * FROM operation_jobs ORDER BY createdAtEpochMillis DESC LIMIT :limit")
     fun observeLatest(limit: Int): Flow<List<OperationJobEntity>>
 
-    @Query("SELECT * FROM operation_jobs WHERE status NOT IN ('SUCCEEDED','FAILED','CANCELLED','INTERRUPTED')")
+    @Query("SELECT * FROM operation_jobs WHERE status NOT IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED','INTERRUPTED')")
     fun unfinished(): List<OperationJobEntity>
 
-    @Query("SELECT * FROM operation_jobs WHERE pendingOutputUri IS NOT NULL AND status IN ('SUCCEEDED','FAILED','CANCELLED','INTERRUPTED')")
+    @Query("SELECT * FROM operation_jobs WHERE pendingOutputUri IS NOT NULL AND status IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED','INTERRUPTED')")
     fun finishedWithPendingOutput(): List<OperationJobEntity>
 
     /** Never prunes unfinished jobs or jobs that still need output cleanup. */
     @Query(
         "DELETE FROM operation_jobs WHERE pendingOutputUri IS NULL " +
-            "AND status IN ('SUCCEEDED','FAILED','CANCELLED','INTERRUPTED') " +
+            "AND status IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED','INTERRUPTED') " +
             "AND id NOT IN (SELECT id FROM operation_jobs ORDER BY createdAtEpochMillis DESC LIMIT :keep)",
     )
     fun prune(keep: Int)
