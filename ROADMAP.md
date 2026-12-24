@@ -188,18 +188,6 @@ The main-push verification workflow builds a minified unsigned release APK for R
 
 
 ### Agent 2.0 — Release 1 execution foundation
-### Agent 2.0 — Specialist execution (Release 2 foundation)
-
-- [x] Define specialist ownership for all 15 existing tools; each tool maps to exactly one deterministic domain.
-- [x] Extract AI Erase and tone-editor handoffs into the Photo Editing specialist.
-- [x] Extract Video Studio handoff into the Video Editing specialist.
-- [ ] Extract library discovery/intelligence and collections/recovery into independent Kotlin executors.
-- [ ] Add photo enhancement/restoration or video lighting/face-segmentation tools only after a real engine/provider, approval contract and end-to-end tests exist.
-- [ ] Complete physical-device and live-provider acceptance before treating the complete Agent 2.0 workflow as release-ready.
-
-See [the specialist routing implementation note](docs/AGENT_2_0_SPECIALIST_ROUTING_2026-12-24.md). Specialist modules are deterministic Kotlin execution boundaries, not separate LLM instances. AI Erase and Video Studio retain their existing user-review and exact-upload-consent gates.
-
-
 - [x] Compile a single capability registry for the existing 15 allowlisted tools, including argument schemas, execution class, risk, approval and postcondition.
 - [x] Parse tool arguments into typed requests and action/search/continuation/failure outputs into typed result contracts while preserving the existing JSON envelope.
 - [x] Execute approved multi-action plans in order; persist per-step state and stop on failure, editor handoff or separate remote confirmation.
@@ -211,6 +199,21 @@ See [the specialist routing implementation note](docs/AGENT_2_0_SPECIALIST_ROUTI
 - [ ] Complete live Colab consent/upload/failure/cancellation acceptance and signed production install/update verification.
 
 Specialist LLMs and parallel model agents remain out of Release 1. The Release 2 foundation uses deterministic Kotlin specialists rather than additional model sessions; new AI media engines remain disabled until implemented and validated.
+
+### Agent 2.0 — Specialist execution (Release 2 foundation)
+
+- [x] Assign all 15 approved tools to exactly one deterministic specialist.
+- [x] Extract media discovery/navigation/index refresh into the Media Discovery executor.
+- [x] Extract face/scene analysis and duplicate scans into the Library Intelligence executor.
+- [x] Extract AI Erase and tone-editor handoffs into the Photo Editing executor.
+- [x] Extract Video Studio handoff into the Video Editing executor.
+- [x] Extract continuation sets, recoverable trash and restore into the Collections & Recovery executor.
+- [x] Extract settings navigation into the Settings executor.
+- [x] Extract bounded, separately confirmed web queries into the Web Research executor.
+- [ ] Add photo enhancement/restoration or video lighting/face-segmentation tools only after a real engine/provider, approval contract and end-to-end tests exist.
+- [ ] Complete physical-device and live-provider acceptance before treating the full Agent 2.0 workflow as release-ready.
+
+See [the specialist routing implementation note](docs/AGENT_2_0_SPECIALIST_ROUTING_2026-12-24.md). Specialist modules are deterministic Kotlin execution boundaries, not separate LLM instances. Existing approval, opaque-reference, non-destructive edit and exact-upload-consent gates remain authoritative. No new media-processing capability is advertised by this routing work.
 - [x] Keep continuation-shot groups as suggestions and require explicit save.
 - [x] Use a confirmation step for trash; do not expose permanent deletion through the agent.
 - [x] Add local LaMa ONNX inpainting with brush-selected masks.

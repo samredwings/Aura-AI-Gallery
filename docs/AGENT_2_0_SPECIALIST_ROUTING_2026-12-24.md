@@ -1,7 +1,7 @@
 # Aura Agent 2.0 — deterministic specialist routing
 
 **Date:** 24 December 2026  
-**Status:** Release 2 foundation implemented on `main`; Android CI result is pending for this commit.
+**Status:** All seven deterministic specialist executors are implemented on `main`; Android CI verification is pending for the current implementation commit.
 
 ## Execution model
 
@@ -24,12 +24,16 @@ The routing registry must cover the exact published 15-tool allowlist with no du
 ## Implemented in this slice
 
 - Added a specialist ownership registry for all 15 current tools.
-- Added an explicit router for Photo Editing and Video Editing.
-- Extracted AI Erase and tone-editor media resolution, approval re-check and editor handoff into `AgentPhotoEditingSpecialist`.
-- Extracted Video Studio media resolution, approval re-check and editor handoff into `AgentVideoEditingSpecialist`.
-- Added per-step plan status text showing which deterministic specialist receives the approved task.
-- Kept the core dispatcher for the other tool families; they are classified now and will be extracted in later slices.
-- Added regression coverage for tool-to-specialist coverage, dedicated photo/video ownership, unsupported capability names, and runtime delegation summaries.
+- Added one typed route per specialist and made the router exhaustive across all 15 allowlisted tools.
+- Extracted media search/open/navigation/index refresh into `AgentMediaDiscoverySpecialist`.
+- Extracted on-device face/scene analysis and read-only duplicate scans into `AgentLibraryIntelligenceSpecialist`.
+- Kept AI Erase and tone-editor media resolution, approval re-check and editor handoff in `AgentPhotoEditingSpecialist`.
+- Kept Video Studio media resolution, approval re-check and editor handoff in `AgentVideoEditingSpecialist`.
+- Extracted continuation-shot suggestions, explicit AI Set save, recoverable trash and restore into `AgentCollectionsRecoverySpecialist`.
+- Extracted Settings navigation into `AgentSettingsSpecialist`.
+- Extracted web-query policy validation and separate-confirmation staging into `AgentWebResearchSpecialist`.
+- Removed all tool execution branches from the central dispatcher; it now validates proposals, tracks plan-step state and delegates.
+- Added focused router tests for the five newly extracted domains, alongside the existing photo/video and dispatcher regression tests.
 
 ## Existing behavior and safety preserved
 
@@ -51,7 +55,7 @@ AI photo enhancement, upscaling, denoising, deblurring and generative restoratio
 
 ## Next implementation slices
 
-1. Extract Media Discovery and Library Intelligence into independent deterministic executors.
-2. Extract Collections & Recovery while retaining recoverable-trash confirmation and explicit AI Set save intent.
-3. Add only those new photo/video operations with a verified engine and documented local/remote execution classification.
-4. Run compatible physical-device tests for memory, latency, interruption, editor handoff and consent expiry/change rejection; test configured Colab provider behavior separately.
+1. Add new photo/video capabilities only when a real engine/provider, typed request/result contract, approval/consent rules, cancellation/recovery behavior and end-to-end tests are ready.
+2. Run compatible physical-device tests for memory, latency, interruption, editor handoff and consent expiry/change rejection.
+3. Test the configured Colab path against a live provider, including upload, failure, cancellation and result import.
+4. Complete signed-production install/update verification.

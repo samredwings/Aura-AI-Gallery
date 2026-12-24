@@ -1,8 +1,5 @@
 package ai.sakana.aura.gallery.presentation
 
-import ai.sakana.aura.gallery.domain.agent.AgentActionPolicy
-import ai.sakana.aura.gallery.domain.agent.AgentMediaSearch
-import ai.sakana.aura.gallery.domain.agent.AgentMediaReferenceStore
 import ai.sakana.aura.gallery.domain.agent.AgentCapabilityRegistry
 import ai.sakana.aura.gallery.domain.agent.AgentExecutionClass
 import ai.sakana.aura.gallery.domain.agent.AgentToolRequest
@@ -10,16 +7,11 @@ import ai.sakana.aura.gallery.domain.agent.AgentToolRequestParser
 import ai.sakana.aura.gallery.data.operation.AgentActionStep
 import ai.sakana.aura.gallery.data.operation.AgentActionStepStatus
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultEnvelope
-import ai.sakana.aura.gallery.domain.agent.AgentToolResultSanitizer
-import ai.sakana.aura.gallery.domain.agent.ContinuationShotAccessPolicy
 import ai.sakana.aura.gallery.domain.agent.ShotSequence
-import ai.sakana.aura.gallery.domain.agent.WebSearchPolicy
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import ai.sakana.aura.gallery.domain.recognition.DetectedFace
 import ai.sakana.aura.gallery.platform.MediaAccessLevel
 import kotlinx.coroutines.CancellationException
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 
 /** UI effects required by gallery actions. Compose owns the state; dispatch logic does not. */
 internal data class AgentActionCallbacks(
@@ -171,194 +163,6 @@ internal class AgentActionDispatcher {
         originalPrompt: String,
         context: AgentActionDispatchContext,
     ): String = specialistRouter.execute(action, request, originalPrompt, context)
-        ?: executeCoreOne(action, request, originalPrompt, context)
-
-    private suspend fun executeCoreOne(
-        action: PendingAgentAction,
-        request: AgentToolRequest,
-        originalPrompt: String,
-        context: AgentActionDispatchContext,
-    ): String {
-        val callbacks = context.callbacks
-        return when (request) {
-            is AgentToolRequest.Navigate -> callbacks.requestNavigation(request.screen)
-            is AgentToolRequest.SearchMedia -> {
-                val mediaType = when (request.mediaType) {
-                    ai.sakana.aura.gallery.domain.agent.MediaQueryType.PHOTO -> "photo"
-                    ai.sakana.aura.gallery.domain.agent.MediaQueryType.VIDEO -> "video"
-                    ai.sakana.aura.gallery.domain.agent.MediaQueryType.ALL -> "all"
-                }
-                val matches = AgentMediaSearch.matchingMedia(
-                    request.query,
-                    mediaType,
-                    context.visibleItems,
-                ).sortedByDescending(MediaItem::dateTakenEpochMillis).take(AgentToolResultSanitizer.MAX_MEDIA_ITEMS)
-                val array = JsonArray()
-                matches.forEach { item ->
-                    array.add(JsonObject().apply {
-                        addProperty("media_ref", AgentMediaReferenceStore.issue(item.contentUri))
-                        addProperty("name", item.displayName ?: "Untitled")
-                        addProperty("type", if (item.isVideo) "video" else "photo")
-                        addProperty("folder", item.bucketName)
-                        addProperty("captured_at", item.dateTakenEpochMillis)
-                    })
-                }
-                JsonObject().apply {
-                    addProperty("ok", true)
-                    addProperty("count", matches.size)
-                    add("items", array)
-                }.toString()
-            }
-            is AgentToolRequest.OpenLatestMedia -> {
-                val referenced = request.mediaRef?.let { mediaRef ->
-                    AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems)
-                        ?: error("That media reference expired or the item is no longer accessible. Search the gallery again.")
-                }
-                if (referenced != null && request.mediaType != null) {
-                    val requestedVideo = request.mediaType == ai.sakana.aura.gallery.domain.agent.LatestMediaType.VIDEO
-                    check(referenced.isVideo == requestedVideo) { "The media reference does not match the requested media type." }
-                }
-                val mediaType = when (request.mediaType) {
-                    ai.sakana.aura.gallery.domain.agent.LatestMediaType.VIDEO -> "video"
-                    else -> "photo"
-                }
-                val query = request.query
-                val namedMatches = if (referenced != null) emptyList() else
-                    AgentMediaSearch.matchingMedia(query, mediaType, context.visibleItems)
-                val matches = when {
-                    referenced != null -> listOf(referenced)
-                    namedMatches.isNotEmpty() -> namedMatches
-                    mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query) ->
-                        AgentMediaSearch.matchingPhotosWithAtLeastFaces(context.visibleItems, context.detectedFaces)
-                    else -> emptyList()
-                }
-                val latest = if (referenced != null) referenced else matches.maxByOrNull(MediaItem::dateTakenEpochMillis)
-                if (latest == null) {
-                    if (query.isBlank()) error("No matching media is available on this device.")
-                    else if (mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query) && context.detectedFaces.isEmpty()) {
-                        error("No local face samples are indexed yet. Run 'recognize faces' first, then ask Aura to open a photo with two or more detected faces.")
-                    } else if (mediaType == "photo" && AgentMediaSearch.requestsMultiplePeople(query)) {
-                        error("No accessible photo with at least two detected faces was found. No image was opened.")
-                    } else {
-                        error("No accessible $mediaType matches '$query' in your photo names, albums or folders. Nothing was opened.")
-                    }
-                }
-                callbacks.openLatestMedia(latest)
-                "Opened ${latest.displayName ?: if (latest.isVideo) "latest video" else "latest photo"}."
-            }
-            is AgentToolRequest.OpenAiErase,
-            is AgentToolRequest.OpenToneEditor,
-            is AgentToolRequest.OpenVideoEditor -> error("The specialist router did not handle this editing request.")
-            AgentToolRequest.RefreshLibrary -> {
-                if (context.access == MediaAccessLevel.DENIED) error("Grant Aura media access before refreshing the device library.")
-                callbacks.refreshLibrary()
-                "Started a local refresh of your device media index."
-            }
-            is AgentToolRequest.AnalyzeLibrary -> {
-                callbacks.selectAnalysisDestination(request.destination)
-                if (context.visibleItems.isEmpty()) error("No accessible media is indexed yet. Add media or grant access before analysis.")
-                if (context.recognitionInProgress) "On-device face and scene analysis is already running for the accessible library."
-                else {
-                    callbacks.analyzeLibrary(context.visibleItems)
-                    "Started on-device face and scene analysis for ${context.visibleItems.size} accessible media items."
-                }
-            }
-            is AgentToolRequest.ScanDuplicates -> {
-                if (context.visibleItems.isEmpty()) error("No accessible media is indexed yet. Add media or grant access before scanning.")
-                if (context.duplicateScanInProgress) "A duplicate scan is already running."
-                else {
-                    callbacks.openOptimize()
-                    val mode = request.mode.wireValue
-                    callbacks.scanDuplicates(mode, context.latestVisibleItems.mapTo(linkedSetOf(), MediaItem::contentUri))
-                    "Opened Optimize and started a read-only $mode duplicate scan."
-                }
-            }
-            AgentToolRequest.FindContinuationShots -> {
-                val permittedPhotoUris = context.latestVisibleItems.filterNot(MediaItem::isVideo)
-                    .mapTo(mutableSetOf(), MediaItem::contentUri)
-                val suggestions = ContinuationShotAccessPolicy.filter(
-                    callbacks.findContinuationShotSuggestions(),
-                    permittedPhotoUris,
-                ).map { sequence ->
-                    sequence.copy(contentUris = sequence.contentUris.take(AgentToolResultSanitizer.MAX_GROUP_MEDIA_ITEMS))
-                }
-                callbacks.updateContinuationShotSuggestions(suggestions)
-                val groups = JsonArray()
-                suggestions.take(AgentToolResultSanitizer.MAX_SUGGESTION_GROUPS).forEachIndexed { index, sequence ->
-                    val members = context.visibleItems
-                        .filter { it.contentUri in sequence.contentUris && !it.isVideo }
-                        .take(AgentToolResultSanitizer.MAX_GROUP_MEDIA_ITEMS)
-                    groups.add(JsonObject().apply {
-                        addProperty("group_index", index)
-                        addProperty("count", members.size)
-                        addProperty("start_time", sequence.startEpochMillis)
-                        addProperty("end_time", sequence.endEpochMillis)
-                        add("media", JsonArray().apply {
-                            members.forEach { item ->
-                                add(JsonObject().apply {
-                                    addProperty("name", item.displayName ?: "Untitled")
-                                    addProperty("media_ref", AgentMediaReferenceStore.issue(item.contentUri))
-                                })
-                            }
-                        })
-                    })
-                }
-                JsonObject().apply {
-                    addProperty("ok", true)
-                    add("suggestions", groups)
-                }.toString()
-            }
-            is AgentToolRequest.SaveContinuationSet -> {
-                if (!AgentActionPolicy.authorizeContinuationSave(originalPrompt)) {
-                    error("I won't save a continuation set unless your request explicitly asks me to save, create, or add the suggested group.")
-                }
-                val index = request.groupIndex
-                val group = context.continuationShotSuggestions.getOrNull(index)
-                    ?: error("That continuation group is no longer available. Run the search again.")
-                if (context.latestAccess == MediaAccessLevel.DENIED) error("Grant Aura media access again before saving continuation shots.")
-                val currentlyPermittedUris = context.latestVisibleItems.filterNot(MediaItem::isVideo)
-                    .mapTo(mutableSetOf(), MediaItem::contentUri)
-                val safeUris = ContinuationShotAccessPolicy.requirePermitted(group.contentUris, currentlyPermittedUris)
-                val name = request.name ?: "Continuation ${index + 1}"
-                callbacks.saveAiSet(name, safeUris, currentlyPermittedUris)
-                "Saved '$name' as a user-confirmed AI Set with ${safeUris.size} shots."
-            }
-            is AgentToolRequest.MoveMediaToTrash -> {
-                if (!AgentActionPolicy.authorizeTrash(originalPrompt)) {
-                    error("I won't move media to Trash because your original request didn't explicitly ask to delete, trash, or move it to Recently Deleted.")
-                }
-                val query = request.query
-                val matches = request.mediaRef?.let { mediaRef ->
-                    listOfNotNull(AgentMediaReferenceStore.resolve(mediaRef, context.latestVisibleItems))
-                } ?: if (query.equals("selected", true)) {
-                    context.latestVisibleItems.filter { it.contentUri in context.selectedContentUris }
-                } else {
-                    AgentMediaSearch.matchingMedia(query, "all", context.latestVisibleItems)
-                }
-                if (matches.isEmpty()) error("No matching photos or videos were found. Nothing was moved.")
-                callbacks.showTrashConfirmation(matches.distinctBy(MediaItem::contentUri))
-                "Found ${matches.size} matching item(s). Review the Recently Deleted confirmation in Aura to move them into the recoverable bin. Permanent deletion is not available."
-            }
-            is AgentToolRequest.RestoreFromTrash -> {
-                val matches = AgentMediaSearch.matchingMedia(request.query, "all", context.visibleTrashedItems)
-                if (matches.isEmpty()) error("No matching items were found in Recently Deleted.")
-                callbacks.restoreFromTrash(matches)
-                "Requested Android-approved restore for ${matches.size} item(s) from Recently Deleted."
-            }
-            AgentToolRequest.OpenSettings -> {
-                callbacks.openSettings()
-                "Opened Aura Settings."
-            }
-            is AgentToolRequest.SearchWeb -> {
-                val query = request.query
-                val policyError = WebSearchPolicy.validationError(query, context.webSearchPrivateValues)
-                if (policyError != null) error(policyError)
-                if (context.pendingWebSearchQuery != null) error("A web search is already waiting for your confirmation.")
-                callbacks.queueWebSearch(query.trim())
-                "Waiting for your confirmation. No browser was opened and no search query was sent."
-            }
-        }
-    }
 
     private companion object {
         val EDIT_TOOLS = setOf("open_ai_erase", "open_tone_editor", "open_video_editor")

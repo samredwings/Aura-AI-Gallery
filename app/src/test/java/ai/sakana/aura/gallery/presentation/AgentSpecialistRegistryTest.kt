@@ -15,6 +15,7 @@ class AgentSpecialistRegistryTest {
 
         assertEquals(publishedTools, assignedTools.toSet())
         assertEquals(assignedTools.size, assignedTools.toSet().size)
+        assertEquals(7, AgentSpecialistRegistry.all.size)
         assertTrue(AgentSpecialistRegistry.all.all { it.purpose.isNotBlank() && it.tools.isNotEmpty() })
     }
 
