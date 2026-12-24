@@ -9,7 +9,7 @@ This roadmap describes the current Android source, not the historic account bran
 ## Current repository and CI status
 
 - Repair work is committed directly to `main`; do not create a new branch for each commit. Keep each repair wave scoped, tested and documented.
-- Current code checkpoint: [`279c326cc26be91660c98c2781c697b60b45fc00`](https://github.com/samredwings/Aura-AI-Gallery/commit/279c326cc26be91660c98c2781c697b60b45fc00). Remediation PRs [#26](https://github.com/samredwings/Aura-AI-Gallery/pull/26) and [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) are merged. Exact-SHA Android verification [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain verification [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) both passed on this commit.
+- Agent 2.0 Release 1 source checkpoint: [`a4e8d5d68541dbb7bf93e849dd3e0084bbc779e3`](https://github.com/samredwings/Aura-AI-Gallery/commit/a4e8d5d68541dbb7bf93e849dd3e0084bbc779e3). Android verification [#883](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567) passed on that exact source SHA; supply-chain verification [#173](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905243) passed. Universal and ARM64 debug APK artifacts were uploaded. The minified release APK/AAB were build-verified but are not a signed production release.
 - The workflow runs source integrity, Colab contract suites (including FFmpeg speed-ramp/PiP and inpaint-region tests), Kotlin compilation, unit tests, lint, Roborazzi visual baselines, universal debug packaging and minified release/R8 checks. Release verification checks ONNX JNI wrapper descriptors in minified DEX, confirms the ORT telemetry provider is absent, and keeps R8 mapping files as private workflow artifacts.
 - Build configuration: JDK 21 in CI, Java 17 source/target compatibility, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v21 and LiteRT-LM 0.20.1. The built-in Local Agent model is Qwen3.5 0.8B.
 - CI is not device acceptance. Interactive permission flows, real-device frame/memory/thermal behavior, labelled recognition/edit quality, compatible-device Qwen inference, live Colab and Hugging Face provider behavior, ONNX network capture and signed store-ready publication remain open.
@@ -170,7 +170,7 @@ The main-push verification workflow builds a minified unsigned release APK for R
 
 ## M5 — Local Agent, AI Erase and product hardening
 
-**Status: Local-agent and AI Erase vertical slices are implemented; quality and production acceptance remain open.**
+**Status: Local-agent and AI Erase vertical slices are implemented. Agent 2.0 Release 1 is committed and exact-SHA CI-verified; physical-device, live-provider, quality and production-signing acceptance remain open.**
 
 - [x] Add Qwen3.5 0.8B local chat through LiteRT-LM 0.20.1 on CPU.
 - [x] Parse model responses through a strict tool allowlist with bounded fields and payload sizes.
@@ -185,6 +185,21 @@ The main-push verification workflow builds a minified unsigned release APK for R
 - [x] Import Markdown/text skills as untrusted guidance; do not execute downloaded scripts or arbitrary code.
 - [x] Limit skill reads and enabled skill context.
 - [x] Add local search/open/navigate/analyze/duplicate/edit/continuation/trash/restore/settings actions.
+
+
+### Agent 2.0 — Release 1 execution foundation
+
+- [x] Compile a single capability registry for the existing 15 allowlisted tools, including argument schemas, execution class, risk, approval and postcondition.
+- [x] Parse tool arguments into typed requests and action/search/continuation/failure outputs into typed result contracts while preserving the existing JSON envelope.
+- [x] Execute approved multi-action plans in order; persist per-step state and stop on failure, editor handoff or separate remote confirmation.
+- [x] Persist step progress in the existing operation ledger with V1 decode compatibility; recover interrupted work without replay.
+- [x] Bind remote-upload consent to operation, provider, source digest, reviewed mask/auxiliary inputs, effect parameters, byte ceiling and short expiry; consume it once.
+- [x] Return opaque app-owned media references to the model instead of raw content URIs; re-check permission-filtered access before resolving.
+- [x] Pass exact-source Android CI run [#883](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905567), including API 34 and API 36 connected instrumentation; supply-chain run [#173](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51516905243) passed.
+- [ ] Complete physical-device acceptance for permissions, lifecycle recovery, plan UI, consent expiry/change rejection, latency, memory and thermal behavior.
+- [ ] Complete live Colab consent/upload/failure/cancellation acceptance and signed production install/update verification.
+
+Specialist LLMs, parallel agents, new AI media capabilities, semantic visual search, provider-manager UI, new runtimes and Room v22 remain explicitly out of Release 1.
 - [x] Keep continuation-shot groups as suggestions and require explicit save.
 - [x] Use a confirmation step for trash; do not expose permanent deletion through the agent.
 - [x] Add local LaMa ONNX inpainting with brush-selected masks.
@@ -299,6 +314,7 @@ The script checks the active grid count (1,000 minimum by default), sample prese
 
 | Date | Update |
 |---|---|
+| 2026-12-24 | Aura Agent 2.0 Release 1 source checkpoint `a4e8d5d` passed exact-SHA Android verification #883, including compile/lint/unit tests, Compose baselines, debug and minified release packaging, Room schema/migration checks, and API 34/API 36 instrumentation. Supply-chain run #173 passed. Physical-device, live-provider and production-signing acceptance remain open. |
 | 2026-12-10 | Reconciled the active roadmap and audit report against the latest green application-source revision `6569ea0`. GitHub Actions run #355 passed all three jobs (`verify`, API 36 instrumentation and API 34 instrumentation); current main remains the only live branch. Physical-device, live Colab and signed-release acceptance remain separate open gates. |
 | 2026-11-19 | Established the Android build foundation, MediaStore/Photo Picker gallery, Compose design system and initial roadmap. |
 | 2026-11-19 | Added scene feature extraction, video-frame sampling, AI Set persistence and user management. Initial runtime smoke tests were synthetic/emulator tests, not labelled accuracy evaluations. |
