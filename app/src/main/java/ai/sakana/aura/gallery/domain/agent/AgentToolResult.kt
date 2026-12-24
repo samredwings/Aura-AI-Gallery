@@ -15,7 +15,7 @@ data class AgentActionSuccess(
 ) : AgentToolResult
 
 data class AgentMediaMatch(
-    val uri: String,
+    val mediaRef: String,
     val name: String,
     val type: String,
     val folder: String,
@@ -66,7 +66,7 @@ object AgentToolResultCodec {
                 val items = payload.getAsJsonArray("items").map { element ->
                     val item = element.asJsonObject
                     AgentMediaMatch(
-                        uri = item.get("uri").asString,
+                        mediaRef = item.get("media_ref").asString,
                         name = item.get("name").asString,
                         type = item.get("type").asString,
                         folder = item.get("folder").asString,
@@ -82,7 +82,7 @@ object AgentToolResultCodec {
                     val group = element.asJsonObject
                     val media = group.getAsJsonArray("media").map { mediaElement ->
                         val item = mediaElement.asJsonObject
-                        AgentContinuationMedia(item.get("uri").asString, item.get("name").asString)
+                        AgentContinuationMedia(item.get("media_ref").asString, item.get("name").asString)
                     }
                     AgentContinuationSuggestion(
                         groupIndex = group.get("group_index").asLong,
@@ -109,7 +109,7 @@ object AgentToolResultCodec {
             add("items", JsonArray().apply {
                 result.items.forEach { item ->
                     add(JsonObject().apply {
-                        addProperty("uri", item.uri)
+                        addProperty("media_ref", item.mediaRef)
                         addProperty("name", item.name)
                         addProperty("type", item.type)
                         addProperty("folder", item.folder)
@@ -130,7 +130,7 @@ object AgentToolResultCodec {
                         add("media", JsonArray().apply {
                             suggestion.media.forEach { media ->
                                 add(JsonObject().apply {
-                                    addProperty("uri", media.uri)
+                                    addProperty("media_ref", media.mediaRef)
                                     addProperty("name", media.name)
                                 })
                             }
