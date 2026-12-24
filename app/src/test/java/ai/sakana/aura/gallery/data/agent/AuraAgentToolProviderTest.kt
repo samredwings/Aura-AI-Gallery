@@ -46,7 +46,7 @@ class AuraAgentToolProviderTest {
         val searchMedia = descriptions.single { it.get("name").asString == "search_media" }
 
         assertEquals(
-            "Find accessible photos or videos by file name, folder, path or MIME type.",
+            "Find accessible photos or videos by file name, folder, path or MIME type. Results include opaque media_ref tokens, never file URIs.",
             searchMedia.get("description").asString,
         )
     }
