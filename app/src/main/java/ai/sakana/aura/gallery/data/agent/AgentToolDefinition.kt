@@ -27,7 +27,7 @@ internal data class AgentToolDefinition(
 internal object AuraAgentToolDefinitions {
     val all = listOf(
         AgentToolDefinition("navigate", "Open a supported Aura gallery destination.", """{"screen":{"type":"string","enum":["photos","library","gallery","favorites","favourites","videos","albums","people","ai_sets","sets","explore","optimize","duplicates","settings","recently_deleted","trash","recycle_bin","agent"]}}""", listOf("screen")),
-        AgentToolDefinition("search_media", "Find accessible photos or videos by name, folder, or description.", """{"query":{"type":"string"},"media_type":{"type":"string","enum":["photo","video","all"]}}""", listOf("query")),
+        AgentToolDefinition("search_media", "Find accessible photos or videos by file name, folder, path or MIME type.", """{"query":{"type":"string"},"media_type":{"type":"string","enum":["photo","video","all"]}}""", listOf("query")),
         AgentToolDefinition("open_latest_media", "Open the newest accessible photo or video matching a query.", """{"media_type":{"type":"string","enum":["photo","video"]},"query":{"type":"string"}}"""),
         AgentToolDefinition("refresh_library", "Refresh Aura's on-device media index."),
         AgentToolDefinition("analyze_library", "Start on-device face and scene analysis for accessible media.", """{"destination":{"type":"string","enum":["people","ai_sets","sets"]}}""", listOf("destination")),
