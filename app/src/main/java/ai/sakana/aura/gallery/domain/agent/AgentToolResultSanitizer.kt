@@ -152,7 +152,7 @@ object AgentToolResultSanitizer {
                             val mediaRef = boundedString(item.get("media_ref"), MAX_MEDIA_REF_CHARS)
                             require(Regex("mref_[a-f0-9]{32}").matches(mediaRef)) { "Media reference is not an opaque Aura reference." }
                             add(JsonObject().apply {
-                                addProperty("uri", uri)
+                                addProperty("media_ref", mediaRef)
                                 addProperty("name", boundedString(item.get("name"), MAX_NAME_CHARS))
                             })
                         }
