@@ -23,7 +23,7 @@ One user request becomes a short, reviewable plan over Aura's **existing** tools
 **In**
 
 1. Fix `PARTIAL` job handling and `search_media` wording.
-2. Typed per-tool arguments and results, keeping legacy parsing.
+2. Typed per-tool arguments and results, keeping legacy parsing; model-facing media results expose opaque app-owned media_ref tokens only, never raw content URIs.
 3. Static capability table in Kotlin: tool, local/remote, risk, approval, postcondition.
 4. Multi-action plans using the existing pending-action flow, run in order. Stop at the first failure or editor handoff and report what did and did not happen.
 5. Consent bound to the exact upload: provider, source digest, mask, operation, parameters, expiry. Any change voids it.
@@ -41,7 +41,7 @@ One user request becomes a short, reviewable plan over Aura's **existing** tools
 
 ```text
 request -> deterministic router, else Qwen
-        -> validate tool, arguments, media access
+        -> validate tool, arguments, opaque media_ref and current media access
         -> show plan -> approve
         -> run step -> verify -> next step
         -> editor handoff: user applies; remote upload needs its own consent
@@ -51,6 +51,7 @@ request -> deterministic router, else Qwen
 Rules:
 
 - Never report "edited" or "saved" when only an editor opened.
+- Never expose raw content:// URIs or file paths to the model; resolve opaque media_ref tokens inside trusted Kotlin handlers after rechecking current access.
 - Originals are never overwritten. The Agent never permanently deletes.
 - No silent local-to-remote fallback.
 - Unknown outcome of an upload or mutation: ask the user; do not retry.
