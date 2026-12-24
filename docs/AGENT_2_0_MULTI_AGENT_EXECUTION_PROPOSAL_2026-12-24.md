@@ -1,6 +1,6 @@
 # Aura Agent 2.0: corrected execution proposal
 
-**Date:** 24 December 2026. **Status:** proposed, not implemented. Replaces the earlier draft in full.
+**Date:** 24 December 2026. **Status:** Release 1 implementation in progress; see the validation report for implemented scope and verification state. Replaces the earlier draft in full.
 
 ## 1. Goal
 
