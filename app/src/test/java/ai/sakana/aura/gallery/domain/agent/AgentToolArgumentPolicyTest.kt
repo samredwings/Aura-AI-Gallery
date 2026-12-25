@@ -32,6 +32,13 @@ class AgentToolArgumentPolicyTest {
     }
 
     @Test
+    fun openLatestMediaAllowsAnUnfilteredRequestForTheNewestAccessibleItem() {
+        assertNull(AgentToolArgumentPolicy.validationError("open_latest_media", mapOf("media_type" to "photo")))
+        assertNull(AgentToolArgumentPolicy.validationError("open_latest_media", mapOf("media_type" to "video")))
+        assertFalse(AgentToolArgumentPolicy.validationError("open_latest_media", mapOf("media_type" to "audio")) == null)
+    }
+
+    @Test
     fun validatesContinuationGroupIndexAsANonNegativeInteger() {
         assertNull(AgentToolArgumentPolicy.validationError("save_continuation_set", mapOf("group_index" to "0")))
         assertNull(AgentToolArgumentPolicy.validationError("save_continuation_set", mapOf("group_index" to "5", "name" to "Weekend")))

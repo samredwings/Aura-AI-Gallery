@@ -57,6 +57,7 @@ internal fun AgentComposer(
     attachments: List<MediaItem> = emptyList(),
     onAddAttachment: () -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
+    canSubmitWithoutModel: (String) -> Boolean = { false },
 ) {
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(
@@ -70,6 +71,7 @@ internal fun AgentComposer(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 5.dp, bottom = 7.dp),
             ) {
                 AgentQuickCommand("AI erase") { onSubmit("Open my latest photo for AI erase and text removal") }
+                AgentQuickCommand("Latest photo") { onSubmit("Show the most recent photo") }
                 AgentQuickCommand("Continue shots") { onSubmit("Find continuation shots in my library") }
                 AgentQuickCommand("Favorites") { onSubmit("Open my favorites") }
                 AgentQuickCommand("Analyze library") { onSubmit("Analyze my library and suggest People and AI Sets") }
@@ -128,10 +130,16 @@ internal fun AgentComposer(
                 value = draft,
                 onValueChange = { onDraftChange(it.take(1_000)) },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(if (state.isModelReady) "Message Aura…" else "Open Agent settings to set up chat…", fontSize = 11.sp) },
+                placeholder = {
+                    Text(
+                        if (state.isModelReady) "Message Aura…" else "Type a supported offline action…",
+                        fontSize = 11.sp,
+                    )
+                },
                 singleLine = false,
                 maxLines = 4,
-                enabled = state.isModelReady && !state.isThinking,
+                // Recognized local commands do not need the LLM; free-form chat still does.
+                enabled = !state.isThinking,
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = AuraTokens.Paper,
@@ -145,7 +153,12 @@ internal fun AgentComposer(
             )
             Button(
                 onClick = { if (state.isGeneratingResponse) onStopResponse() else onSubmit(draft) },
-                enabled = state.isGeneratingResponse || (state.isModelReady && !state.isThinking && (draft.isNotBlank() || attachments.isNotEmpty())),
+                enabled = state.isGeneratingResponse || (
+                    !state.isThinking && (
+                        (state.isModelReady && (draft.isNotBlank() || attachments.isNotEmpty())) ||
+                            (!state.isModelReady && canSubmitWithoutModel(draft))
+                        )
+                    ),
                 modifier = Modifier.size(48.dp),
                 shape = CircleShape,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),

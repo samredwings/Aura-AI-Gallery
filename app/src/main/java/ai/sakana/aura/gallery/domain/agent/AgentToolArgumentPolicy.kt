@@ -44,14 +44,7 @@ object AgentToolArgumentPolicy {
         return when (tool) {
             "navigate" -> if (arguments.getValue("screen").trim().lowercase() in supportedScreens) null else "Unsupported destination."
             "search_media" -> enumError(arguments["media_type"], setOf("photo", "video", "all"))
-            "open_latest_media" -> {
-                val mediaTypeError = enumError(arguments["media_type"], setOf("photo", "video"))
-                when {
-                    mediaTypeError != null -> mediaTypeError
-                    arguments["media_ref"].isNullOrBlank() && arguments["query"].isNullOrBlank() -> "A media reference or query is required."
-                    else -> null
-                }
-            }
+            "open_latest_media" -> enumError(arguments["media_type"], setOf("photo", "video"))
             "open_ai_erase", "open_tone_editor", "open_video_editor", "move_media_to_trash" ->
                 if (arguments["media_ref"].isNullOrBlank() && arguments["query"].isNullOrBlank()) {
                     "A media reference or query is required."

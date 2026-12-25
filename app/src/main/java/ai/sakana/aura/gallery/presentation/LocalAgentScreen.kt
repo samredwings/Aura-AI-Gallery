@@ -188,7 +188,14 @@ internal fun LocalAgentScreen(
     fun submit(raw: String) {
         val command = raw.trim()
         val attachments = draftAttachments
-        if ((command.isNotEmpty() || attachments.isNotEmpty()) && !state.isThinking && state.isModelReady) {
+        val canSubmitPrompt = AgentComposerSubmissionPolicy.canSubmitPrompt(
+            prompt = command,
+            isModelReady = state.isModelReady,
+            isThinking = state.isThinking,
+            hasCurrentVideo = activeMedia?.isVideo == true,
+        )
+        val canSubmitAttachments = attachments.isNotEmpty() && state.isModelReady && !state.isThinking
+        if ((command.isNotEmpty() && canSubmitPrompt) || canSubmitAttachments) {
             val message = command.ifBlank {
                 "I attached ${attachments.size} gallery items. Explain which Aura actions can use these local file references."
             }
@@ -463,6 +470,14 @@ internal fun LocalAgentScreen(
             onStopResponse = onStopResponse,
             onAddAttachment = { showMediaAttachmentPicker = true; attachmentSelectionError = null },
             onRemoveAttachment = { uri -> selectedAttachmentUris = selectedAttachmentUris - uri },
+            canSubmitWithoutModel = { prompt ->
+                AgentComposerSubmissionPolicy.canSubmitPrompt(
+                    prompt = prompt,
+                    isModelReady = false,
+                    isThinking = false,
+                    hasCurrentVideo = activeMedia?.isVideo == true,
+                )
+            },
         )
     }
     if (showAgentSettings) {

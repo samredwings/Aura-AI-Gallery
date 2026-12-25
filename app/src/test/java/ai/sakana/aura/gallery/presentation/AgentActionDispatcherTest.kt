@@ -82,6 +82,26 @@ class AgentActionDispatcherTest {
     }
 
     @Test
+    fun openLatestMediaWithoutANameFilterSelectsTheNewestAccessiblePhoto() = runBlocking {
+        val older = mediaItem(id = 1, name = "older.jpg", capturedAt = 100)
+        val newest = mediaItem(id = 2, name = "newest.jpg", capturedAt = 300)
+        val newerVideo = mediaItem(id = 3, name = "newer-video.mp4", capturedAt = 500, mediaType = "VIDEO")
+        var opened: MediaItem? = null
+
+        val result = AgentActionDispatcher().execute(
+            listOf(action("open_latest_media", mapOf("media_type" to "photo"))),
+            AgentActionDispatchContext(
+                visibleItems = listOf(older, newerVideo, newest),
+                latestVisibleItems = listOf(older, newerVideo, newest),
+                callbacks = AgentActionCallbacks(openLatestMedia = { opened = it }),
+            ),
+        )
+
+        assertEquals(newest, opened)
+        assertTrue(JsonParser.parseString(result.results.single().second).asJsonObject.get("ok").asBoolean)
+    }
+
+    @Test
     fun openLatestMediaSelectsTheNewestMatchingItem() = runBlocking {
         val older = mediaItem(id = 1, name = "trip-old.jpg", capturedAt = 100)
         val newer = mediaItem(id = 2, name = "trip-new.jpg", capturedAt = 200)

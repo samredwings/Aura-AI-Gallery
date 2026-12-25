@@ -56,8 +56,13 @@ internal class AgentMediaDiscoverySpecialist {
         else -> "photo"
         }
         val query = request.query
-        val namedMatches = if (referenced != null) emptyList() else
-        AgentMediaSearch.matchingMedia(query, mediaType, context.visibleItems)
+        val namedMatches = when {
+        referenced != null -> emptyList()
+        query.isBlank() -> context.visibleItems.filter { item ->
+        if (mediaType == "video") item.isVideo else !item.isVideo
+        }
+        else -> AgentMediaSearch.matchingMedia(query, mediaType, context.visibleItems)
+        }
         val matches = when {
         referenced != null -> listOf(referenced)
         namedMatches.isNotEmpty() -> namedMatches

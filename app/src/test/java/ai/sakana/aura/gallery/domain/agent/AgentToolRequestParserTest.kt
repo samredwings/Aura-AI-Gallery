@@ -39,6 +39,14 @@ class AgentToolRequestParserTest {
     }
 
     @Test
+    fun parsesAnUnfilteredLatestMediaRequestAsTheNewestAccessibleItem() {
+        assertEquals(
+            AgentToolRequest.OpenLatestMedia(LatestMediaType.PHOTO, "", null),
+            AgentToolRequestParser.parse("open_latest_media", mapOf("media_type" to "photo")),
+        )
+    }
+
+    @Test
     fun acceptsOpaqueMediaReferencesForExactTargetActions() {
         val mediaRef = "mref_00000000000000000000000000000007"
         assertEquals(
