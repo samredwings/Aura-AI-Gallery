@@ -24,6 +24,7 @@ import android.provider.Settings
 import android.provider.MediaStore
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -630,8 +631,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     DisposableEffect(lifecycleOwner) {
         // Ignore the initial lifecycle catch-up notification. Initial media indexing is owned by
         // LaunchedEffect(access), while this observer refreshes only after a real foreground return.
-        var skipInitialResumeRefresh = lifecycleOwner.lifecycle.currentState
-            .isAtLeast(Lifecycle.State.RESUMED)
+        // LaunchedEffect(access) owns the initial scan regardless of the Activity's current
+        // state. Ignore the observer's first ON_RESUME so it cannot queue a duplicate scan.
+        var skipInitialResumeRefresh = true
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
@@ -646,6 +648,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         skipInitialResume = skipResumeRefresh,
                         previousAccess = previousAccess,
                         resumedAccess = resumedAccess,
+                        lastRefreshCompletedAtMs = viewModel.lastSuccessfulRefreshAtMs.value,
+                        nowMs = SystemClock.elapsedRealtime(),
+                        isRefreshing = viewModel.isRefreshing.value,
                     )
                     if (resumedAccess == MediaAccessLevel.PARTIAL && shouldRefresh) {
                         partialAccessSnapshotReady = false

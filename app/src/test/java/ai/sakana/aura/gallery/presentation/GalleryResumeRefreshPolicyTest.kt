@@ -40,6 +40,46 @@ class GalleryResumeRefreshPolicyTest {
     }
 
     @Test
+    fun `recent successful refresh suppresses a redundant foreground resume scan`() {
+        assertFalse(
+            GalleryResumeRefreshPolicy.shouldRefreshAfterResume(
+                skipInitialResume = false,
+                previousAccess = MediaAccessLevel.FULL,
+                resumedAccess = MediaAccessLevel.FULL,
+                lastRefreshCompletedAtMs = 10_000L,
+                nowMs = 20_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `foreground resume never queues another pass while a scan is active`() {
+        assertFalse(
+            GalleryResumeRefreshPolicy.shouldRefreshAfterResume(
+                skipInitialResume = false,
+                previousAccess = MediaAccessLevel.PARTIAL,
+                resumedAccess = MediaAccessLevel.PARTIAL,
+                lastRefreshCompletedAtMs = 0L,
+                nowMs = 50_000L,
+                isRefreshing = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `foreground resume refreshes again after the cooldown expires`() {
+        assertTrue(
+            GalleryResumeRefreshPolicy.shouldRefreshAfterResume(
+                skipInitialResume = false,
+                previousAccess = MediaAccessLevel.FULL,
+                resumedAccess = MediaAccessLevel.FULL,
+                lastRefreshCompletedAtMs = 10_000L,
+                nowMs = 10_000L + GalleryResumeRefreshThrottlePolicy.MIN_REFRESH_INTERVAL_MS,
+            ),
+        )
+    }
+
+    @Test
     fun `permission transition is handled by access effect rather than resume refresh`() {
         assertFalse(
             GalleryResumeRefreshPolicy.shouldRefreshAfterResume(

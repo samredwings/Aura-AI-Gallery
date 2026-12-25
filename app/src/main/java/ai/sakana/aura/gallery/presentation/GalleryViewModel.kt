@@ -180,6 +180,8 @@ class GalleryViewModel @Inject constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
     private val _lastRefreshSucceeded = MutableStateFlow(false)
+    private val _lastSuccessfulRefreshAtMs = MutableStateFlow(0L)
+    val lastSuccessfulRefreshAtMs: StateFlow<Long> = _lastSuccessfulRefreshAtMs.asStateFlow()
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _exportProgress = MutableStateFlow<ExportProgressUiState?>(null)
@@ -290,6 +292,7 @@ class GalleryViewModel @Inject constructor(
                         Timber.i("Gallery refresh started")
                         refreshMediaStore()
                         _lastRefreshSucceeded.value = true
+                        _lastSuccessfulRefreshAtMs.value = SystemClock.elapsedRealtime()
                         val itemCountAfter = mediaItemDao.countAvailableNotTrashed()
                         PerformanceMetrics.recordMediaStoreScan(
                             metric = metric,

@@ -14,9 +14,17 @@ internal object GalleryResumeRefreshPolicy {
         skipInitialResume: Boolean,
         previousAccess: MediaAccessLevel,
         resumedAccess: MediaAccessLevel,
+        lastRefreshCompletedAtMs: Long = 0L,
+        nowMs: Long = 0L,
+        isRefreshing: Boolean = false,
     ): Boolean = !skipInitialResume &&
         previousAccess == resumedAccess &&
-        resumedAccess != MediaAccessLevel.DENIED
+        resumedAccess != MediaAccessLevel.DENIED &&
+        GalleryResumeRefreshThrottlePolicy.shouldRefresh(
+            lastCompletedAtMs = lastRefreshCompletedAtMs,
+            nowMs = nowMs,
+            isRefreshing = isRefreshing,
+        )
 }
 
 /** A permission-filtered media list and its URI allow-list, computed together in one pass. */

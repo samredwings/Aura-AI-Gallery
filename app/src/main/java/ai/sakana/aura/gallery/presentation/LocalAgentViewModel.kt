@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,6 +27,7 @@ import ai.sakana.aura.gallery.data.agent.AgentConversationTurn
 import ai.sakana.aura.gallery.data.agent.AgentMemoryTrimPolicy
 import ai.sakana.aura.gallery.data.agent.AgentNativeToolResponseMismatchException
 import ai.sakana.aura.gallery.data.agent.AgentPreferencesStore
+import ai.sakana.aura.gallery.diagnostics.PerformanceMetrics
 import ai.sakana.aura.gallery.data.local.AgentSkillDao
 import ai.sakana.aura.gallery.data.local.AgentMemoryDao
 import ai.sakana.aura.gallery.data.local.AgentMemoryEntity
@@ -1234,7 +1236,7 @@ class LocalAgentViewModel @Inject constructor(
         modelScope.launch {
             Timber.i("AURA_MODEL_LIFECYCLE event=unload_requested reason=%s", AgentModelUnloadReason.MANUAL.name)
             modelIdleUnloadJob?.cancel()
-            if (conversationGateway.isReady) conversationGateway.close()
+            closeModelSession(AgentModelUnloadReason.MANUAL)
             unloadAfterCurrentTurnReason = null
             _state.update { current ->
                 current.copy(
@@ -1262,8 +1264,7 @@ class LocalAgentViewModel @Inject constructor(
         modelIdleUnloadJob = modelScope.launch {
             kotlinx.coroutines.delay(delayMillis)
             if (!_state.value.isGeneratingResponse && conversationGateway.isReady) {
-                Timber.i("AURA_MODEL_LIFECYCLE event=unload_completed reason=%s", reason.name)
-                conversationGateway.close()
+                closeModelSession(reason)
                 _state.update { current ->
                     current.copy(
                         isModelReady = false,
@@ -1276,6 +1277,23 @@ class LocalAgentViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Records completion only after LiteRT conversation and engine teardown has returned.
+     * The paired memory snapshot makes native memory retention measurable on the next device run.
+     */
+    private fun closeModelSession(reason: AgentModelUnloadReason) {
+        val sessionWasReady = conversationGateway.isReady
+        val startedAtMs = SystemClock.elapsedRealtime()
+        conversationGateway.close()
+        Timber.i(
+            "AURA_MODEL_LIFECYCLE event=unload_completed reason=%s session_was_ready=%s duration_ms=%d",
+            reason.name,
+            sessionWasReady,
+            (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L),
+        )
+        if (sessionWasReady) PerformanceMetrics.logHeapUsage("after_agent_model_unload")
+    }
+
     private fun requestModelUnload(reason: AgentModelUnloadReason) {
         modelScope.launch {
             Timber.i("AURA_MODEL_LIFECYCLE event=unload_requested reason=%s generating=%s", reason.name, _state.value.isGeneratingResponse)
@@ -1284,7 +1302,7 @@ class LocalAgentViewModel @Inject constructor(
                 return@launch
             }
             modelIdleUnloadJob?.cancel()
-            if (conversationGateway.isReady) conversationGateway.close()
+            closeModelSession(reason)
             unloadAfterCurrentTurnReason = null
             _state.update { current ->
                 current.copy(
@@ -1700,6 +1718,20 @@ class LocalAgentViewModel @Inject constructor(
                 }
                 return
             }
+        val selectedCustomModel = _state.value.selectedModelIsCustom
+        val contextTokens = if (selectedCustomModel) {
+            AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS
+        } else {
+            AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS
+        }
+        val loadStartedAtMs = SystemClock.elapsedRealtime()
+        Timber.i(
+            "AURA_MODEL_LIFECYCLE event=load_started custom=%s model_bytes=%d context_tokens=%d",
+            selectedCustomModel,
+            modelFile.length(),
+            contextTokens,
+        )
+        PerformanceMetrics.logHeapUsage("before_agent_model_load")
         _state.update { it.copy(isLoadingModel = true, modelError = null, modelRuntimeStatus = "Loading local model…") }
         try {
             conversationGateway.initialize(
@@ -1707,12 +1739,16 @@ class LocalAgentViewModel @Inject constructor(
                 cacheDir = context.cacheDir.absolutePath,
                 systemPrompt = systemPromptOverride ?: buildSystemPrompt(),
                 // Imported bundles have unknown compiled cache metadata; keep their conservative 2K limit.
-                maxContextTokens = if (_state.value.selectedModelIsCustom) {
-                    AgentConversationBudgetPolicy.CUSTOM_MODEL_MAX_CONTEXT_TOKENS
-                } else {
-                    AgentConversationBudgetPolicy.MAX_CONTEXT_TOKENS
-                },
+                maxContextTokens = contextTokens,
             )
+            Timber.i(
+                "AURA_MODEL_LIFECYCLE event=load_completed custom=%s model_bytes=%d context_tokens=%d duration_ms=%d",
+                selectedCustomModel,
+                modelFile.length(),
+                contextTokens,
+                (SystemClock.elapsedRealtime() - loadStartedAtMs).coerceAtLeast(0L),
+            )
+            PerformanceMetrics.logHeapUsage("after_agent_model_load")
             _state.update { current ->
                 current.copy(
                     isModelReady = true,
@@ -1725,6 +1761,14 @@ class LocalAgentViewModel @Inject constructor(
         } catch (error: Exception) {
             Timber.e(error, "Unable to initialize the selected local language model")
             conversationGateway.close()
+            Timber.i(
+                "AURA_MODEL_LIFECYCLE event=load_failed custom=%s model_bytes=%d duration_ms=%d error=%s",
+                selectedCustomModel,
+                modelFile.length(),
+                (SystemClock.elapsedRealtime() - loadStartedAtMs).coerceAtLeast(0L),
+                error.javaClass.simpleName,
+            )
+            PerformanceMetrics.logHeapUsage("after_agent_model_load_failure")
             _state.update { current ->
                 current.copy(
                     isModelReady = false,
