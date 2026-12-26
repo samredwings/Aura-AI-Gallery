@@ -87,4 +87,8 @@ if (( API_LEVEL >= 34 )); then
   run_case "selected-visual-media-only" "PARTIAL" "READ_MEDIA_VISUAL_USER_SELECTED" "IMAGE,VIDEO" ""
 fi
 
+# Confirm the target package is left with no media grants before the emulator is reused.
+revoke_all_media_permissions
+run_case "final-cleanup-denied" "DENIED" "" "" ""
+
 echo "PASS: host-driven media permission states verified on Android API $API_LEVEL."
