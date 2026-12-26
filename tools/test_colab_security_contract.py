@@ -39,6 +39,8 @@ class ColabSecurityContractTest(unittest.TestCase):
             with self.subTest(module=name):
                 compile(source, name, "exec")
 
+        self.assertNotIn("@app.post", self.video_helpers)
+
     def test_notebook_code_cells_have_valid_python_syntax(self):
         self.assertTrue(self.code_cells)
         for index, source in enumerate(self.code_cells):
@@ -195,7 +197,7 @@ class ColabSecurityContractTest(unittest.TestCase):
         bootstrap = self.bootstrap
         self.assertIn('previous_runtime = globals().get("AURA_BRIDGE_RUNTIME")', bootstrap)
         self.assertIn("previous_runtime.shutdown(require_model_stopped=True)", bootstrap)
-        self.assertIn('AURA_BRIDGE_SOURCE_REVISION = "e3d6bf6b0283293ab778b4c46da29b8750ae895d"', bootstrap)
+        self.assertIn('AURA_BRIDGE_SOURCE_REVISION = "73cf555a2560468bdc2f356ebfe90c5f2aec2231"', bootstrap)
         self.assertIn("raw.githubusercontent.com", bootstrap)
         self.assertIn("aura_runtime.start_bridge(", bootstrap)
         self.assertIn("aura_api.app", bootstrap)
