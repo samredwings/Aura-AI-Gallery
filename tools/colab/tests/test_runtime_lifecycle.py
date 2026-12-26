@@ -114,6 +114,9 @@ class RuntimeLifecycleTest(unittest.TestCase):
         self.assertEqual("ready", self.model_state["status"])
         self.assertEqual([True], loaded)
         self.assertIsNotNone(self.server)
+        deadline = time.monotonic() + 1
+        while not self.server.started and time.monotonic() < deadline:
+            time.sleep(0.005)
         self.assertTrue(self.server.started)
 
         handle.shutdown()
@@ -130,7 +133,7 @@ class RuntimeLifecycleTest(unittest.TestCase):
 
         handle, output = self._start(fail_model_load)
         deadline = time.monotonic() + 1
-        while self.model_state["status"] == "loading" and time.monotonic() < deadline:
+        while self.model_state["status"] in {"not_started", "loading"} and time.monotonic() < deadline:
             time.sleep(0.005)
 
         self.assertIn("AURA_API_STATUS=ready", output)
