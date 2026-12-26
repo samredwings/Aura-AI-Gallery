@@ -63,7 +63,7 @@ class MediaPermissionRuntimeInstrumentationTest {
         )
 
         val expectedAccess = runCatching { MediaAccessLevel.valueOf(expectedAccessName!!) }
-            .getOrElse { throw AssertionError("Unsupported expectedAccess argument: $expectedAccessName", it) }
+            .getOrElse { throw AssertionError("Unsupported expectedAccess argument: $expectedAccessName") }
         val granted = grantedMediaPermissions()
         val grantedNames = granted.mapTo(mutableSetOf()) { it.substringAfterLast('.') }
 
