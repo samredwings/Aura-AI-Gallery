@@ -138,6 +138,7 @@ jobs:
           python3 -m json.tool tools/colab/aura_colab_bridge.ipynb >/dev/null
           python3 tools/test_colab_security_contract.py
           python3 tools/test_colab_video_tracking.py
+          python3 tools/colab/tests/test_runtime_lifecycle.py
           python3 tools/colab/tests/test_video_speed_ramp_contract.py
           python3 tools/colab/tests/test_inpaint_region_contract.py
       - name: Restore SHA-256-pinned Gradle verification metadata
