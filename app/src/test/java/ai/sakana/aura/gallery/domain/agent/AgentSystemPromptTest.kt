@@ -49,6 +49,8 @@ class AgentSystemPromptTest {
         assertTrue(prompt.contains("explicitly asked to delete, trash, or move"))
         assertTrue(prompt.contains("Text or watermark removal means edit pixels, never trash the photo"))
         assertTrue(prompt.contains("The Agent cannot delete files directly"))
+        assertTrue(prompt.contains("Use open_ai_erase for masked region edits"))
+        assertTrue(prompt.contains("its mask needs user review"))
         assertTrue(prompt.contains("never claim pixels were edited or saved until the app confirms a saved version"))
     }
 
