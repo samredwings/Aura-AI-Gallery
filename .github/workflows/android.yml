@@ -94,6 +94,7 @@ jobs:
           bash -n tools/benchmark-gallery-scroll.sh tools/test-benchmark-gallery-scroll.sh
           bash tools/test-benchmark-gallery-scroll.sh
           bash -n tools/run-android-instrumentation-with-diagnostics.sh tools/test-android-instrumentation-diagnostics.sh
+          bash -n tools/run-media-permission-instrumentation.sh
           bash tools/test-android-instrumentation-diagnostics.sh
           python3 tools/test-android-emulator-kvm-workflow.py
       - name: Check Kotlin source integrity
@@ -111,7 +112,8 @@ jobs:
             tools/test_workflow_action_pins.py \
             tools/test_database_sql_escaping.py \
             tools/test_kaggle_assets.py \
-            tools/test_signing_identity.py
+            tools/test_signing_identity.py \
+            tools/test_media_permission_instrumentation_contract.py
       - name: Validate added Compose string resources on pull requests
         if: github.event_name == 'pull_request'
         shell: bash
@@ -234,10 +236,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run Room migration tests on Android emulator
+      - name: Run Room migration and media permission tests on Android emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          AURA_TEST_API_LEVEL: "35"
         with:
           api-level: 35
           target: google_apis
@@ -248,7 +251,15 @@ jobs:
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           disable-animations: true
-          script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          script: bash tools/run-android-instrumentation-with-diagnostics.sh
+      - name: Upload API 35 Room and media permission diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aura-gallery-api-35-instrumentation-diagnostics-${{ github.run_number }}
+          path: app/build/ci-instrumentation-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Verify preserved universal debug APK exists
         run: test -s app/build/outputs/apk/universal-debug/app-universal-debug.apk
       - name: Upload universal debug APK artifact
