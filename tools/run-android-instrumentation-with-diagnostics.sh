@@ -22,6 +22,24 @@ set +e
 gradle_status=${PIPESTATUS[0]}
 set -e
 
+# Permission transitions run from this host-side controller, after each Gradle
+# instrumentation process has exited. Never revoke the target app's permissions
+# from inside its own instrumentation process.
+permission_status=0
+if [[ "$gradle_status" -eq 0 ]]; then
+  set +e
+  AURA_ANDROID_PROJECT_DIR="$PROJECT_DIR" \
+  AURA_ANDROID_DIAGNOSTICS_DIR="$DIAGNOSTICS_DIR" \
+  AURA_ADB_BIN="$ADB_BIN" \
+  AURA_TEST_API_LEVEL="$API_LEVEL" \
+    bash "$SCRIPT_DIR/run-media-permission-instrumentation.sh" 2>&1 | tee "$DIAGNOSTICS_DIR/media-permission-instrumentation.log"
+  permission_status=${PIPESTATUS[0]}
+  set -e
+  if [[ "$permission_status" -ne 0 ]]; then
+    gradle_status="$permission_status"
+  fi
+fi
+
 # Capture emulator evidence before android-emulator-runner shuts the device down.
 if command -v "$ADB_BIN" >/dev/null 2>&1; then
   "$ADB_BIN" devices -l > "$DIAGNOSTICS_DIR/adb-devices.txt" 2>&1 || true
