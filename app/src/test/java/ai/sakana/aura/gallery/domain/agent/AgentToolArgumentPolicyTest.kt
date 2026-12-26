@@ -23,6 +23,26 @@ class AgentToolArgumentPolicyTest {
     }
 
     @Test
+    fun validatesTheOptionalRegionPromptWithoutChangingTheEditOperation() {
+        assertNull(AgentToolArgumentPolicy.validationError(
+            "open_ai_erase",
+            mapOf("query" to "current photo", "operation" to "Change the dress to black", "region_prompt" to "the dress"),
+        ))
+        assertNull(AgentToolArgumentPolicy.validationError(
+            "open_ai_erase",
+            mapOf("query" to "current photo", "operation" to "Remove the person"),
+        ))
+        assertNull(AgentToolArgumentPolicy.validationError(
+            "open_ai_erase",
+            mapOf("query" to "current photo", "operation" to "Remove the person", "region_prompt" to ""),
+        ))
+        assertTrue(AgentToolArgumentPolicy.validationError(
+            "open_ai_erase",
+            mapOf("query" to "current photo", "operation" to "Remove the person", "region_prompt" to "x".repeat(121)),
+        ) != null)
+    }
+
+    @Test
     fun validatesMediaTypeAndAnalysisDestinationEnums() {
         assertNull(AgentToolArgumentPolicy.validationError("search_media", mapOf("query" to "summer", "media_type" to "photo")))
         assertNull(AgentToolArgumentPolicy.validationError("search_media", mapOf("query" to "summer", "media_type" to "all")))

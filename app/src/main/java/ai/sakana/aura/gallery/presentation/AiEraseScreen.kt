@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +54,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -134,6 +138,7 @@ internal fun AiEraseScreen(
     modelCompatibilityMessage: String?,
     viewModel: AiEraseViewModel,
     requestPrompt: String,
+    initialRegionPrompt: String = "",
     onBack: () -> Unit,
     onDownloadModel: () -> Unit,
     onSaved: (String) -> Unit,
@@ -163,6 +168,8 @@ internal fun AiEraseScreen(
         mutableStateOf<List<NormalizedTextRect>>(emptyList())
     }
     var automaticTextDetectionStarted by rememberSaveable(item.contentUri) { mutableStateOf(false) }
+    var regionPrompt by rememberSaveable(item.contentUri, initialRegionPrompt) { mutableStateOf(initialRegionPrompt.take(120)) }
+    var showSegmentConsent by rememberSaveable(item.contentUri) { mutableStateOf(false) }
 
     DisposableEffect(bitmap) {
         val ownedPreview = bitmap
@@ -172,7 +179,11 @@ internal fun AiEraseScreen(
         val ownedResult = eraseState.reviewBitmap
         onDispose { ownedResult?.let(viewModel::disposeReviewBitmap) }
     }
-    val controlsLocked = eraseState.isProcessing || eraseState.reviewBitmap != null
+    DisposableEffect(eraseState.segmentationMask) {
+        val ownedMask = eraseState.segmentationMask
+        onDispose { ownedMask?.let(viewModel::disposePreviewBitmap) }
+    }
+    val controlsLocked = eraseState.isProcessing || eraseState.reviewBitmap != null || eraseState.isSegmenting
     var showOriginalDuringReview by remember(item.contentUri) { mutableStateOf(false) }
 
     LaunchedEffect(item.contentUri) {
@@ -210,6 +221,24 @@ internal fun AiEraseScreen(
     }
 
     BackHandler(onBack = { viewModel.leaveScreen(); onBack() })
+    if (showSegmentConsent) {
+        AlertDialog(
+            onDismissRequest = { showSegmentConsent = false },
+            title = { Text("Send photo to find this region?") },
+            text = {
+                Text(
+                    "Aura will upload a resized preview of this selected photo and the target description '$regionPrompt' to the public Hugging Face CLIPSeg Space (taesiri/CLIPSeg) to generate a mask. Your saved Hugging Face token is used for your ZeroGPU quota when available. It returns a selection mask only; it does not edit or save your photo. You can review and refine the mask before inpainting. Cloud inpainting, if chosen later, has a separate confirmation.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSegmentConsent = false
+                    bitmap?.let { viewModel.findRegion(it, regionPrompt) }
+                }) { Text("UPLOAD & FIND REGION") }
+            },
+            dismissButton = { TextButton(onClick = { showSegmentConsent = false }) { Text("CANCEL") } },
+        )
+    }
     Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { viewModel.leaveScreen(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper) }
@@ -233,7 +262,39 @@ internal fun AiEraseScreen(
                 bitmap != null -> {
                     val source = bitmap!!
                     Text("Request: ${requestPrompt.take(180)}", color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 8.sp, lineHeight = 12.sp, modifier = Modifier.padding(vertical = 5.dp))
-                    Text("Paint over an object, text or watermark. Aura fills only the highlighted region.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 5.dp))
+                    Text("Find a region from a text description, then review and refine the mask. You can also paint manually.", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 5.dp))
+                    OutlinedTextField(
+                        value = regionPrompt,
+                        onValueChange = { value -> if (value.length <= 120 && value.none { it == '\n' || it == '\r' }) regionPrompt = value },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Region to identify") },
+                        placeholder = { Text("e.g. the dress, the person, the background") },
+                        singleLine = true,
+                        enabled = !controlsLocked && !eraseState.isSegmenting,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = { showSegmentConsent = true },
+                            enabled = !controlsLocked && !eraseState.isSegmenting && regionPrompt.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.padding(end = 5.dp))
+                            Text("FIND REGION WITH AI", fontSize = 9.sp)
+                        }
+                        if (eraseState.segmentationMask != null) {
+                            Text("MASK READY", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
+                        }
+                    }
+                    if (eraseState.isSegmenting) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.height(14.dp), strokeWidth = 2.dp)
+                            Text("Uploading the approved preview and finding the region…", color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = viewModel::cancelSegmentation) { Text("CANCEL", color = AuraTokens.Safelight, fontSize = 9.sp) }
+                        }
+                    }
+                    eraseState.segmentationError?.let { message ->
+                        Text(message, color = MaterialTheme.colorScheme.error, fontFamily = Manrope, fontSize = 9.sp, modifier = Modifier.padding(vertical = 4.dp))
+                    }
                     if (autoDetectText) {
                         Text(
                             when {
@@ -253,6 +314,15 @@ internal fun AiEraseScreen(
                         Modifier.fillMaxWidth().aspectRatio(source.width.toFloat() / source.height).clip(RoundedCornerShape(6.dp)).background(Color.Black),
                     ) {
                         Image(bitmap = source.asImageBitmap(), contentDescription = item.displayName, modifier = Modifier.fillMaxSize())
+                        eraseState.segmentationMask?.let { regionMask ->
+                            Image(
+                                bitmap = regionMask.asImageBitmap(),
+                                contentDescription = "AI-proposed region mask; review before applying",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.FillBounds,
+                                colorFilter = ColorFilter.tint(Color(0xAAFF5544), BlendMode.SrcIn),
+                            )
+                        }
                         Canvas(
                             Modifier.fillMaxSize().pointerInput(source, controlsLocked) {
                                 if (!controlsLocked) detectDragGestures(
@@ -432,7 +502,7 @@ internal fun AiEraseScreen(
             Spacer(Modifier.height(20.dp))
         }
 
-        val hasMask = strokes.isNotEmpty() || textRegions.isNotEmpty() || activeStroke.isNotEmpty()
+        val hasMask = eraseState.segmentationMask != null || strokes.isNotEmpty() || textRegions.isNotEmpty() || activeStroke.isNotEmpty()
         val canRunSelectedEngine = AiEraseEngineRules.canRun(
             selectedEngine,
             localModelReady = modelReady,
@@ -441,7 +511,12 @@ internal fun AiEraseScreen(
         Button(
             onClick = {
                 val source = bitmap ?: return@Button
-                val mask = createMask(source, strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() }), textRegions)
+                val mask = createMask(
+                    source,
+                    strokes + listOfNotNull(activeStroke.takeIf { it.isNotEmpty() }),
+                    textRegions,
+                    eraseState.segmentationMask,
+                )
                 viewModel.applyErase(item.contentUri, source, mask, requestPrompt, selectedEngine)
             },
             enabled = canRunSelectedEngine && bitmap != null && hasMask && !controlsLocked,
@@ -479,14 +554,23 @@ internal fun normalizedEraseStrokeToCanvas(
 }
 
 
-private fun createMask(
+internal fun createMask(
     source: Bitmap,
     strokes: List<List<androidx.compose.ui.geometry.Offset>>,
     textRegions: List<NormalizedTextRect>,
+    segmentationMask: Bitmap? = null,
 ): Bitmap {
     val mask = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(mask)
     canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+    segmentationMask?.takeUnless(Bitmap::isRecycled)?.let { regionMask ->
+        canvas.drawBitmap(
+            regionMask,
+            null,
+            RectF(0f, 0f, source.width.toFloat(), source.height.toFloat()),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+    }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         strokeCap = Paint.Cap.ROUND

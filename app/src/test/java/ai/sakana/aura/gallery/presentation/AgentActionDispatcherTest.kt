@@ -392,7 +392,7 @@ class AgentActionDispatcherTest {
                 latestVisibleItems = listOf(photo),
                 callbacks = AgentActionCallbacks(
                     markEditJobEditorOpened = { _, _ -> true },
-                    openAiErase = { _, _, _ -> },
+                    openAiErase = { _, _, _, _ -> },
                 ),
             ),
             onStepUpdate = photoSteps::add,

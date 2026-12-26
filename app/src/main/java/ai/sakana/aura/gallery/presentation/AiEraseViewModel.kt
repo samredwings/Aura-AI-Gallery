@@ -14,6 +14,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.io.ByteArrayOutputStream
 import ai.sakana.aura.gallery.data.agent.AgentModelCatalog
+import ai.sakana.aura.gallery.data.provider.HuggingFaceClipSegClient
+import ai.sakana.aura.gallery.domain.agent.ClipSegMaskPixelPolicy
+import ai.sakana.aura.gallery.domain.agent.ClipSegRequestPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentRemoteUploadApprovalPolicy
 import ai.sakana.aura.gallery.data.agent.AgentModelManager
 import ai.sakana.aura.gallery.data.agent.ColabBridgeClient
@@ -47,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import timber.log.Timber
+import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,6 +64,9 @@ data class AiEraseUiState(
     val error: String? = null,
     val savedVersionUri: String? = null,
     val reviewBitmap: Bitmap? = null,
+    val isSegmenting: Boolean = false,
+    val segmentationError: String? = null,
+    val segmentationMask: Bitmap? = null,
     val colabConfigured: Boolean = false,
     val colabStorageError: String? = null,
 )
@@ -70,6 +77,7 @@ class AiEraseViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val modelManager: AgentModelManager,
     private val colabBridgeClient: ColabBridgeClient,
+    private val clipSegClient: HuggingFaceClipSegClient,
     private val mediaVersionDao: MediaVersionDao,
     private val colabCredentialStore: ColabBridgeCredentialStore,
     private val operationJobStore: OperationJobStore,
@@ -91,6 +99,7 @@ class AiEraseViewModel @Inject constructor(
     )
     internal val state: StateFlow<AiEraseUiState> = _state.asStateFlow()
     private var eraseJob: Job? = null
+    private var segmentationJob: Job? = null
     private var pendingReviewSourceUri: String? = null
     private var pendingReviewPrompt: String = ""
     private var pendingReviewModelId: String? = null
@@ -127,6 +136,116 @@ class AiEraseViewModel @Inject constructor(
         // Do not recycle a bitmap that has been rendered; let Android reclaim it once unreachable.
         previewBitmapLeases.markRendererOwned(bitmap)
         previewBitmapLeases.disposeWhenUnused(bitmap)
+    }
+
+    /**
+     * Requests a text-prompted region proposal from the pinned CLIPSeg Space. This is deliberately
+     * separate from opening the editor: callers invoke it only after the user confirms the upload.
+     * The returned bitmap is an alpha-only selection overlay, not an edited photo.
+     */
+    fun findRegion(original: Bitmap, regionPrompt: String) {
+        val target = ClipSegRequestPolicy.normalizeRegionPrompt(regionPrompt)
+        if (target == null) {
+            _state.update { it.copy(segmentationError = "Enter a short target description, such as 'the dress'.") }
+            return
+        }
+        if (_state.value.isProcessing || _state.value.isSegmenting || eraseJob?.isActive == true) return
+
+        segmentationJob?.cancel()
+        previewBitmapLeases.retain(original)
+        _state.update { it.copy(isSegmenting = true, segmentationError = null, segmentationMask = null) }
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            var preview: Bitmap? = null
+            var decodedMask: Bitmap? = null
+            var outputMask: Bitmap? = null
+            try {
+                val scale = minOf(1f, MAX_SEGMENTATION_PREVIEW_EDGE.toFloat() / maxOf(original.width, original.height))
+                val width = (original.width * scale).roundToInt().coerceAtLeast(1)
+                val height = (original.height * scale).roundToInt().coerceAtLeast(1)
+                preview = if (width == original.width && height == original.height) original
+                    else Bitmap.createScaledBitmap(original, width, height, true)
+                val segmentationPreview = requireNotNull(preview)
+                val imageBytes = ByteArrayOutputStream().use { output ->
+                    check(segmentationPreview.compress(Bitmap.CompressFormat.JPEG, SEGMENTATION_JPEG_QUALITY, output)) {
+                        "Aura couldn't prepare a private, metadata-free preview for region detection."
+                    }
+                    output.toByteArray().also { bytes ->
+                        require(bytes.isNotEmpty() && bytes.size <= MAX_SEGMENTATION_UPLOAD_BYTES) {
+                            "The resized preview exceeds CLIPSeg's upload limit."
+                        }
+                    }
+                }
+                val maskBytes = clipSegClient.createMask(imageBytes, target, width, height)
+                currentCoroutineContext().ensureActive()
+                decodedMask = BitmapFactory.decodeByteArray(maskBytes, 0, maskBytes.size)
+                    ?: error("CLIPSeg returned a mask that Android couldn't decode.")
+                outputMask = createAlphaRegionMask(requireNotNull(decodedMask))
+                withContext(Dispatchers.Main) {
+                    _state.update {
+                        it.copy(isSegmenting = false, segmentationError = null, segmentationMask = outputMask)
+                    }
+                    outputMask = null
+                }
+                // Ownership transfers to StateFlow/Compose. Its DisposableEffect marks the bitmap
+                // renderer-owned, so it is never recycled while a painter may still draw it.
+                outputMask = null
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    _state.update { it.copy(isSegmenting = false, segmentationError = null) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "CLIPSeg region proposal failed")
+                withContext(Dispatchers.Main) {
+                    _state.update {
+                        it.copy(
+                            isSegmenting = false,
+                            segmentationError = error.message ?: "Aura couldn't identify that region.",
+                            segmentationMask = null,
+                        )
+                    }
+                }
+            } finally {
+                if (preview != null && preview !== original && !preview.isRecycled) preview.recycle()
+                decodedMask?.takeUnless { it.isRecycled }?.recycle()
+                outputMask?.takeUnless { it.isRecycled }?.recycle()
+                previewBitmapLeases.release(original)
+            }
+        }
+        segmentationJob = job
+        job.invokeOnCompletion { if (segmentationJob === job) segmentationJob = null }
+    }
+
+    private fun createAlphaRegionMask(grayscaleMask: Bitmap): Bitmap {
+        val pixelsPerRow = IntArray(grayscaleMask.width)
+        val outputRow = IntArray(grayscaleMask.width)
+        val output = Bitmap.createBitmap(grayscaleMask.width, grayscaleMask.height, Bitmap.Config.ARGB_8888)
+        var hasSelectedRegion = false
+        try {
+            for (y in 0 until grayscaleMask.height) {
+                grayscaleMask.getPixels(pixelsPerRow, 0, grayscaleMask.width, 0, y, grayscaleMask.width, 1)
+                val alphaPixels = ClipSegMaskPixelPolicy.toAlphaMaskPixels(pixelsPerRow)
+                if (!hasSelectedRegion && alphaPixels.any { it != 0 }) hasSelectedRegion = true
+                alphaPixels.copyInto(outputRow)
+                output.setPixels(outputRow, 0, grayscaleMask.width, 0, y, grayscaleMask.width, 1)
+            }
+            check(hasSelectedRegion) {
+                "CLIPSeg didn't find that region. Try a different target phrase or paint it manually."
+            }
+            return output
+        } catch (error: Exception) {
+            if (!output.isRecycled) output.recycle()
+            throw error
+        }
+    }
+
+    fun cancelSegmentation() {
+        segmentationJob?.cancel()
+    }
+
+    fun clearSegmentationMask() {
+        segmentationJob?.cancel()
+        _state.update { it.copy(isSegmenting = false, segmentationError = null, segmentationMask = null) }
     }
 
     internal fun detectText(bitmap: Bitmap, onDetected: (List<NormalizedTextRect>) -> Unit) {
@@ -462,6 +581,8 @@ class AiEraseViewModel @Inject constructor(
      */
     fun leaveScreen() {
         eraseJob?.cancel()
+        segmentationJob?.cancel()
+        segmentationJob = null
         eraseJob = null
         pendingReviewJobId?.let { operationJobStore.cancel(it, "AI Erase screen closed") }
         pendingReviewJobId = null
@@ -472,6 +593,9 @@ class AiEraseViewModel @Inject constructor(
         _state.update {
             it.copy(
                 isProcessing = false,
+                isSegmenting = false,
+                segmentationError = null,
+                segmentationMask = null,
                 reviewBitmap = null,
                 error = null,
                 savedVersionUri = null,
@@ -481,8 +605,11 @@ class AiEraseViewModel @Inject constructor(
 
     override fun onCleared() {
         eraseJob?.cancel()
+        segmentationJob?.cancel()
         eraseJob = null
+        segmentationJob = null
         _state.value.reviewBitmap?.let(::disposeReviewBitmap)
+        _state.value.segmentationMask?.let(::disposePreviewBitmap)
         super.onCleared()
     }
 
@@ -556,6 +683,9 @@ class AiEraseViewModel @Inject constructor(
     }
 
     private companion object {
+        const val MAX_SEGMENTATION_PREVIEW_EDGE = 1_024
+        const val MAX_SEGMENTATION_UPLOAD_BYTES = 8 * 1024 * 1024
+        const val SEGMENTATION_JPEG_QUALITY = 86
         const val COLAB_MODEL_ID = "colab-remote-inpainting"
         const val KEY_OPERATION_STARTED_AT = "ai_erase_operation_started_at"
     }

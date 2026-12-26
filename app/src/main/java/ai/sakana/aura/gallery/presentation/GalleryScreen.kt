@@ -354,6 +354,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         videoEditorViewModel.bindAgentEditJob(activeAgentEditJobId)
     }
     var aiErasePrompt by remember { mutableStateOf("Remove the highlighted object, text or watermark from this photo.") }
+    var aiEraseRegionPrompt by remember { mutableStateOf("") }
     var continuationShotSuggestions by remember { mutableStateOf<List<ShotSequence>>(emptyList()) }
     var showContinuationShotReview by rememberSaveable { mutableStateOf(false) }
     var findingContinuationShots by remember { mutableStateOf(false) }
@@ -759,9 +760,10 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     requestNavigation = ::requestAgentNavigation,
                     openLatestMedia = { item -> viewing = item },
                     markEditJobEditorOpened = agentViewModel::markEditJobEditorOpened,
-                    openAiErase = { actionId, item, operation ->
+                    openAiErase = { actionId, item, operation, regionPrompt ->
                         activeAgentEditJobId = actionId
                         aiErasePrompt = operation
+                        aiEraseRegionPrompt = regionPrompt
                         aiErasing = item
                         editing = null
                         viewing = null
@@ -976,6 +978,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             agentViewModel.cancelEditJob(activeAgentEditJobId)
             activeAgentEditJobId = null
             aiEraseViewModel.bindAgentEditJob(null)
+            aiEraseRegionPrompt = ""
             aiErasing = null
         }
         ScreenErrorBoundary(
@@ -985,6 +988,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 agentViewModel.cancelEditJob(activeAgentEditJobId)
                 activeAgentEditJobId = null
                 aiEraseViewModel.bindAgentEditJob(null)
+                aiEraseRegionPrompt = ""
                 aiErasing = null
             },
         ) {
@@ -995,11 +999,13 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 modelCompatibilityMessage = agentState.inpaintDownload.error,
                 viewModel = aiEraseViewModel,
                 requestPrompt = aiErasePrompt,
+                initialRegionPrompt = aiEraseRegionPrompt,
                 onBack = {
                     aiEraseViewModel.cancelProcessing()
                     agentViewModel.cancelEditJob(activeAgentEditJobId)
                     activeAgentEditJobId = null
                     aiEraseViewModel.bindAgentEditJob(null)
+                    aiEraseRegionPrompt = ""
                     aiErasing = null
                 },
                 onDownloadModel = agentViewModel::downloadInpaintingModel,
@@ -1078,6 +1084,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onDismissAgentActions = agentViewModel::dismissPendingActions,
                 onStartAiErase = { prompt ->
                     aiErasePrompt = prompt
+                    aiEraseRegionPrompt = ""
                     aiErasing = editing
                 },
             )
@@ -1262,6 +1269,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         onAiEraseLatest = {
                             visibleItems.filter { !it.isVideo }.maxByOrNull(MediaItem::dateTakenEpochMillis)?.let { target ->
                                 aiErasePrompt = "Remove the selected object, text or watermark from this photo."
+                                aiEraseRegionPrompt = ""
                                 aiErasing = target
                                 editing = null
                                 viewing = null

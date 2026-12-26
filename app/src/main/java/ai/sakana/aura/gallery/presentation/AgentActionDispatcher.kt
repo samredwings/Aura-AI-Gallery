@@ -20,7 +20,7 @@ internal data class AgentActionCallbacks(
     val requestNavigation: (String) -> String = { error("Gallery navigation is unavailable.") },
     val openLatestMedia: (MediaItem) -> Unit = { error("The media viewer is unavailable.") },
     val markEditJobEditorOpened: suspend (String, String) -> Boolean = { _, _ -> false },
-    val openAiErase: (String, MediaItem, String) -> Unit = { _, _, _ -> error("AI Erase is unavailable.") },
+    val openAiErase: (String, MediaItem, String, String) -> Unit = { _, _, _, _ -> error("AI Erase is unavailable.") },
     val openToneEditor: (String, MediaItem) -> Unit = { _, _ -> error("The tone editor is unavailable.") },
     val openVideoEditor: (String, MediaItem) -> Unit = { _, _ -> error("Video Studio is unavailable.") },
     val refreshLibrary: () -> Unit = { error("Library refresh is unavailable.") },

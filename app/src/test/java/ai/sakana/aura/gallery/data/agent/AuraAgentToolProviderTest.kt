@@ -31,6 +31,9 @@ class AuraAgentToolProviderTest {
         val definition = AuraAgentToolDefinitions.all.single { it.name == "open_ai_erase" }
         assertTrue(definition.description.contains("masked AI inpainting"))
         assertTrue(definition.description.contains("region edits"))
+        val regionPrompt = JsonParser.parseString(definition.toOpenApiJsonString()).asJsonObject
+            .getAsJsonObject("parameters").getAsJsonObject("properties").getAsJsonObject("region_prompt")
+        assertEquals(120, regionPrompt.get("maxLength").asInt)
     }
 
     @Test

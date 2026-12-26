@@ -31,7 +31,7 @@ internal class AgentPhotoEditingSpecialist {
         check(context.callbacks.markEditJobEditorOpened(action.id, found.contentUri)) {
             "This AI Erase plan is no longer approved. Ask Aura to prepare it again."
         }
-        context.callbacks.openAiErase(action.id, found, request.operation.ifBlank { originalPrompt })
+        context.callbacks.openAiErase(action.id, found, request.operation.ifBlank { originalPrompt }, request.regionPrompt)
         return "Opened ${found.displayName ?: "the selected photo"} in Aura AI inpainting. Review or paint the target mask, apply the requested edit, then review and save a separate copy. The original remains unchanged."
     }
 

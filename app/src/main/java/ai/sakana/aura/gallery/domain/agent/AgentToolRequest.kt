@@ -10,7 +10,7 @@ sealed interface AgentToolRequest {
     data object RefreshLibrary : AgentToolRequest { override val tool = "refresh_library" }
     data class AnalyzeLibrary(val destination: String) : AgentToolRequest { override val tool = "analyze_library" }
     data class ScanDuplicates(val mode: DuplicateMode) : AgentToolRequest { override val tool = "scan_duplicates" }
-    data class OpenAiErase(val query: String, val operation: String, val mediaRef: String?) : AgentToolRequest { override val tool = "open_ai_erase" }
+    data class OpenAiErase(val query: String, val operation: String, val mediaRef: String?, val regionPrompt: String = "") : AgentToolRequest { override val tool = "open_ai_erase" }
     data class OpenToneEditor(val query: String, val mediaRef: String?) : AgentToolRequest { override val tool = "open_tone_editor" }
     data class OpenVideoEditor(val query: String, val mediaRef: String?) : AgentToolRequest { override val tool = "open_video_editor" }
     data object FindContinuationShots : AgentToolRequest { override val tool = "find_continuation_shots" }
@@ -52,7 +52,12 @@ object AgentToolRequestParser {
             "scan_duplicates" -> AgentToolRequest.ScanDuplicates(
                 if (arguments["mode"] == "similar") DuplicateMode.SIMILAR else DuplicateMode.EXACT,
             )
-            "open_ai_erase" -> AgentToolRequest.OpenAiErase(arguments["query"].orEmpty(), arguments["operation"].orEmpty(), arguments["media_ref"])
+            "open_ai_erase" -> AgentToolRequest.OpenAiErase(
+                arguments["query"].orEmpty(),
+                arguments["operation"].orEmpty(),
+                arguments["media_ref"],
+                ClipSegRequestPolicy.normalizeRegionPrompt(arguments["region_prompt"].orEmpty()).orEmpty(),
+            )
             "open_tone_editor" -> AgentToolRequest.OpenToneEditor(arguments["query"].orEmpty(), arguments["media_ref"])
             "open_video_editor" -> AgentToolRequest.OpenVideoEditor(arguments["query"].orEmpty(), arguments["media_ref"])
             "find_continuation_shots" -> AgentToolRequest.FindContinuationShots

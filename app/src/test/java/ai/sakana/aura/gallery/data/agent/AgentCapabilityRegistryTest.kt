@@ -45,6 +45,7 @@ class AgentCapabilityRegistryTest {
         assertEquals(AgentExecutionClass.EDITOR_HANDOFF, imageEditor.executionClass)
         assertEquals(AgentRiskClass.EXTERNAL_TRANSFER, imageEditor.risk)
         assertTrue(imageEditor.postcondition.contains("exact-effect consent"))
+        assertTrue(imageEditor.postcondition.contains("CLIPSeg upload needs separate consent"))
 
         val videoEditor = AgentCapabilityRegistry.require("open_video_editor")
         assertEquals(AgentRiskClass.EXTERNAL_TRANSFER, videoEditor.risk)

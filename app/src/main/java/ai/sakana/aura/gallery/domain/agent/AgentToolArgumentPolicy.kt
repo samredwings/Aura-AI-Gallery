@@ -45,7 +45,12 @@ object AgentToolArgumentPolicy {
             "navigate" -> if (arguments.getValue("screen").trim().lowercase() in supportedScreens) null else "Unsupported destination."
             "search_media" -> enumError(arguments["media_type"], setOf("photo", "video", "all"))
             "open_latest_media" -> enumError(arguments["media_type"], setOf("photo", "video"))
-            "open_ai_erase", "open_tone_editor", "open_video_editor", "move_media_to_trash" ->
+            "open_ai_erase" -> when {
+                arguments["media_ref"].isNullOrBlank() && arguments["query"].isNullOrBlank() -> "A media reference or query is required."
+                arguments["region_prompt"]?.isNotBlank() == true && ClipSegRequestPolicy.normalizeRegionPrompt(arguments.getValue("region_prompt")) == null -> "The target region description must be 1–120 characters without control characters."
+                else -> null
+            }
+            "open_tone_editor", "open_video_editor", "move_media_to_trash" ->
                 if (arguments["media_ref"].isNullOrBlank() && arguments["query"].isNullOrBlank()) {
                     "A media reference or query is required."
                 } else null

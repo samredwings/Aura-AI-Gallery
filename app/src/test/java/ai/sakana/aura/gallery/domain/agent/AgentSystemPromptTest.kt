@@ -51,6 +51,8 @@ class AgentSystemPromptTest {
         assertTrue(prompt.contains("The Agent cannot delete files directly"))
         assertTrue(prompt.contains("Use open_ai_erase for masked region edits"))
         assertTrue(prompt.contains("its mask needs user review"))
+        assertTrue(prompt.contains("set region_prompt to a short target phrase"))
+        assertTrue(prompt.contains("CLIPSeg upload requires separate app consent"))
         assertTrue(prompt.contains("never claim pixels were edited or saved until the app confirms a saved version"))
     }
 

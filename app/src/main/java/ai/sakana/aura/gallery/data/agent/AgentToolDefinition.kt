@@ -32,7 +32,7 @@ internal object AuraAgentToolDefinitions {
         AgentToolDefinition("refresh_library", "Refresh the on-device media index."),
         AgentToolDefinition("analyze_library", "Analyze permitted media on-device.", """{"destination":{"type":"string","enum":["people","ai_sets","sets"]}}""", listOf("destination")),
         AgentToolDefinition("scan_duplicates", "Scan permitted media for exact or similar duplicates.", """{"mode":{"type":"string","enum":["exact","similar"]}}"""),
-        AgentToolDefinition("open_ai_erase", "Open the existing masked AI inpainting editor for a matching photo; supports object or region edits and removal.", """{"query":{"type":"string"},"operation":{"type":"string"},"media_ref":{"type":"string"}}"""),
+        AgentToolDefinition("open_ai_erase", "Open masked AI inpainting for region edits; optional region_prompt names target; CLIPSeg needs consent.", """{"query":{"type":"string"},"operation":{"type":"string"},"media_ref":{"type":"string"},"region_prompt":{"type":"string","maxLength":120}}"""),
         AgentToolDefinition("open_tone_editor", "Open Aura's non-destructive tone editor for a photo.", """{"query":{"type":"string"},"media_ref":{"type":"string"}}"""),
         AgentToolDefinition("open_video_editor", "Open Video Studio; nothing is processed or uploaded until applied there.", """{"query":{"type":"string"},"media_ref":{"type":"string"}}"""),
         AgentToolDefinition("find_continuation_shots", "Suggest related photo sequences from the local library."),

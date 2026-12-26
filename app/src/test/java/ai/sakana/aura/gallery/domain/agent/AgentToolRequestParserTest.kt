@@ -23,6 +23,24 @@ class AgentToolRequestParserTest {
     }
 
     @Test
+    fun parsesAnOptionalRegionPromptSeparatelyFromTheRequestedEdit() {
+        assertEquals(
+            AgentToolRequest.OpenAiErase("current photo", "Change the dress to black", null, "the dress"),
+            AgentToolRequestParser.parse(
+                "open_ai_erase",
+                mapOf("query" to "current photo", "operation" to "Change the dress to black", "region_prompt" to "the dress"),
+            ),
+        )
+        assertEquals(
+            AgentToolRequest.OpenAiErase("current photo", "Remove the person", null, ""),
+            AgentToolRequestParser.parse(
+                "open_ai_erase",
+                mapOf("query" to "current photo", "operation" to "Remove the person"),
+            ),
+        )
+    }
+
+    @Test
     fun optionalEnumArgumentsUseTheDeterministicTypedDefaults() {
         assertEquals(
             AgentToolRequest.SearchMedia("beach", MediaQueryType.ALL),
