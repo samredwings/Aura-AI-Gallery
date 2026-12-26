@@ -1,5 +1,4 @@
 import ast
-import json
 import math
 import shutil
 import subprocess
@@ -8,14 +7,13 @@ import unittest
 from pathlib import Path
 
 
-NOTEBOOK = Path(__file__).parents[1] / "aura_colab_bridge.ipynb"
+VIDEO_HELPERS = Path(__file__).parents[1] / "aura_bridge" / "video_helpers.py"
 
 
 class VideoSpeedRampContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-        source = "".join(notebook["cells"][2]["source"])
+        source = VIDEO_HELPERS.read_text(encoding="utf-8")
         module = ast.parse(source)
         helpers = [
             node for node in module.body

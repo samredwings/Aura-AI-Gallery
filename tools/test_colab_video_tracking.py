@@ -5,19 +5,16 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOK = ROOT / "tools/colab/aura_colab_bridge.ipynb"
+BRIDGE = ROOT / "tools/colab/aura_bridge"
+API = BRIDGE / "api.py"
+MEDIA = BRIDGE / "media.py"
 CLIENT = ROOT / "app/src/main/java/ai/sakana/aura/gallery/data/agent/ColabBridgeClient.kt"
 VIEW_MODEL = ROOT / "app/src/main/java/ai/sakana/aura/gallery/presentation/VideoEditorViewModel.kt"
 SCREEN = ROOT / "app/src/main/java/ai/sakana/aura/gallery/presentation/VideoEditorScreen.kt"
 
 
 def main():
-    notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-    video_source = next(
-        "".join(cell.get("source", []))
-        for cell in notebook["cells"]
-        if "def edit_video(" in "".join(cell.get("source", []))
-    )
+    video_source = API.read_text(encoding="utf-8") + "\n" + MEDIA.read_text(encoding="utf-8")
     tree = ast.parse(video_source)
     functions = {node.name: node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     assert "build_tracked_text_masks" in functions

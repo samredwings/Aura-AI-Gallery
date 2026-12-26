@@ -20,7 +20,24 @@ class ColabSecurityContractTest(unittest.TestCase):
             if cell.get("cell_type") == "code"
         ]
         cls.setup = cls.code_cells[0]
-        cls.server = next(cell for cell in cls.code_cells if "def require_token(" in cell)
+        cls.bootstrap = cls.code_cells[1]
+        bridge_dir = ROOT / "tools/colab/aura_bridge"
+        cls.api = (bridge_dir / "api.py").read_text(encoding="utf-8")
+        cls.media = (bridge_dir / "media.py").read_text(encoding="utf-8")
+        cls.video_helpers = (bridge_dir / "video_helpers.py").read_text(encoding="utf-8")
+        cls.runtime = (bridge_dir / "runtime.py").read_text(encoding="utf-8")
+        cls.server = "\n".join([cls.api, cls.media, cls.video_helpers, cls.runtime])
+
+
+    def test_modular_bridge_sources_have_valid_python_syntax(self):
+        for name, source in (
+            ("api.py", self.api),
+            ("media.py", self.media),
+            ("video_helpers.py", self.video_helpers),
+            ("runtime.py", self.runtime),
+        ):
+            with self.subTest(module=name):
+                compile(source, name, "exec")
 
     def test_notebook_code_cells_have_valid_python_syntax(self):
         self.assertTrue(self.code_cells)
@@ -105,7 +122,7 @@ class ColabSecurityContractTest(unittest.TestCase):
             "restore_inpaint_region(init_image, mask_image, generated_crop, crop_bounds)",
             self.server,
         )
-        self.assertIn("Image.composite(generated_crop, original_crop.convert('RGB'), crop_mask)", self.server)
+        self.assertIn("Image.composite(generated_crop, original_crop.convert('RGB'), crop_mask)", self.media)
         self.assertIn("result.save(output, format='PNG', optimize=True)", self.server)
         self.assertIn("return StreamingResponse(output, media_type='image/png'", self.server)
         self.assertIn("Lossless result exceeds the 40 MiB response limit", self.server)
@@ -122,7 +139,7 @@ class ColabSecurityContractTest(unittest.TestCase):
         )
 
     def test_api_readiness_does_not_wait_for_model_warmup_or_block_on_tunnel_output(self):
-        startup = self.server[self.server.index("def run_api():"):]
+        startup = self.runtime
         self.assertIn("api_thread.start()", startup)
         self.assertIn("urllib.request.urlopen(health_request, timeout=2)", startup)
         self.assertIn("threading.Thread(target=warm_model", startup)
@@ -153,7 +170,7 @@ class ColabSecurityContractTest(unittest.TestCase):
 
 
     def test_video_capture_writer_and_mask_are_closed_by_outer_request_finalizer(self):
-        tree = ast.parse(self.server)
+        tree = ast.parse(self.api)
         edit_video = next(
             node for node in tree.body
             if isinstance(node, ast.FunctionDef) and node.name == "edit_video"
@@ -173,7 +190,13 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertIn("writer = None", self.server)
 
     def test_runtime_cell_reruns_stop_owned_processes_and_bound_tunnel_output(self):
-        startup = self.server[self.server.index("previous_shutdown = globals().get('shutdown_runtime')"):]
+        startup = self.runtime
+        bootstrap = self.bootstrap
+        self.assertIn("previous_runtime = globals().get('AURA_BRIDGE_RUNTIME')", bootstrap)
+        self.assertIn("previous_runtime.shutdown(require_model_stopped=True)", bootstrap)
+        self.assertIn('AURA_BRIDGE_SOURCE_REVISION = "e3d6bf6b0283293ab778b4c46da29b8750ae895d"', bootstrap)
+        self.assertIn("raw.githubusercontent.com", bootstrap)
+        self.assertIn("start_bridge(aura_api.app, aura_api.BRIDGE_TOKEN", bootstrap)
         self.assertIn("previous_shutdown(require_model_stopped=True)", startup)
         self.assertIn("uvicorn.Server(", startup)
         self.assertIn("api_server.should_exit = True", startup)

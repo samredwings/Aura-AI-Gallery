@@ -1,23 +1,17 @@
 import ast
-import json
 import unittest
 from pathlib import Path
 
 from PIL import Image
 
 
-NOTEBOOK = Path(__file__).parents[1] / "aura_colab_bridge.ipynb"
+MEDIA = Path(__file__).parents[1] / "aura_bridge" / "media.py"
 
 
 class InpaintRegionContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-        server_source = next(
-            "".join(cell.get("source", []))
-            for cell in notebook["cells"]
-            if cell.get("cell_type") == "code" and "def require_token(" in "".join(cell.get("source", []))
-        )
+        server_source = MEDIA.read_text(encoding="utf-8")
         module = ast.parse(server_source)
         helper_names = {"prepare_inpaint_region", "restore_inpaint_region"}
         helpers = [

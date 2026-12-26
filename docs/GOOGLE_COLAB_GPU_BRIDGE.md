@@ -15,6 +15,20 @@ The setup cell pins only Diffusers, Transformers, Accelerate and Safetensors. It
 
 The notebook is at `tools/colab/aura_colab_bridge.ipynb` and can be opened directly with Google Colab from the repository.
 
+
+## Bridge module layout
+
+The notebook remains the user-facing Colab entry point. Its server cell downloads the implementation from the immutable `AURA_BRIDGE_SOURCE_REVISION` commit embedded in the notebook; it does not depend on a mutable `main` checkout. The Python source is divided into:
+
+- `tools/colab/aura_bridge/api.py` — authenticated FastAPI routes, model setup and request validation.
+- `tools/colab/aura_bridge/media.py` — reviewed-mask tracking and lossless inpainting-region composition.
+- `tools/colab/aura_bridge/video_helpers.py` — FFmpeg filter graphs, audio replacement, PiP and rotation-aware dimensions.
+- `tools/colab/aura_bridge/runtime.py` — Uvicorn/model/tunnel startup, readiness, rerun shutdown and process ownership.
+
+The pinned revision is intentionally immutable. When the package changes, update the package source and tests first, then update the notebook's revision pin in a subsequent commit. The automated contract tests read the same modules the notebook downloads.
+
+
+
 ## Current bridge scope
 
 The bridge has a working notebook endpoint and an Android transport client. AI Erase exposes an explicit **On-device** / **Colab GPU** engine choice. Selecting Colab does not upload anything by itself: the selected raster image and reviewed mask are sent only after the user taps the Colab action. The returned image is saved as a separate MediaStore derivative and a `media_versions` record; the source remains unchanged. Transport behavior is covered by unit tests, while a live Colab runtime is not part of the automated Android test suite. The current scope is:
