@@ -556,7 +556,7 @@ internal object HuggingFaceSpaceContract {
             val namedPromptIndexes = textIndexes.filter { index ->
                 val parameter = inputs.optJSONObject(index) ?: return@filter false
                 val identity = "${parameter.optString("label")} ${parameter.optString("parameter_name")}".lowercase()
-                identity.contains("prompt") || identity.contains("instruction")
+                (identity.contains("prompt") && !identity.contains("negative")) || identity.contains("instruction")
             }
             val promptIndex = when {
                 namedPromptIndexes.size == 1 -> namedPromptIndexes.single()

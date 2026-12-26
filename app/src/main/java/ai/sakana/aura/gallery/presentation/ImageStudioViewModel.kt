@@ -21,7 +21,7 @@ import ai.sakana.aura.gallery.data.provider.HuggingFaceCredentialStore
 import ai.sakana.aura.gallery.data.provider.HuggingFaceImageClient
 import ai.sakana.aura.gallery.data.provider.HuggingFaceVideoClient
 import ai.sakana.aura.gallery.data.provider.HuggingFaceSpaceImageEditClient
-import ai.sakana.aura.gallery.data.provider.HuggingFaceSpaceContract
+import ai.sakana.aura.gallery.data.provider.HuggingFaceSpaceTargets
 import ai.sakana.aura.gallery.domain.provider.HuggingFaceImageRules
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -294,7 +294,7 @@ class ImageStudioViewModel @Inject constructor(
                                 versionContentUri = requireNotNull(savedUri).toString(),
                                 operation = OPERATION_IMAGE_TO_IMAGE,
                                 prompt = prompt.trim().take(2_000),
-                                modelId = "hf-space:${HuggingFaceSpaceContract.SPACE_ID}",
+                                modelId = "hf-space:${HuggingFaceSpaceTargets.QWEN_FLUX.spaceId}",
                                 createdAtEpochMillis = System.currentTimeMillis(),
                             ),
                         )
@@ -337,6 +337,134 @@ class ImageStudioViewModel @Inject constructor(
             } finally {
                 if (_state.value.isGenerating) {
                     _state.value = _state.value.copy(isGenerating = false, status = "Photo edit cancelled or stopped.")
+                }
+                generationJob = null
+            }
+        }
+    }
+
+
+    /** Noct-Q supports prompt-only generation or reference-guided editing on its own Space. */
+    fun generateWithNoctQ(
+        sourceImageUri: String?,
+        prompt: String,
+        negativePrompt: String,
+        size: String,
+        steps: Int,
+        guidance: Float,
+    ) {
+        if (_state.value.isGenerating) return
+        if (prompt.isBlank() || prompt.length > 4_000 ||
+            negativePrompt.length > 4_000 || steps !in 4..30 ||
+            !guidance.isFinite() || guidance !in 1f..5f
+        ) {
+            _state.value = _state.value.copy(
+                error = "Enter a prompt up to 4,000 characters, use 4–30 steps, and guidance from 1 to 5.",
+                savedUri = null,
+            )
+            return
+        }
+        val token = credentialStore.token()
+        if (token == null) {
+            val storageError = credentialStore.initializationError ?: credentialStore.readError
+            _state.value = _state.value.copy(
+                isTokenConfigured = false,
+                secureStorageError = storageError,
+                error = storageError ?: "Save a Hugging Face read token first. Noct-Q uses your account's Space/ZeroGPU quota.",
+                savedUri = null,
+            )
+            return
+        }
+
+        val operationJobId = operationJobStore.start(
+            OPERATION_NOCT_Q,
+            sourceImageUri,
+            if (sourceImageUri == null) "Preparing Noct-Q text-to-image generation" else "Preparing the reference photo for Noct-Q",
+        )
+        _state.value = _state.value.copy(
+            isGenerating = true,
+            error = null,
+            status = if (sourceImageUri == null) "Preparing Noct-Q image generation…" else "Preparing the selected reference photo…",
+            savedUri = null,
+            savedIsVideo = false,
+        )
+        generationJob = viewModelScope.launch {
+            var savedUri: Uri? = null
+            operationJobStore.markRunning(operationJobId, "Running Noct-Q image generation")
+            try {
+                val sourceBytes = sourceImageUri?.let { uri ->
+                    withContext(Dispatchers.IO) { prepareSourceImage(Uri.parse(uri)) }
+                }
+                val payload = spaceEditClient.generateNoctQ(
+                    token = token,
+                    referenceBytes = sourceBytes,
+                    prompt = prompt.trim(),
+                    negativePrompt = negativePrompt.trim(),
+                    size = size,
+                    steps = steps,
+                    guidance = guidance,
+                    onStatus = { status -> _state.update { it.copy(status = status) } },
+                )
+                _state.value = _state.value.copy(status = "Saving a new Noct-Q image…")
+                val jobId = UUID.randomUUID().toString()
+                savedUri = withContext(Dispatchers.IO) {
+                    saveGeneratedImage(payload, jobId, operationJobId)
+                }
+                try {
+                    withContext(Dispatchers.IO) {
+                        mediaVersionDao.insertVersion(
+                            MediaVersionEntity(
+                                sourceContentUri = sourceImageUri ?: ("aura://noct-q/" + jobId),
+                                versionContentUri = requireNotNull(savedUri).toString(),
+                                operation = OPERATION_NOCT_Q,
+                                prompt = prompt.trim().take(2_000),
+                                modelId = "hf-space:" + HuggingFaceSpaceTargets.NOCT_Q.spaceId,
+                                createdAtEpochMillis = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                } catch (error: Exception) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        context.contentResolver.delete(requireNotNull(savedUri), null, null)
+                    }
+                    savedUri = null
+                    throw error
+                }
+                operationJobStore.succeed(operationJobId, "Noct-Q image saved")
+                _state.value = _state.value.copy(
+                    isGenerating = false,
+                    isTokenConfigured = true,
+                    error = null,
+                    savedUri = savedUri.toString(),
+                    savedIsVideo = false,
+                    status = if (sourceImageUri == null) {
+                        "Noct-Q generated " + payload.width + "×" + payload.height + " image saved to the gallery."
+                    } else {
+                        "Noct-Q generated " + payload.width + "×" + payload.height + " reference edit saved as a new gallery version. The source photo is unchanged."
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "Noct-Q generation cancelled")
+                savedUri?.let { uri ->
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        context.contentResolver.delete(uri, null, null)
+                    }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "Noct-Q generation failed")
+                Timber.w(error, "Hugging Face Noct-Q Space request failed")
+                _state.value = _state.value.copy(
+                    isGenerating = false,
+                    error = error.message ?: "Noct-Q could not complete this image request.",
+                    savedUri = null,
+                    savedIsVideo = false,
+                    isTokenConfigured = credentialStore.isConfigured(),
+                    secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
+                )
+            } finally {
+                if (_state.value.isGenerating) {
+                    _state.value = _state.value.copy(isGenerating = false, status = "Noct-Q request cancelled or stopped.")
                 }
                 generationJob = null
             }
@@ -595,6 +723,7 @@ class ImageStudioViewModel @Inject constructor(
         const val OPERATION_TEXT_TO_IMAGE = "TEXT_TO_IMAGE"
         const val OPERATION_IMAGE_TO_VIDEO = "IMAGE_TO_VIDEO"
         const val OPERATION_IMAGE_TO_IMAGE = "IMAGE_TO_IMAGE"
+        const val OPERATION_NOCT_Q = "NOCT_Q_IMAGE"
         const val MAX_SOURCE_EDGE = 2_048
         const val MAX_SOURCE_PIXELS = 24_000_000L
         const val MAX_SOURCE_UPLOAD_BYTES = 12 * 1024 * 1024
