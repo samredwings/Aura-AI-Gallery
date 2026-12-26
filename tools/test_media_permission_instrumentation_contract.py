@@ -28,18 +28,32 @@ from pathlib import Path
 args = sys.argv[1:]
 log_path = Path(os.environ["AURA_FAKE_ADB_LOG"])
 state_path = Path(os.environ["AURA_FAKE_ADB_STATE"])
+installed_path = Path(os.environ["AURA_FAKE_ADB_INSTALLED"])
 api_level = int(os.environ["AURA_FAKE_API_LEVEL"])
 state = set(json.loads(state_path.read_text()) if state_path.exists() else [])
+installed = set(json.loads(installed_path.read_text()) if installed_path.exists() else [])
 with log_path.open("a", encoding="utf-8") as stream:
     stream.write(json.dumps(args) + "\n")
 
-if args[:3] == ["shell", "getprop", "ro.build.version.sdk"]:
+if args[:1] == ["install"]:
+    apk_path = Path(args[-1])
+    if not apk_path.is_file():
+        raise SystemExit(26)
+    if "androidTest" in apk_path.parts and "-t" not in args:
+        raise SystemExit(27)
+    installed.add(str(apk_path))
+    installed_path.write_text(json.dumps(sorted(installed)), encoding="utf-8")
+    print("Success")
+elif args[:3] == ["shell", "getprop", "ro.build.version.sdk"]:
     print(api_level)
 elif args[:4] == ["shell", "pm", "list", "instrumentation"]:
-    print(
-        "instrumentation:ai.sakana.aura.gallery.test/"
-        "androidx.test.runner.AndroidJUnitRunner (target=ai.sakana.aura.gallery)"
-    )
+    has_app = any(path.endswith("/app-debug.apk") or path.endswith("/app-universal-debug.apk") for path in installed)
+    has_test = any("/androidTest/" in path and path.endswith(".apk") for path in installed)
+    if has_app and has_test:
+        print(
+            "instrumentation:ai.sakana.aura.gallery.test/"
+            "androidx.test.runner.AndroidJUnitRunner (target=ai.sakana.aura.gallery)"
+        )
 elif args[:3] in (["shell", "pm", "grant"], ["shell", "pm", "revoke"]):
     action = args[2]
     package_name = args[3]
@@ -105,13 +119,32 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
     def test_primary_emulator_job_uses_diagnostics_wrapper_and_uploads_on_failure(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         room_step = source.split("Run Room migration tests on Android emulator", 1)[1]
-        room_step = room_step.split("Verify preserved universal debug APK exists", 1)[0]
+        room_step = room_step.split("Remove temporary signing keystore", 1)[0]
         self.assertIn("AURA_TEST_API_LEVEL: \"35\"", room_step)
         self.assertIn("bash tools/run-android-instrumentation-with-diagnostics.sh", room_step)
         self.assertIn("Upload API 35 Room and media permission diagnostics", room_step)
         upload_step = room_step.split("Upload API 35 Room and media permission diagnostics", 1)[1]
         self.assertIn("if: always()", upload_step)
         self.assertIn("app/build/ci-instrumentation-diagnostics/", upload_step)
+
+    def test_debug_apk_artifacts_are_uploaded_before_the_emulator_gate(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        preserve = source.index("Preserve and verify universal debug APK")
+        universal_upload = source.index("Upload universal debug APK artifact")
+        arm64_build = source.index("Build arm64-only debug APK for physical devices")
+        arm64_upload = source.index("Upload arm64 debug APK artifact")
+        emulator = source.index("Run Room migration tests on Android emulator")
+
+        self.assertLess(preserve, universal_upload)
+        self.assertLess(universal_upload, emulator)
+        self.assertLess(arm64_build, emulator)
+        self.assertLess(arm64_upload, emulator)
+        self.assertNotIn("Verify preserved universal debug APK exists", source)
+
+        universal_block = source[universal_upload:arm64_build]
+        arm64_block = source[arm64_build:emulator]
+        self.assertIn("retention-days: 14", universal_block)
+        self.assertIn("retention-days: 14", arm64_block)
 
     def test_controller_drives_denied_partial_full_and_selected_states_outside_test_process(self):
         for api_level, expected_access in (
@@ -120,20 +153,31 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
         ):
             with self.subTest(api_level=api_level), tempfile.TemporaryDirectory() as temporary:
                 temp = Path(temporary)
+                project_dir = temp / "project"
+                app_apk = project_dir / "app/build/outputs/apk/universal-debug/app-universal-debug.apk"
+                test_apk = project_dir / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+                app_apk.parent.mkdir(parents=True)
+                test_apk.parent.mkdir(parents=True)
+                app_apk.write_bytes(b"fake universal debug apk")
+                test_apk.write_bytes(b"fake androidTest apk")
+
                 fake_adb = temp / "adb"
                 fake_adb.write_text(FAKE_ADB, encoding="utf-8")
                 fake_adb.chmod(0o755)
                 log_path = temp / "adb.jsonl"
                 state_path = temp / "state.json"
+                installed_path = temp / "installed.json"
                 environment = os.environ.copy()
                 environment.update(
                     {
+                        "AURA_ANDROID_PROJECT_DIR": str(project_dir),
                         "AURA_ADB_BIN": str(fake_adb),
                         "AURA_APP_PACKAGE": "ai.sakana.aura.gallery",
                         "AURA_TEST_API_LEVEL": str(api_level),
                         "AURA_FAKE_API_LEVEL": str(api_level),
                         "AURA_FAKE_ADB_LOG": str(log_path),
                         "AURA_FAKE_ADB_STATE": str(state_path),
+                        "AURA_FAKE_ADB_INSTALLED": str(installed_path),
                     }
                 )
                 completed = subprocess.run(
@@ -152,6 +196,15 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
                 self.assertIn("PASS: host-driven media permission states verified", completed.stdout)
 
                 commands = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+                installs = [command for command in commands if command[:1] == ["install"]]
+                self.assertEqual(len(installs), 2)
+                self.assertEqual(installs[0][-1], str(app_apk))
+                self.assertEqual(installs[1][-1], str(test_apk))
+                self.assertIn("-t", installs[1])
+                runner_discovery_index = commands.index(["shell", "pm", "list", "instrumentation"])
+                self.assertLess(commands.index(installs[0]), runner_discovery_index)
+                self.assertLess(commands.index(installs[1]), runner_discovery_index)
+
                 instrumentation = [
                     command for command in commands
                     if command[:3] == ["shell", "am", "instrument"]
