@@ -152,5 +152,42 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertIn("Could not mux processed video with its source audio.", self.server)
 
 
+    def test_video_capture_writer_and_mask_are_closed_by_outer_request_finalizer(self):
+        tree = ast.parse(self.server)
+        edit_video = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "edit_video"
+        )
+        outer_try = next(
+            node for node in edit_video.body
+            if isinstance(node, ast.Try) and node.handlers and node.finalbody
+        )
+        cleanup = "\n".join(
+            ast.get_source_segment(self.server, node) or ""
+            for node in outer_try.finalbody
+        )
+        self.assertIn("capture.release()", cleanup)
+        self.assertIn("writer.release()", cleanup)
+        self.assertIn("mask_image.close()", cleanup)
+        self.assertIn("capture = None", self.server)
+        self.assertIn("writer = None", self.server)
+
+    def test_runtime_cell_reruns_stop_owned_processes_and_bound_tunnel_output(self):
+        startup = self.server[self.server.index("previous_shutdown = globals().get('shutdown_runtime')"):]
+        self.assertIn("previous_shutdown(require_model_stopped=True)", startup)
+        self.assertIn("uvicorn.Server(", startup)
+        self.assertIn("api_server.should_exit = True", startup)
+        self.assertIn("process.terminate()", startup)
+        self.assertIn("process.kill()", startup)
+        self.assertIn("model_thread.join(timeout=1)", startup)
+        self.assertIn("queue.Queue(maxsize=200)", startup)
+        self.assertIn("output_line[:2048]", startup)
+        self.assertIn("shutdown_runtime()", startup)
+        self.assertNotIn("uvicorn.run(app,", startup)
+        self.assertNotIn("line = tunnel.stdout.readline()", startup)
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
