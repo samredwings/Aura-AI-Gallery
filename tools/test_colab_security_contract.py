@@ -133,5 +133,24 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertLess(startup.index("api_thread.start()"), startup.index("model_thread.start()"))
 
 
+    def test_runtime_and_ffmpeg_errors_do_not_leak_provider_details_or_local_paths(self):
+        forbidden = (
+            "VIDEO_UPSCALER_ERROR = str(upscale_error)",
+            "last_api_error = str(error)",
+            "model_state['error'] = str(error)",
+            "str(error)[:220]",
+            "pip_error or 'FFmpeg did not create an output file'",
+            "audio_error or 'FFmpeg did not create an output file'",
+            "speed_error or 'FFmpeg did not create an output file'",
+            "mux_error or 'ffmpeg did not create an output file'",
+        )
+        for fragment in forbidden:
+            with self.subTest(fragment=fragment):
+                self.assertNotIn(fragment, self.server)
+        self.assertIn("Model warm-up failed. Inspect the private Colab runtime logs for details.", self.server)
+        self.assertIn("Video processing failed. Check the selected media and retry.", self.server)
+        self.assertIn("Could not mux processed video with its source audio.", self.server)
+
+
 if __name__ == "__main__":
     unittest.main()
