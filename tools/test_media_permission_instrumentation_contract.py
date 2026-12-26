@@ -157,6 +157,53 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
         self.assertIn("app-universal-debug.apk", source)
         self.assertIn("find \"$PROJECT_DIR/app/build/outputs/apk/androidTest\"", source)
 
+    def test_controller_falls_back_to_standard_debug_apk_when_universal_copy_is_absent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            project_dir = temp / "project"
+            app_apk = project_dir / "app/build/outputs/apk/debug/app-debug.apk"
+            test_apk = project_dir / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+            app_apk.parent.mkdir(parents=True)
+            test_apk.parent.mkdir(parents=True)
+            with zipfile.ZipFile(app_apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"standard debug manifest")
+            with zipfile.ZipFile(test_apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"instrumentation manifest")
+
+            fake_adb = temp / "adb"
+            fake_adb.write_text(FAKE_ADB, encoding="utf-8")
+            fake_adb.chmod(0o755)
+            log_path = temp / "adb.jsonl"
+            environment = os.environ.copy()
+            environment.update({
+                "AURA_ANDROID_PROJECT_DIR": str(project_dir),
+                "AURA_ADB_BIN": str(fake_adb),
+                "AURA_APP_PACKAGE": "ai.sakana.aura.gallery",
+                "AURA_TEST_API_LEVEL": "33",
+                "AURA_FAKE_API_LEVEL": "33",
+                "AURA_FAKE_ADB_LOG": str(log_path),
+                "AURA_FAKE_ADB_STATE": str(temp / "state.json"),
+                "AURA_FAKE_ADB_INSTALLED": str(temp / "installed.json"),
+            })
+            environment.pop("AURA_APP_DEBUG_APK", None)
+            completed = subprocess.run(
+                ["bash", str(CONTROLLER)],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(
+                completed.returncode,
+                0,
+                msg=f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}",
+            )
+            commands = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+            app_install = next(command for command in commands if command[:1] == ["install"])
+            self.assertEqual(app_install[-1], str(app_apk))
+
     def test_controller_drives_denied_partial_full_and_selected_states_outside_test_process(self):
         for api_level, expected_access in (
             (33, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED", "DENIED"]),

@@ -3,7 +3,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${AURA_ANDROID_PROJECT_DIR:-$(cd -- "$SCRIPT_DIR/.." && pwd)}"
-APP_DEBUG_APK="${AURA_APP_DEBUG_APK:-$PROJECT_DIR/app/build/outputs/apk/universal-debug/app-universal-debug.apk}"
+UNIVERSAL_DEBUG_APK="$PROJECT_DIR/app/build/outputs/apk/universal-debug/app-universal-debug.apk"
+STANDARD_DEBUG_APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+if [[ -n "${AURA_APP_DEBUG_APK:-}" ]]; then
+  APP_DEBUG_APK="$AURA_APP_DEBUG_APK"
+elif [[ -s "$UNIVERSAL_DEBUG_APK" ]]; then
+  APP_DEBUG_APK="$UNIVERSAL_DEBUG_APK"
+else
+  APP_DEBUG_APK="$STANDARD_DEBUG_APK"
+fi
 ANDROID_TEST_APK="${AURA_ANDROID_TEST_APK:-}"
 
 ADB_BIN="${AURA_ADB_BIN:-adb}"
@@ -34,7 +42,7 @@ if (( API_LEVEL >= 34 )); then
 fi
 
 if [[ ! -s "$APP_DEBUG_APK" ]]; then
-  echo "Universal debug APK is missing or empty: $APP_DEBUG_APK" >&2
+  echo "Debug APK is missing or empty: $APP_DEBUG_APK" >&2
   exit 1
 fi
 
