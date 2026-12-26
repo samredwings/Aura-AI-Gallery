@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="${AURA_ANDROID_PROJECT_DIR:-$(cd -- "$SCRIPT_DIR/.." && pwd)}"
+APP_DEBUG_APK="${AURA_APP_DEBUG_APK:-$PROJECT_DIR/app/build/outputs/apk/universal-debug/app-universal-debug.apk}"
+ANDROID_TEST_APK="${AURA_ANDROID_TEST_APK:-}"
+
 ADB_BIN="${AURA_ADB_BIN:-adb}"
 APP_PACKAGE="${AURA_APP_PACKAGE:-ai.sakana.aura.gallery}"
 TEST_CLASS="ai.sakana.aura.gallery.platform.MediaPermissionRuntimeInstrumentationTest"
@@ -27,6 +32,28 @@ permissions=(
 if (( API_LEVEL >= 34 )); then
   permissions+=("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
 fi
+
+if [[ ! -s "$APP_DEBUG_APK" ]]; then
+  echo "Universal debug APK is missing or empty: $APP_DEBUG_APK" >&2
+  exit 1
+fi
+
+if [[ -z "$ANDROID_TEST_APK" ]]; then
+  ANDROID_TEST_APK="$(find "$PROJECT_DIR/app/build/outputs/apk/androidTest" -type f -name '*.apk' -size +0c -print -quit 2>/dev/null || true)"
+fi
+if [[ -z "$ANDROID_TEST_APK" || ! -s "$ANDROID_TEST_APK" ]]; then
+  echo "Android instrumentation test APK is missing under $PROJECT_DIR/app/build/outputs/apk/androidTest." >&2
+  exit 1
+fi
+
+unzip -t "$APP_DEBUG_APK" >/dev/null
+unzip -t "$ANDROID_TEST_APK" >/dev/null
+
+# The Android Gradle Plugin uninstalls both packages after connectedDebugAndroidTest.
+# Reinstall the already-built app and test APKs so the host can launch fresh
+# read-only instrumentation processes for each permission state.
+"$ADB_BIN" install -r "$APP_DEBUG_APK"
+"$ADB_BIN" install -r -t "$ANDROID_TEST_APK"
 
 instrumentation_line="$("$ADB_BIN" shell pm list instrumentation | tr -d '\r' | awk -v target="(target=$APP_PACKAGE)" 'index($0, target) { sub(/^instrumentation:/, ""); print $1; exit }')"
 if [[ -z "$instrumentation_line" || "$instrumentation_line" != */* ]]; then
