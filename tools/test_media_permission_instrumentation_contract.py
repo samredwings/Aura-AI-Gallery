@@ -47,6 +47,8 @@ if args[:1] == ["install"]:
     print("Success")
 elif args[:3] == ["shell", "getprop", "ro.build.version.sdk"]:
     print(api_level)
+elif args[:3] == ["shell", "am", "get-current-user"]:
+    print("0")
 elif args[:4] == ["shell", "pm", "list", "instrumentation"]:
     has_app = any(path.endswith("/app-debug.apk") or path.endswith("/app-universal-debug.apk") for path in installed)
     has_test = any("/androidTest/" in path and path.endswith(".apk") for path in installed)
@@ -69,6 +71,11 @@ elif args[:3] in (["shell", "pm", "grant"], ["shell", "pm", "revoke"]):
         state.discard(permission)
     state_path.write_text(json.dumps(sorted(state)), encoding="utf-8")
 elif args[:3] == ["shell", "am", "instrument"]:
+    if os.environ.get("AURA_FAKE_INSTRUMENT_OUTPUT_FAILURE") == "1":
+        print("Error: Invalid userId -2")
+        raise SystemExit(0)
+    if args[3:5] != ["--user", "0"]:
+        raise SystemExit(29)
     extras = {}
     tail = args[3:]
     index = 0
@@ -204,6 +211,21 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
             app_install = next(command for command in commands if command[:1] == ["install"])
             self.assertEqual(app_install[-1], str(app_apk))
 
+            # ActivityManager has emitted "Invalid userId -2" while adb still
+            # returned zero. The controller must reject this false-success output.
+            environment["AURA_FAKE_INSTRUMENT_OUTPUT_FAILURE"] = "1"
+            environment["AURA_FAKE_ADB_LOG"] = str(temp / "adb-failure.jsonl")
+            failed = subprocess.run(
+                ["bash", str(CONTROLLER)],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("did not complete successfully", failed.stderr)
+
     def test_controller_drives_denied_partial_full_and_selected_states_outside_test_process(self):
         for api_level, expected_access in (
             (33, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED", "DENIED"]),
@@ -265,11 +287,17 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
                 self.assertLess(commands.index(installs[0]), runner_discovery_index)
                 self.assertLess(commands.index(installs[1]), runner_discovery_index)
 
+                self.assertIn(["shell", "am", "get-current-user"], commands)
                 instrumentation = [
                     command for command in commands
                     if command[:3] == ["shell", "am", "instrument"]
                 ]
                 self.assertEqual(len(instrumentation), len(expected_access))
+                for command in instrumentation:
+                    self.assertEqual(command[3:5], ["--user", "0"])
+                    for index, value in enumerate(command):
+                        if value == "-e":
+                            self.assertTrue(command[index + 2], "empty instrumentation extras must be omitted")
 
                 observed_access = []
                 for command in instrumentation:
