@@ -106,10 +106,16 @@ class AgentTaskPlanValidatorTest {
     @Test
     fun argument_hash_is_order_independent_and_does_not_store_the_source_values() {
         val first = AgentTaskPlanValidator.validate(
-            AgentTaskPlan("operation-131", listOf(AgentTaskStepDraft("step", "search_media", mapOf("query" to "private portrait", "media_type" to "photo"))),
+            AgentTaskPlan(
+                "operation-131",
+                listOf(AgentTaskStepDraft("step", "search_media", mapOf("query" to "private portrait", "media_type" to "photo"))),
+            ),
         ) as AgentTaskPlanValidation.Valid
         val reordered = AgentTaskPlanValidator.validate(
-            AgentTaskPlan("operation-132", listOf(AgentTaskStepDraft("step", "search_media", linkedMapOf("media_type" to "photo", "query" to "private portrait"))),
+            AgentTaskPlan(
+                "operation-132",
+                listOf(AgentTaskStepDraft("step", "search_media", linkedMapOf("media_type" to "photo", "query" to "private portrait"))),
+            ),
         ) as AgentTaskPlanValidation.Valid
 
         assertEquals(first.plan.steps.single().argumentsSha256, reordered.plan.steps.single().argumentsSha256)
