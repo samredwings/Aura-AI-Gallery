@@ -101,7 +101,8 @@ jobs:
           python3 -m unittest -v \
             tools/test_compose_string_resources.py \
             tools/test_workflow_action_pins.py \
-            tools/test_database_sql_escaping.py
+            tools/test_database_sql_escaping.py \
+            tools/test_kaggle_assets.py
       - name: Validate added Compose string resources on pull requests
         if: github.event_name == 'pull_request'
         shell: bash
