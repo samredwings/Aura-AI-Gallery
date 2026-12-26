@@ -97,7 +97,9 @@ This is a test stimulus, not a substitute for testing real OS reclaim. Record ex
 
 ## PERM-01..05 — Media permissions (manual, API 33, 34 and 36)
 
-Fresh install on each API level. Test full image/video access; partial/selected-photo access on API 34+; revocation in system Settings while Aura is open; resume/refresh after revocation; denial without prompt loops; MediaStore write/trash approval accept and deny; process death then resume. Expected: only granted media is visible, revoked media disappears after refresh, no crash, and no permission escalation or repeated prompt loop.
+Fresh install on API 33, 34 and 36. Test full image/video access; partial/selected-photo access on API 34+; revocation in system Settings while Aura is open; resume/refresh after revocation; denial without prompt loops; MediaStore write/trash approval accept and deny; process death then resume. Expected: only granted media is visible, revoked media disappears after refresh, no crash, and no permission escalation or repeated prompt loop.
+
+The automated Android emulator instrumentation matrix covers API 33, 34 and 36. Emulator success is CI evidence only; it does not replace PERF-01/MEM-01..04 testing on a representative physical device.
 
 ## AGENT-01..04 — Local Agent (manual)
 
