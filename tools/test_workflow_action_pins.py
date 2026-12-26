@@ -35,7 +35,7 @@ class WorkflowActionPinTest(unittest.TestCase):
         text = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
         self.assertRegex(
             text,
-            r"matrix:\\s*\\n\\s*api-level:\\s*\\[33, 34, 36\\]",
+            r"matrix:\s*\n\s*api-level:\s*\[33, 34, 36\]",
         )
 
     def test_release_write_permission_is_job_scoped(self):
