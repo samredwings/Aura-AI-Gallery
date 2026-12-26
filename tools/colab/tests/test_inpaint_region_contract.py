@@ -21,7 +21,7 @@ class InpaintRegionContractTest(unittest.TestCase):
         if {node.name for node in helpers} != helper_names:
             raise AssertionError("Colab server must define both full-resolution inpaint helpers")
         namespace = {"Image": Image}
-        exec(compile(ast.Module(body=helpers, type_ignores=[]), str(NOTEBOOK), "exec"), namespace)
+        exec(compile(ast.Module(body=helpers, type_ignores=[]), str(MEDIA), "exec"), namespace)
         cls.prepare = staticmethod(namespace["prepare_inpaint_region"])
         cls.restore = staticmethod(namespace["restore_inpaint_region"])
 

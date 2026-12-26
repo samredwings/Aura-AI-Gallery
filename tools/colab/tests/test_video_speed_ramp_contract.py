@@ -26,7 +26,7 @@ class VideoSpeedRampContractTest(unittest.TestCase):
             raise AssertionError("Colab bridge must define speed-ramp, audio, PiP and display-dimension helpers")
         isolated = ast.Module(body=helpers, type_ignores=[])
         namespace = {"math": math}
-        exec(compile(isolated, str(NOTEBOOK), "exec"), namespace)
+        exec(compile(isolated, str(VIDEO_HELPERS), "exec"), namespace)
         cls.build_filter = staticmethod(namespace["build_speed_ramp_filter"])
         cls.build_audio_command = staticmethod(namespace["build_audio_replace_command"])
         cls.build_pip_command = staticmethod(namespace["build_pip_overlay_command"])
