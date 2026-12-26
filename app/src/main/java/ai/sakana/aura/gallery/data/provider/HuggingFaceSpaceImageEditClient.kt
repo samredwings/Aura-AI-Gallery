@@ -422,8 +422,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         }
         is String -> when {
             value.startsWith("https://") -> JSONObject().put("url", value)
-            value.startsWith("/") && !value.contains('
-') && !value.contains('') ->
+            value.startsWith("/") && !value.contains("\n") && !value.contains("\r") ->
                 JSONObject()
                     .put("path", value)
                     .put("meta", JSONObject().put("_type", "gradio.FileData"))
