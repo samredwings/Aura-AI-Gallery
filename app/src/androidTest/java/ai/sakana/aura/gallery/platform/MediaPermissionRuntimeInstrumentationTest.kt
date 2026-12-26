@@ -2,22 +2,20 @@ package ai.sakana.aura.gallery.platform
 
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Exercises the installed app's real runtime permission grants on API 33+.
+ * Read-only instrumentation checks for Android's installed media permission state.
  *
- * These tests verify the PackageManager grant snapshot consumed by MediaPermissionPolicy.
- * They do not automate the system consent dialog, selected-photo picker UI, or Settings revocation.
+ * Grant/revoke operations are performed by tools/run-media-permission-instrumentation.sh
+ * from the host shell, between separate instrumentation invocations. The test process
+ * never changes permissions for its own target package.
  */
 @RunWith(AndroidJUnit4::class)
 class MediaPermissionRuntimeInstrumentationTest {
@@ -35,16 +33,6 @@ class MediaPermissionRuntimeInstrumentationTest {
         }
     }
 
-    @Before
-    fun startFromDeniedMediaAccess() {
-        supportedMediaPermissions().forEach { setPermissionGranted(it, false) }
-    }
-
-    @After
-    fun restoreDeniedMediaAccess() {
-        supportedMediaPermissions().forEach { setPermissionGranted(it, false) }
-    }
-
     @Test
     fun installedManifestDeclaresTheRuntimePermissionsRequiredByThisApi() {
         assumeTrue("This instrumentation contract targets Android 13 and newer", Build.VERSION.SDK_INT >= 33)
@@ -59,55 +47,51 @@ class MediaPermissionRuntimeInstrumentationTest {
         }
     }
 
+    /**
+     * Invoked by the host controller once for each permission state. The controller
+     * returns only after each instrumentation process exits, then changes grants via
+     * adb shell pm grant/revoke before launching the next invocation.
+     */
     @Test
-    fun actualImageAndVideoGrantsMapToDeniedPartialAndFullAccess() {
+    fun hostConfiguredGrantStateMatchesPolicy() {
         assumeTrue("This instrumentation contract targets Android 13 and newer", Build.VERSION.SDK_INT >= 33)
-        assertEquals(MediaAccessLevel.DENIED, currentAccess())
+        val arguments = InstrumentationRegistry.getArguments()
+        val expectedAccessName = arguments.getString("expectedAccess")
+        assumeTrue(
+            "Run this state assertion through the host permission controller",
+            !expectedAccessName.isNullOrBlank(),
+        )
 
-        setPermissionGranted(MediaPermissionPolicy.READ_MEDIA_IMAGES, true)
-        assertEquals(MediaAccessLevel.PARTIAL, currentAccess())
-
-        setPermissionGranted(MediaPermissionPolicy.READ_MEDIA_VIDEO, true)
-        assertEquals(MediaAccessLevel.FULL, currentAccess())
-
-        setPermissionGranted(MediaPermissionPolicy.READ_MEDIA_IMAGES, false)
-        assertEquals(MediaAccessLevel.PARTIAL, currentAccess())
-
-        setPermissionGranted(MediaPermissionPolicy.READ_MEDIA_VIDEO, false)
-        assertEquals(MediaAccessLevel.DENIED, currentAccess())
-    }
-
-    @Test
-    fun selectedVisualMediaGrantAloneRemainsPartialAndIsNotTreatedAsBroadAccess() {
-        assumeTrue("Selected visual media access starts on Android 14", Build.VERSION.SDK_INT >= 34)
-
-        setPermissionGranted(MediaPermissionPolicy.READ_MEDIA_VISUAL_USER_SELECTED, true)
+        val expectedAccess = runCatching { MediaAccessLevel.valueOf(expectedAccessName!!) }
+            .getOrElse { throw AssertionError("Unsupported expectedAccess argument: $expectedAccessName", it) }
         val granted = grantedMediaPermissions()
+        val grantedNames = granted.mapTo(mutableSetOf()) { it.substringAfterLast('.') }
 
-        assertEquals(MediaAccessLevel.PARTIAL, MediaPermissionPolicy.resolveAccess(Build.VERSION.SDK_INT, granted))
         assertEquals(
-            setOf("IMAGE", "VIDEO"),
+            "Actual PackageManager grants must match the host-configured state",
+            argumentSet(arguments.getString("expectedGrantedPermissions")),
+            grantedNames,
+        )
+        assertEquals(expectedAccess, MediaPermissionPolicy.resolveAccess(Build.VERSION.SDK_INT, granted))
+        assertEquals(
+            argumentSet(arguments.getString("expectedVisibleTypes")),
             MediaPermissionPolicy.visibleMediaTypes(Build.VERSION.SDK_INT, granted),
         )
-        assertTrue(MediaPermissionPolicy.fullyGrantedMediaTypes(Build.VERSION.SDK_INT, granted).isEmpty())
+        assertEquals(
+            argumentSet(arguments.getString("expectedFullyGrantedTypes")),
+            MediaPermissionPolicy.fullyGrantedMediaTypes(Build.VERSION.SDK_INT, granted),
+        )
     }
 
-    private fun currentAccess(): MediaAccessLevel =
-        MediaPermissionPolicy.resolveAccess(Build.VERSION.SDK_INT, grantedMediaPermissions())
+    private fun argumentSet(value: String?): Set<String> =
+        value.orEmpty()
+            .split(',')
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .toSet()
 
     private fun grantedMediaPermissions(): Set<String> = supportedMediaPermissions()
         .filterTo(mutableSetOf()) { permission ->
             context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         }
-
-    private fun setPermissionGranted(permission: String, granted: Boolean) {
-        val action = if (granted) "grant" else "revoke"
-        val descriptor = instrumentation.uiAutomation.executeShellCommand(
-            "pm $action ${context.packageName} $permission",
-        )
-        ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
-
-        val actual = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-        assertEquals("PackageManager grant state for $permission", granted, actual)
-    }
 }
