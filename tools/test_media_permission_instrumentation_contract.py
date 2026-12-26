@@ -111,8 +111,8 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
 
     def test_controller_drives_denied_partial_full_and_selected_states_outside_test_process(self):
         for api_level, expected_access in (
-            (33, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED"]),
-            (34, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED", "PARTIAL"]),
+            (33, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED", "DENIED"]),
+            (34, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED", "PARTIAL", "DENIED"]),
         ):
             with self.subTest(api_level=api_level), tempfile.TemporaryDirectory() as temporary:
                 temp = Path(temporary)
