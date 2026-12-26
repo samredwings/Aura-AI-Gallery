@@ -370,6 +370,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var pendingWebSearchQuery by remember { mutableStateOf<String?>(null) }
     var webSearchError by remember { mutableStateOf<String?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+    var agentQuickActionsOpen by remember { mutableStateOf(false) }
     var pendingAgentNavigationScreen by rememberSaveable { mutableStateOf<String?>(null) }
 
     val requestSystemTrashState: suspend (List<MediaItem>, Boolean) -> Set<String> = { requestedItems, shouldTrash ->
@@ -459,6 +460,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         }
         selected = emptySet()
         moreOpen = false
+        agentQuickActionsOpen = false
         destination = Destination.AGENT
     }
 
@@ -1439,6 +1441,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     state = agentState,
                     onOpenAgent = { openAgent() },
                     selectionCount = agentShortcutAttachments.size,
+                    onLongPress = { agentQuickActionsOpen = true },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
@@ -1535,4 +1538,68 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             }
         }
     }
+
+    if (agentQuickActionsOpen && destination != Destination.AGENT) {
+        ModalBottomSheet(
+            onDismissRequest = { agentQuickActionsOpen = false },
+            containerColor = AuraTokens.Surface1,
+            contentColor = AuraTokens.Paper,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    stringResource(R.string.agent_quick_actions_title),
+                    Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                    color = AuraTokens.PaperFaint,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.1.sp,
+                )
+                agentShortcutMedia?.let { item ->
+                    if (!item.isVideo) {
+                        SheetNavigationRow(
+                            title = stringResource(R.string.agent_edit_selected_photo),
+                            subtitle = stringResource(R.string.agent_quick_edit_photo_subtitle),
+                            icon = Icons.Outlined.Edit,
+                        ) {
+                            agentQuickActionsOpen = false
+                            selected = emptySet()
+                            showMediaInfoInitially = false
+                            viewing = null
+                            editing = item
+                        }
+                    }
+                    SheetNavigationRow(
+                        title = stringResource(R.string.agent_view_selected_media_information),
+                        subtitle = stringResource(R.string.agent_quick_view_media_subtitle),
+                        icon = Icons.Outlined.Info,
+                    ) {
+                        agentQuickActionsOpen = false
+                        selected = emptySet()
+                        showMediaInfoInitially = true
+                        viewing = item
+                    }
+                }
+                val openAgentSubtitle = when {
+                    agentShortcutMedia != null && !agentShortcutMedia.isVideo ->
+                        stringResource(R.string.agent_quick_open_photo_subtitle)
+                    agentShortcutAttachments.isNotEmpty() ->
+                        stringResource(R.string.agent_quick_open_attachments_subtitle, agentShortcutAttachments.size)
+                    else -> stringResource(R.string.nav_agent_subtitle)
+                }
+                SheetNavigationRow(
+                    title = stringResource(R.string.agent_open_workspace),
+                    subtitle = openAgentSubtitle,
+                    icon = Icons.Outlined.AutoAwesome,
+                ) {
+                    agentQuickActionsOpen = false
+                    openAgent()
+                }
+                Spacer(Modifier.height(22.dp))
+            }
+        }
+    }
+
 }
