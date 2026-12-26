@@ -108,6 +108,7 @@ class ColabSecurityContractTest(unittest.TestCase):
         self.assertIn("if mask_source.format != 'PNG':", self.server)
 
     def test_video_mux_failure_never_silently_drops_source_audio(self):
+        self.assertRegex(self.api, r"@app\.post\('/v1/video/edit'\)\s+def edit_video\(")
         video_edit = self.server[self.server.index("def edit_video("):]
         mux_start = video_edit.index("mux = subprocess.run([")
         mux_end = video_edit.index("if mux.returncode", mux_start)

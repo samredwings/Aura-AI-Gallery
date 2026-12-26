@@ -161,6 +161,7 @@ try:
     )
 except Exception as upscale_error:
     VIDEO_UPSCALER_ERROR = 'Optional Real-ESRGAN initialization failed.'
+@app.post('/v1/video/edit')
 def edit_video(
     authorization: Optional[str] = Header(default=None),
     video: UploadFile = File(...),
@@ -563,7 +564,3 @@ def edit_video(
                 mask_image.close()
             except Exception:
                 pass
-
-
-@app.post('/v1/video/edit')
-
