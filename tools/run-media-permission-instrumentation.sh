@@ -126,12 +126,12 @@ run_case() {
   if output="$("$ADB_BIN" "${instrument_command[@]}" 2>&1)"; then
     :
   else
-    printf '%s\\n' "$output" >&2
+    printf '%s\n' "$output" >&2
     echo "Instrumentation command failed for permission state: $label" >&2
     return 1
   fi
-  output="$(printf '%s\\n' "$output" | tr -d '\\r')"
-  printf '%s\\n' "$output"
+  output="$(printf '%s\n' "$output" | tr -d '\r')"
+  printf '%s\n' "$output"
 
   # adb can return exit code 0 even when ActivityManager rejects the command.
   # Require an actual successful JUnit result and reject explicit test failures.
