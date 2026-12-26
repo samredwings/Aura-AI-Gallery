@@ -97,6 +97,10 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
         self.assertIn("run-media-permission-instrumentation.sh", source)
         self.assertIn("gradle_status", source)
         self.assertIn("media-permission-instrumentation.log", source)
+        gradle_guard = source.index('if [[ "$gradle_status" -eq 0 ]]')
+        controller_call = source.index('bash "$SCRIPT_DIR/run-media-permission-instrumentation.sh"')
+        self.assertLess(gradle_guard, controller_call)
+        self.assertIn('permission_status = int(sys.argv[4])', source)
 
     def test_primary_emulator_job_uses_diagnostics_wrapper_and_uploads_on_failure(self):
         source = WORKFLOW.read_text(encoding="utf-8")
