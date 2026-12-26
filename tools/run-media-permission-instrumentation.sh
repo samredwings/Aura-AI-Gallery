@@ -86,7 +86,7 @@ revoke_all_media_permissions() {
   for permission in "${permissions[@]}"; do
     # Revocation can return non-zero when a permission is already denied. The
     # following instrumentation assertion checks the actual PackageManager state.
-    "$ADB_BIN" shell pm revoke "$APP_PACKAGE" "$permission" >/dev/null 2>&1 || true
+    "$ADB_BIN" shell pm revoke --user "$ANDROID_USER_ID" "$APP_PACKAGE" "$permission" >/dev/null 2>&1 || true
   done
 }
 
@@ -94,11 +94,11 @@ trap revoke_all_media_permissions EXIT
 revoke_all_media_permissions
 
 grant_permission() {
-  "$ADB_BIN" shell pm grant "$APP_PACKAGE" "$1"
+  "$ADB_BIN" shell pm grant --user "$ANDROID_USER_ID" "$APP_PACKAGE" "$1"
 }
 
 revoke_permission() {
-  "$ADB_BIN" shell pm revoke "$APP_PACKAGE" "$1" >/dev/null 2>&1 || true
+  "$ADB_BIN" shell pm revoke --user "$ANDROID_USER_ID" "$APP_PACKAGE" "$1" >/dev/null 2>&1 || true
 }
 
 run_case() {
@@ -140,8 +140,9 @@ run_case() {
     return 1
   fi
   if ! grep -Fxq 'INSTRUMENTATION_STATUS_CODE: 0' <<< "$output" ||
-    ! grep -Fxq 'INSTRUMENTATION_CODE: -1' <<< "$output"; then
-    echo "Instrumentation did not complete successfully for permission state: $label" >&2
+    ! grep -Fxq 'INSTRUMENTATION_CODE: -1' <<< "$output" ||
+    ! grep -Fxq 'OK (1 test)' <<< "$output"; then
+    echo "Instrumentation did not complete one passing JUnit test for permission state: $label" >&2
     return 1
   fi
 }

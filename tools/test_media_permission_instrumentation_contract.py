@@ -1,16 +1,4 @@
-#!/usr/bin/env python3
-"""Regression tests for host-driven Android media permission instrumentation."""
-from __future__ import annotations
-
-import json
-import os
-import subprocess
-import tempfile
-import unittest
-import zipfile
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
+lve().parents[1]
 CONTROLLER = ROOT / "tools/run-media-permission-instrumentation.sh"
 INSTRUMENTATION_TEST = ROOT / (
     "app/src/androidTest/java/ai/sakana/aura/gallery/platform/"
@@ -59,8 +47,12 @@ elif args[:4] == ["shell", "pm", "list", "instrumentation"]:
         )
 elif args[:3] in (["shell", "pm", "grant"], ["shell", "pm", "revoke"]):
     action = args[2]
-    package_name = args[3]
-    permission = args[4]
+    tail = args[3:]
+    if tail[:2] != ["--user", "0"]:
+        print(f"permission command did not target the active user: {tail}", file=sys.stderr)
+        raise SystemExit(29)
+    package_name = tail[2]
+    permission = tail[3]
     if package_name != "ai.sakana.aura.gallery":
         raise SystemExit(20)
     if permission.endswith("READ_MEDIA_VISUAL_USER_SELECTED") and api_level < 34:
@@ -97,7 +89,12 @@ elif args[:3] == ["shell", "am", "instrument"]:
         raise SystemExit(23)
     if not any(str(value).endswith("/androidx.test.runner.AndroidJUnitRunner") for value in tail):
         raise SystemExit(24)
-    print("INSTRUMENTATION_STATUS_CODE: 0")
+    if os.environ.get("AURA_FAKE_JUNIT_FAILURE") == "1":
+        print("INSTRUMENTATION_STATUS_CODE: -2")
+        print("Tests run: 1, Failures: 1")
+    else:
+        print("INSTRUMENTATION_STATUS_CODE: 0")
+        print("OK (1 test)")
     print("INSTRUMENTATION_CODE: -1")
 else:
     print(f"unexpected fake adb arguments: {args}", file=sys.stderr)
@@ -224,7 +221,21 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(failed.returncode, 0)
-            self.assertIn("did not complete successfully", failed.stderr)
+            self.assertIn("did not complete one passing JUnit test", failed.stderr)
+
+            environment.pop("AURA_FAKE_INSTRUMENT_OUTPUT_FAILURE", None)
+            environment["AURA_FAKE_JUNIT_FAILURE"] = "1"
+            environment["AURA_FAKE_ADB_LOG"] = str(temp / "adb-junit-failure.jsonl")
+            junit_failed = subprocess.run(
+                ["bash", str(CONTROLLER)],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(junit_failed.returncode, 0)
+            self.assertIn("failing test", junit_failed.stderr)
 
     def test_controller_drives_denied_partial_full_and_selected_states_outside_test_process(self):
         for api_level, expected_access in (
@@ -288,6 +299,13 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
                 self.assertLess(commands.index(installs[1]), runner_discovery_index)
 
                 self.assertIn(["shell", "am", "get-current-user"], commands)
+                permission_changes = [
+                    command for command in commands
+                    if command[:3] in (["shell", "pm", "grant"], ["shell", "pm", "revoke"])
+                ]
+                self.assertTrue(permission_changes)
+                for command in permission_changes:
+                    self.assertEqual(command[3:5], ["--user", "0"])
                 instrumentation = [
                     command for command in commands
                     if command[:3] == ["shell", "am", "instrument"]
