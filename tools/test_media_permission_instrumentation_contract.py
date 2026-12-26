@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -146,6 +147,16 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
         self.assertIn("retention-days: 14", universal_block)
         self.assertIn("retention-days: 14", arm64_block)
 
+    def test_controller_reinstalls_app_and_test_runner_before_instrumentation(self):
+        source = CONTROLLER.read_text(encoding="utf-8")
+        app_install = source.index('"$ADB_BIN" install -r "$APP_DEBUG_APK"')
+        test_install = source.index('"$ADB_BIN" install -r -t "$ANDROID_TEST_APK"')
+        discovery = source.index('"$ADB_BIN" shell pm list instrumentation')
+        self.assertLess(app_install, test_install)
+        self.assertLess(test_install, discovery)
+        self.assertIn("app-universal-debug.apk", source)
+        self.assertIn("find \"$PROJECT_DIR/app/build/outputs/apk/androidTest\"", source)
+
     def test_controller_drives_denied_partial_full_and_selected_states_outside_test_process(self):
         for api_level, expected_access in (
             (33, ["DENIED", "PARTIAL", "FULL", "PARTIAL", "DENIED", "DENIED"]),
@@ -158,8 +169,10 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
                 test_apk = project_dir / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
                 app_apk.parent.mkdir(parents=True)
                 test_apk.parent.mkdir(parents=True)
-                app_apk.write_bytes(b"fake universal debug apk")
-                test_apk.write_bytes(b"fake androidTest apk")
+                with zipfile.ZipFile(app_apk, "w") as archive:
+                    archive.writestr("AndroidManifest.xml", b"fake manifest")
+                with zipfile.ZipFile(test_apk, "w") as archive:
+                    archive.writestr("AndroidManifest.xml", b"fake instrumentation manifest")
 
                 fake_adb = temp / "adb"
                 fake_adb.write_text(FAKE_ADB, encoding="utf-8")
