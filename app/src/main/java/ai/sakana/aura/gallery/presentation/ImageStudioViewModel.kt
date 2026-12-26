@@ -20,6 +20,7 @@ import ai.sakana.aura.gallery.data.provider.MediaStoreVideoPublisher
 import ai.sakana.aura.gallery.data.provider.HuggingFaceCredentialStore
 import ai.sakana.aura.gallery.data.provider.HuggingFaceImageClient
 import ai.sakana.aura.gallery.data.provider.HuggingFaceVideoClient
+import ai.sakana.aura.gallery.data.provider.HuggingFaceSpaceImageEditClient
 import ai.sakana.aura.gallery.domain.provider.HuggingFaceImageRules
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -79,6 +80,7 @@ class ImageStudioViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val imageClient: HuggingFaceImageClient,
     private val videoClient: HuggingFaceVideoClient,
+    private val spaceEditClient: HuggingFaceSpaceImageEditClient,
     private val videoPublisher: MediaStoreVideoPublisher,
     private val credentialStore: HuggingFaceCredentialStore,
     private val mediaVersionDao: MediaVersionDao,
@@ -223,6 +225,116 @@ class ImageStudioViewModel @Inject constructor(
             } finally {
                 if (_state.value.isGenerating) {
                     _state.value = _state.value.copy(isGenerating = false, status = "Generation cancelled or stopped.")
+                }
+                generationJob = null
+            }
+        }
+    }
+
+
+    /** Uploads only the photo the user selected to the pinned Hugging Face Gradio Space. */
+    fun editWithSpace(sourceImageUri: String, prompt: String) {
+        if (_state.value.isGenerating) return
+        if (sourceImageUri.isBlank() || prompt.isBlank() || prompt.length > 2_000) {
+            _state.value = _state.value.copy(
+                error = "Choose a source photo and describe the edit in 1–2,000 characters.",
+                savedUri = null,
+            )
+            return
+        }
+        val token = credentialStore.token()
+        if (token == null) {
+            val storageError = credentialStore.initializationError ?: credentialStore.readError
+            _state.value = _state.value.copy(
+                isTokenConfigured = false,
+                secureStorageError = storageError,
+                error = storageError ?: "Save a Hugging Face read token first. The Space uses your account's ZeroGPU quota.",
+                savedUri = null,
+            )
+            return
+        }
+
+        val operationJobId = operationJobStore.start(
+            OPERATION_IMAGE_TO_IMAGE,
+            sourceImageUri,
+            "Preparing the selected photo for Hugging Face Space editing",
+        )
+        _state.value = _state.value.copy(
+            isGenerating = true,
+            error = null,
+            status = "Preparing the selected photo…",
+            savedUri = null,
+            savedIsVideo = false,
+        )
+        generationJob = viewModelScope.launch {
+            var savedUri: Uri? = null
+            operationJobStore.markRunning(operationJobId, "Editing the selected photo")
+            try {
+                val sourceBytes = withContext(Dispatchers.IO) {
+                    prepareSourceImage(Uri.parse(sourceImageUri))
+                }
+                val payload = spaceEditClient.edit(
+                    token = token,
+                    imageBytes = sourceBytes,
+                    prompt = prompt.trim(),
+                    onStatus = { status -> _state.update { it.copy(status = status) } },
+                )
+                _state.value = _state.value.copy(status = "Saving a separate edited image…")
+                val jobId = UUID.randomUUID().toString()
+                savedUri = withContext(Dispatchers.IO) {
+                    saveGeneratedImage(payload, jobId, operationJobId)
+                }
+                try {
+                    withContext(Dispatchers.IO) {
+                        mediaVersionDao.insertVersion(
+                            MediaVersionEntity(
+                                sourceContentUri = sourceImageUri,
+                                versionContentUri = requireNotNull(savedUri).toString(),
+                                operation = OPERATION_IMAGE_TO_IMAGE,
+                                prompt = prompt.trim().take(2_000),
+                                modelId = "hf-space:AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16",
+                                createdAtEpochMillis = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                } catch (error: Exception) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        context.contentResolver.delete(requireNotNull(savedUri), null, null)
+                    }
+                    savedUri = null
+                    throw error
+                }
+                operationJobStore.succeed(operationJobId, "Hugging Face photo edit saved")
+                _state.value = _state.value.copy(
+                    isGenerating = false,
+                    isTokenConfigured = true,
+                    error = null,
+                    savedUri = savedUri.toString(),
+                    savedIsVideo = false,
+                    status = "Edited \${payload.width}×\${payload.height} image saved as a new gallery version. The source photo is unchanged.",
+                )
+            } catch (cancelled: CancellationException) {
+                operationJobStore.cancel(operationJobId, "Hugging Face photo edit cancelled")
+                savedUri?.let { uri ->
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        context.contentResolver.delete(uri, null, null)
+                    }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                operationJobStore.fail(operationJobId, error.message ?: "Hugging Face photo edit failed")
+                Timber.w(error, "Hugging Face Space image edit failed")
+                _state.value = _state.value.copy(
+                    isGenerating = false,
+                    error = error.message ?: "Hugging Face Space could not edit this photo.",
+                    savedUri = null,
+                    savedIsVideo = false,
+                    isTokenConfigured = credentialStore.isConfigured(),
+                    secureStorageError = credentialStore.initializationError ?: credentialStore.readError,
+                )
+            } finally {
+                if (_state.value.isGenerating) {
+                    _state.value = _state.value.copy(isGenerating = false, status = "Photo edit cancelled or stopped.")
                 }
                 generationJob = null
             }
@@ -480,6 +592,7 @@ class ImageStudioViewModel @Inject constructor(
     companion object {
         const val OPERATION_TEXT_TO_IMAGE = "TEXT_TO_IMAGE"
         const val OPERATION_IMAGE_TO_VIDEO = "IMAGE_TO_VIDEO"
+        const val OPERATION_IMAGE_TO_IMAGE = "IMAGE_TO_IMAGE"
         const val MAX_SOURCE_EDGE = 2_048
         const val MAX_SOURCE_PIXELS = 24_000_000L
         const val MAX_VIDEO_SOURCE_BYTES = 12 * 1024 * 1024

@@ -804,4 +804,3 @@ private fun readSkillDocumentSize(context: Context, uri: Uri): Long? =
         if (sizeColumn < 0 || cursor.isNull(sizeColumn)) null else cursor.getLong(sizeColumn)
     }
 
-internal const val COLAB_NOTEBOOK_URL = "https://colab.research.google.com/github/samredwings/Aura-AI-Gallery/blob/main/tools/colab/aura_colab_bridge.ipynb"

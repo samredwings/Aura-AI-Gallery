@@ -69,6 +69,7 @@ fun ImageStudioScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var isVideoMode by rememberSaveable { mutableStateOf(false) }
+    var isSpaceEditMode by rememberSaveable { mutableStateOf(false) }
     var sourceImageUri by rememberSaveable { mutableStateOf<String?>(null) }
     var modelId by rememberSaveable { mutableStateOf("stabilityai/stable-diffusion-3-medium-diffusers") }
     var prompt by rememberSaveable { mutableStateOf("") }
@@ -100,7 +101,7 @@ fun ImageStudioScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text("IMAGE STUDIO", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(if (isVideoMode) "IMAGE-TO-VIDEO · FAL INFERENCE" else "TEXT-TO-IMAGE · HUGGING FACE", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
+                Text(when { isVideoMode -> "IMAGE-TO-VIDEO · FAL INFERENCE"; isSpaceEditMode -> "PHOTO EDIT · HUGGING FACE SPACE"; else -> "TEXT-TO-IMAGE · HUGGING FACE" }, color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.7.sp)
             }
             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AuraTokens.AuraA, modifier = Modifier.size(22.dp))
         }
@@ -111,21 +112,31 @@ fun ImageStudioScreen(
         ) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(
-                    selected = !isVideoMode,
+                    selected = !isVideoMode && !isSpaceEditMode,
                     onClick = {
                         isVideoMode = false
+                        isSpaceEditMode = false
                         modelId = "stabilityai/stable-diffusion-3-medium-diffusers"
                     },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                ) { Text("TEXT → IMAGE", fontSize = 10.sp) }
+                    shape = SegmentedButtonDefaults.itemShape(0, 3),
+                ) { Text("TEXT → IMAGE", fontSize = 9.sp) }
                 SegmentedButton(
                     selected = isVideoMode,
                     onClick = {
                         isVideoMode = true
+                        isSpaceEditMode = false
                         modelId = "Wan-AI/Wan2.2-I2V-A14B"
                     },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                ) { Text("IMAGE → VIDEO", fontSize = 10.sp) }
+                    shape = SegmentedButtonDefaults.itemShape(1, 3),
+                ) { Text("IMAGE → VIDEO", fontSize = 9.sp) }
+                SegmentedButton(
+                    selected = isSpaceEditMode,
+                    onClick = {
+                        isVideoMode = false
+                        isSpaceEditMode = true
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(2, 3),
+                ) { Text("PHOTO EDIT", fontSize = 9.sp) }
             }
             Card(
                 colors = CardDefaults.cardColors(containerColor = AuraTokens.Surface2),
@@ -138,10 +149,10 @@ fun ImageStudioScreen(
                         Text("CLOUD PRIVACY", color = AuraTokens.Paper, fontFamily = JetBrainsMono, fontSize = 9.sp)
                     }
                     Text(
-                        if (isVideoMode) {
-                            "Image-to-video sends only the photo you explicitly select, your motion prompt and generation settings to the Hugging Face Inference Providers Fal queue. The source image is prepared as a JPEG without location metadata. Provider credits or charges may apply. The generated MP4 is saved as a separate gallery video."
-                        } else {
-                            "This integration uses Hugging Face text-to-image. It sends only your prompt and generation settings—no gallery photo or mask. Generated output is saved separately; originals are never overwritten."
+                        when {
+                            isVideoMode -> "Image-to-video sends only the photo you select to the Hugging Face Fal queue. The source photo is prepared without location metadata; the generated MP4 is saved separately."
+                            isSpaceEditMode -> "Photo Edit uploads only the image you select and your edit prompt to AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16 on Hugging Face Spaces. The edited result is saved separately; the original is never overwritten."
+                            else -> "Text-to-image sends only your prompt and generation settings to Hugging Face Inference. No gallery photo or mask is uploaded."
                         },
                         color = AuraTokens.PaperMuted,
                         fontFamily = Manrope,
@@ -189,7 +200,7 @@ fun ImageStudioScreen(
                 }
             }
 
-            if (isVideoMode) {
+            if (isVideoMode || isSpaceEditMode) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("SOURCE IMAGE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     OutlinedButton(
@@ -202,40 +213,44 @@ fun ImageStudioScreen(
                     sourceImageUri?.let { uri ->
                         AsyncImage(
                             model = uri,
-                            contentDescription = "Selected image-to-video source",
+                            contentDescription = if (isSpaceEditMode) "Selected photo-edit source" else "Selected image-to-video source",
                             modifier = Modifier.fillMaxWidth().height(150.dp),
                             contentScale = ContentScale.Fit,
                         )
-                        Text("Only this selected photo is uploaded after you confirm generation.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
+                        Text("Only this selected photo is uploaded after you confirm the operation.", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 9.sp)
                     }
                 }
             }
-            OutlinedTextField(
-                value = modelId,
-                onValueChange = { modelId = it.take(200) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Hugging Face model ID") },
-                singleLine = true,
-            )
+            if (!isSpaceEditMode) {
+                OutlinedTextField(
+                    value = modelId,
+                    onValueChange = { modelId = it.take(200) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Hugging Face model ID") },
+                    singleLine = true,
+                )
+            }
             OutlinedTextField(
                 value = prompt,
                 onValueChange = { prompt = it.take(2_000) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (isVideoMode) "Describe the motion" else "Describe the image") },
-                placeholder = { Text(if (isVideoMode) "A slow cinematic camera move, natural subject motion…" else "A cinematic scene at golden hour…") },
+                label = { Text(when { isVideoMode -> "Describe the motion"; isSpaceEditMode -> "Describe how to edit this photo"; else -> "Describe the image" }) },
+                placeholder = { Text(when { isVideoMode -> "A slow cinematic camera move, natural subject motion…"; isSpaceEditMode -> "Change the outfit to black, remove an object, adjust lighting…"; else -> "A cinematic scene at golden hour…" }) },
                 minLines = 4,
                 maxLines = 7,
             )
-            OutlinedTextField(
-                value = negativePrompt,
-                onValueChange = { negativePrompt = it.take(1_000) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Negative prompt (optional)") },
-                minLines = 2,
-                maxLines = 4,
-            )
+            if (!isSpaceEditMode) {
+                OutlinedTextField(
+                    value = negativePrompt,
+                    onValueChange = { negativePrompt = it.take(1_000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Negative prompt (optional)") },
+                    minLines = 2,
+                    maxLines = 4,
+                )
+            }
 
-            if (!isVideoMode) Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (!isVideoMode && !isSpaceEditMode) Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("OUTPUT SIZE · ${resolution} × $resolution", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf(512, 768, 1024).forEachIndexed { index, value ->
@@ -256,7 +271,7 @@ fun ImageStudioScreen(
                     Slider(value = frames.toFloat(), onValueChange = { frames = it.toInt().coerceIn(17, 81) }, valueRange = 17f..81f, steps = 15)
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (!isSpaceEditMode) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("INFERENCE STEPS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     Spacer(Modifier.weight(1f))
@@ -269,7 +284,7 @@ fun ImageStudioScreen(
                     steps = if (isVideoMode) 5 else 7,
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (!isSpaceEditMode) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("GUIDANCE SCALE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
                     Spacer(Modifier.weight(1f))
@@ -280,7 +295,7 @@ fun ImageStudioScreen(
 
             Button(
                 onClick = { showConsent = true },
-                enabled = state.isTokenConfigured && !state.isGenerating && prompt.isNotBlank() && (!isVideoMode || sourceImageUri != null),
+                enabled = state.isTokenConfigured && !state.isGenerating && prompt.isNotBlank() && (!(isVideoMode || isSpaceEditMode) || sourceImageUri != null),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.AuraA, contentColor = AuraTokens.InkOnAccent),
             ) {
@@ -291,7 +306,7 @@ fun ImageStudioScreen(
                 } else {
                     Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text(if (isVideoMode) "GENERATE VIDEO FROM SELECTED PHOTO" else "GENERATE WITH HUGGING FACE", fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                    Text(when { isVideoMode -> "GENERATE VIDEO FROM SELECTED PHOTO"; isSpaceEditMode -> "EDIT PHOTO WITH QWEN + FLUX"; else -> "GENERATE WITH HUGGING FACE" }, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 9.sp)
                 }
             }
 
@@ -337,13 +352,13 @@ fun ImageStudioScreen(
         AlertDialog(
             onDismissRequest = { showConsent = false },
             icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = AuraTokens.AuraA) },
-            title = { Text(if (isVideoMode) "Upload selected photo and generate video?" else "Send prompt to Hugging Face?") },
+            title = { Text(when { isVideoMode -> "Upload selected photo and generate video?"; isSpaceEditMode -> "Upload selected photo for AI editing?"; else -> "Send prompt to Hugging Face?" }) },
             text = {
                 Text(
-                    if (isVideoMode) {
-                        "Aura will upload only the photo you selected, together with your motion prompt and video settings, to the Hugging Face Fal inference provider. The generated video is saved as a separate MP4; the source photo is never modified. Inference credits or charges may apply."
-                    } else {
-                        "Aura will send the prompt, negative prompt and generation settings to the Hugging Face Inference provider. No existing gallery image is uploaded in this operation. The provider may apply account quotas or charges."
+                    when {
+                        isVideoMode -> "Aura will upload only the photo you selected, your motion prompt and the video settings to the Hugging Face Fal provider. The generated MP4 is saved separately; your source photo is never modified. Provider quotas or charges may apply."
+                        isSpaceEditMode -> "Aura will upload only the photo you selected and your edit prompt to the AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16 Hugging Face Space. Hugging Face processes the edit using your account's Space/ZeroGPU quota. Aura saves the result as a new gallery image and never overwrites the source photo."
+                        else -> "Aura will send the prompt, negative prompt and generation settings to the Hugging Face Inference provider. No existing gallery image is uploaded in this operation. The provider may apply account quotas or charges."
                     },
                 )
             },
@@ -362,6 +377,11 @@ fun ImageStudioScreen(
                                     steps = steps.coerceAtMost(40),
                                     guidanceScale = guidance.coerceIn(1f, 12f),
                                 ),
+                            )
+                        } else if (isSpaceEditMode) {
+                            viewModel.editWithSpace(
+                                sourceImageUri = requireNotNull(sourceImageUri),
+                                prompt = prompt,
                             )
                         } else {
                             viewModel.generate(
