@@ -5,10 +5,10 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 enum class AgentActionStepStatus {
-    PENDING, RUNNING, SUCCEEDED, FAILED, EDITOR_HANDOFF, CONFIRMATION_REQUIRED, SKIPPED, INTERRUPTED;
+    PENDING, RUNNING, SUCCEEDED, FAILED, EDITOR_HANDOFF, CONFIRMATION_REQUIRED, SKIPPED, INTERRUPTED, UNKNOWN_OUTCOME;
 
     val isFinished: Boolean
-        get() = this in setOf(SUCCEEDED, FAILED, EDITOR_HANDOFF, CONFIRMATION_REQUIRED, SKIPPED, INTERRUPTED)
+        get() = this in setOf(SUCCEEDED, FAILED, EDITOR_HANDOFF, CONFIRMATION_REQUIRED, SKIPPED, INTERRUPTED, UNKNOWN_OUTCOME)
 }
 
 data class AgentActionStep(
@@ -73,8 +73,16 @@ internal data class AgentActionOutcomeLedger(
         val recovered = steps.map { step ->
             when (step.status) {
                 AgentActionStepStatus.RUNNING -> step.copy(
-                    status = AgentActionStepStatus.INTERRUPTED,
-                    summary = "App restarted while this step was running",
+                    status = if (step.riskTier == "EXTERNAL_TRANSFER") {
+                        AgentActionStepStatus.UNKNOWN_OUTCOME
+                    } else {
+                        AgentActionStepStatus.INTERRUPTED
+                    },
+                    summary = if (step.riskTier == "EXTERNAL_TRANSFER") {
+                        "App restarted during an external-effect step; reconcile its outcome before retrying"
+                    } else {
+                        "App restarted while this step was running"
+                    },
                 )
                 AgentActionStepStatus.PENDING -> step.copy(
                     status = AgentActionStepStatus.SKIPPED,
@@ -105,12 +113,14 @@ internal data class AgentActionOutcomeLedger(
             val failed = steps.count { it.status == AgentActionStepStatus.FAILED }
             val skipped = steps.count { it.status == AgentActionStepStatus.SKIPPED }
             val interrupted = steps.count { it.status == AgentActionStepStatus.INTERRUPTED }
+            val unknownOutcome = steps.count { it.status == AgentActionStepStatus.UNKNOWN_OUTCOME }
             val pending = steps.count { it.status in setOf(AgentActionStepStatus.PENDING, AgentActionStepStatus.RUNNING) }
             return buildList {
                 add("${completed}/${steps.size} plan step(s) completed.")
                 if (failed > 0) add("${failed} failed.")
                 if (skipped > 0) add("${skipped} not run.")
                 if (interrupted > 0) add("${interrupted} interrupted; outcome may need review.")
+                if (unknownOutcome > 0) add("${unknownOutcome} external step(s) have an unknown outcome; reconcile before retrying.")
                 if (pending > 0) add("${pending} still pending.")
             }.joinToString(" ")
         }

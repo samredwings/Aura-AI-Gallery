@@ -238,4 +238,32 @@ class AgentActionOutcomeLedgerTest {
         assertEquals(null, restored.steps.single().argumentsSha256)
     }
 
+    @Test fun interrupted_external_effects_are_marked_unknown_and_never_replayed() {
+        val plan = AgentActionOutcomeLedger().appendPlan(
+            listOf(
+                AgentActionStep(
+                    actionId = "remote-step",
+                    sequence = 0,
+                    tool = "open_video_editor",
+                    status = AgentActionStepStatus.RUNNING,
+                    riskTier = "EXTERNAL_TRANSFER",
+                ),
+                AgentActionStep(
+                    actionId = "local-step",
+                    sequence = 1,
+                    tool = "refresh_library",
+                    status = AgentActionStepStatus.PENDING,
+                    riskTier = "READ_ONLY",
+                ),
+            ),
+        )
+
+        val recovered = AgentActionOutcomeLedger.decode(plan.markInterruptedByProcessDeath().encode())!!
+
+        assertEquals(AgentActionStepStatus.UNKNOWN_OUTCOME, recovered.steps[0].status)
+        assertEquals(AgentActionStepStatus.SKIPPED, recovered.steps[1].status)
+        assertTrue(recovered.steps[0].isFinished)
+        assertTrue(recovered.summary().contains("unknown outcome; reconcile before retrying"))
+    }
+
 }
