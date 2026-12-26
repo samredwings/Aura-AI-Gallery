@@ -63,7 +63,7 @@ if [[ -d "$PROJECT_DIR/app/build/outputs/connected_android_test_additional_outpu
   cp -R "$PROJECT_DIR/app/build/outputs/connected_android_test_additional_output/." "$DIAGNOSTICS_DIR/connected-android-test-additional-output/"
 fi
 
-python3 - "$DIAGNOSTICS_DIR" "$API_LEVEL" "$gradle_status" <<'PY'
+python3 - "$DIAGNOSTICS_DIR" "$API_LEVEL" "$gradle_status" "$permission_status" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -72,6 +72,7 @@ import xml.etree.ElementTree as ET
 root = Path(sys.argv[1])
 api_level = sys.argv[2]
 gradle_status = int(sys.argv[3])
+permission_status = int(sys.argv[4])
 xml_files = sorted((root / "androidTest-results").glob("**/TEST-*.xml"))
 totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
 failed_cases = []
@@ -132,6 +133,7 @@ for report in xml_files:
 lines = [
     f"Android instrumentation diagnostics — API {api_level}",
     f"Gradle exit code: {gradle_status}",
+    f"Host permission-controller exit code: {permission_status}",
     f"XML reports: {len(xml_files)}",
     "Test totals: " + ", ".join(f"{key}={value}" for key, value in totals.items()),
 ]
@@ -147,6 +149,8 @@ if logcat_diagnostics:
     lines.extend(f"- {detail[:1200]}" for detail in logcat_diagnostics[:40])
 if not xml_files:
     lines.append("No instrumentation XML was produced. The Gradle log and emulator logcat are preserved in this folder.")
+elif permission_status:
+    lines.append("Host-driven media permission instrumentation failed; inspect media-permission-instrumentation.log.")
 elif gradle_status:
     lines.append("Gradle failed despite no XML test failure being recorded; inspect the captured Gradle and emulator logs.")
 
@@ -168,6 +172,11 @@ if utp_diagnostics:
 if logcat_diagnostics:
     message = f"API {api_level}: " + " | ".join(logcat_diagnostics[:12])
     print(f"::error title=Android emulator system-service failure::{command_escape(message[:3000])}")
+elif permission_status:
+    log_path = root / "media-permission-instrumentation.log"
+    tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-35:]) if log_path.exists() else "No host permission-controller log was captured."
+    message = f"API {api_level}; exit {permission_status}; {tail[:3000]}"
+    print(f"::error title=Android media permission instrumentation failed::{command_escape(message)}")
 elif gradle_status and not failed_cases and not utp_diagnostics:
     log_path = root / "gradle-instrumentation.log"
     tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-35:]) if log_path.exists() else "No Gradle log was captured."
