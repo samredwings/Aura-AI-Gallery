@@ -22,8 +22,33 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal data class HuggingFaceSpaceTarget(
+    val spaceId: String,
+    val baseUrl: String,
+    val host: String,
+    val requiresReferenceImage: Boolean,
+    val maxPromptChars: Int,
+)
+
+internal object HuggingFaceSpaceTargets {
+    val QWEN_FLUX = HuggingFaceSpaceTarget(
+        spaceId = "AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16",
+        baseUrl = "https://ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space",
+        host = "ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space",
+        requiresReferenceImage = true,
+        maxPromptChars = 2_000,
+    )
+    val NOCT_Q = HuggingFaceSpaceTarget(
+        spaceId = "reeky/noct-q-uncensored-demo",
+        baseUrl = "https://reeky-noct-q-uncensored-demo.hf.space",
+        host = "reeky-noct-q-uncensored-demo.hf.space",
+        requiresReferenceImage = false,
+        maxPromptChars = 4_000,
+    )
+}
+
 /**
- * Direct Gradio client for AST-1320's Qwen 2511 + Flux.2 Klein BF16 Space.
+ * Direct Gradio client for Aura's pinned Hugging Face image Spaces.
  *
  * The API contract is discovered from /gradio_api/info on each run. Aura does not guess
  * endpoint names or parameter order, and it rejects ambiguous/changed schemas before upload.
@@ -44,35 +69,95 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         imageBytes: ByteArray,
         prompt: String,
         onStatus: (String) -> Unit = {},
-    ): GeneratedImagePayload = withContext(Dispatchers.IO) {
-        require(HuggingFaceImageRules.isValidToken(token)) {
-            "Save a valid Hugging Face access token before using the editing Space."
-        }
-        require(imageBytes.isNotEmpty() && imageBytes.size <= MAX_UPLOAD_BYTES) {
-            "The prepared source photo must be between 1 byte and 12 MB."
-        }
-        require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_LENGTH) {
-            "Describe the edit in 1–2,000 characters."
-        }
+    ): GeneratedImagePayload = runSpace(
+        target = HuggingFaceSpaceTargets.QWEN_FLUX,
+        token = token,
+        referenceBytes = imageBytes,
+        prompt = prompt,
+        overrides = emptyMap(),
+        onStatus = onStatus,
+    )
 
-        onStatus("Checking the Hugging Face editing Space API…")
-        val contract = loadContract(token)
-        onStatus("Uploading the selected photo to the Hugging Face Space…")
-        val uploadedPath = uploadImage(token, imageBytes)
-        val arguments = buildArguments(contract, uploadedPath, prompt.trim())
-        onStatus("Submitting the photo edit to Qwen 2511 + Flux.2 Klein BF16…")
-        val eventId = submit(token, contract.endpoint, arguments)
-        onStatus("Waiting for the Hugging Face Space to finish editing…")
-        val completedData = poll(token, contract.endpoint, eventId)
-        val resultUrl = extractResultUrl(completedData, contract.imageOutputIndexes)
-        onStatus("Downloading and validating the edited image…")
-        downloadImage(token, resultUrl)
+    suspend fun generateNoctQ(
+        token: String,
+        referenceBytes: ByteArray?,
+        prompt: String,
+        negativePrompt: String,
+        size: String,
+        steps: Int,
+        guidance: Float,
+        onStatus: (String) -> Unit = {},
+    ): GeneratedImagePayload {
+        require(size in NOCT_Q_SIZES) { "Choose a supported Noct-Q canvas size." }
+        require(steps in 4..30) { "Noct-Q supports 4–30 inference steps." }
+        require(guidance.isFinite() && guidance in 1f..5f) {
+            "Noct-Q guidance must be between 1 and 5."
+        }
+        require(negativePrompt.length <= 4_000) {
+            "Noct-Q negative prompt must be 4,000 characters or fewer."
+        }
+        val overrides = buildMap<String, Any> {
+            if (negativePrompt.isNotBlank()) put("negative_prompt", negativePrompt.trim())
+            put("size", size)
+            put("steps", steps)
+            put("guidance", guidance.toDouble())
+        }
+        return runSpace(
+            target = HuggingFaceSpaceTargets.NOCT_Q,
+            token = token,
+            referenceBytes = referenceBytes,
+            prompt = prompt,
+            overrides = overrides,
+            onStatus = onStatus,
+        )
     }
 
-    private suspend fun loadContract(token: String): SpaceEndpointContract {
+    private suspend fun runSpace(
+        target: HuggingFaceSpaceTarget,
+        token: String,
+        referenceBytes: ByteArray?,
+        prompt: String,
+        overrides: Map<String, Any>,
+        onStatus: (String) -> Unit,
+    ): GeneratedImagePayload = withContext(Dispatchers.IO) {
+        require(HuggingFaceImageRules.isValidToken(token)) {
+            "Save a valid Hugging Face access token before using this Space."
+        }
+        require(prompt.isNotBlank() && prompt.length <= target.maxPromptChars) {
+            "Prompt must contain 1–" + target.maxPromptChars + " characters."
+        }
+        if (target.requiresReferenceImage) {
+            require(referenceBytes != null) { "Choose a source photo before starting this edit." }
+        }
+        referenceBytes?.let {
+            require(it.isNotEmpty() && it.size <= MAX_UPLOAD_BYTES) {
+                "The prepared source photo must be between 1 byte and 12 MB."
+            }
+        }
+
+        onStatus("Checking " + target.spaceId + " API compatibility…")
+        val contract = loadContract(target, token)
+        val uploadedPath = referenceBytes?.let { bytes ->
+            onStatus("Uploading the selected photo to " + target.spaceId + "…")
+            uploadImage(target, token, bytes)
+        }
+        val arguments = buildArguments(contract, uploadedPath, prompt.trim(), overrides)
+        onStatus("Submitting the request to " + target.spaceId + "…")
+        val eventId = submit(target, token, contract.endpoint, arguments)
+        onStatus("Waiting for " + target.spaceId + " to finish…")
+        val completedData = poll(target, token, contract.endpoint, eventId)
+        val resultUrl = extractResultUrl(target, completedData, contract.imageOutputIndexes)
+        onStatus("Downloading and validating the returned image…")
+        downloadImage(target, token, resultUrl)
+    }
+
+    private suspend fun loadContract(
+        target: HuggingFaceSpaceTarget,
+        token: String,
+    ): SpaceEndpointContract {
         val request = Request.Builder()
-            .url(spaceUrl("gradio_api/info"))
-            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
+            .url(spaceUrl(target, "gradio_api/info"))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "application/json")
             .get()
             .build()
@@ -86,7 +171,11 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         return HuggingFaceSpaceContract.fromInfo(json)
     }
 
-    private suspend fun uploadImage(token: String, imageBytes: ByteArray): String {
+    private suspend fun uploadImage(
+        target: HuggingFaceSpaceTarget,
+        token: String,
+        imageBytes: ByteArray,
+    ): String {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart(
@@ -96,8 +185,8 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
             )
             .build()
         val request = Request.Builder()
-            .url(spaceUrl("gradio_api/upload"))
-            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
+            .url(spaceUrl(target, "gradio_api/upload"))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "application/json")
             .post(body)
             .build()
@@ -118,37 +207,63 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
 
     private fun buildArguments(
         contract: SpaceEndpointContract,
-        uploadedPath: String,
+        uploadedPath: String?,
         prompt: String,
+        overrides: Map<String, Any>,
     ): JSONObject {
-        val fileData = JSONObject()
-            .put("path", uploadedPath)
-            .put("url", JSONObject.NULL)
-            .put("orig_name", "aura-source.jpg")
-            .put("size", JSONObject.NULL)
-            .put("mime_type", "image/jpeg")
-            .put("is_stream", false)
-            .put("meta", JSONObject().put("_type", "gradio.FileData"))
+        val fileData = uploadedPath?.let {
+            JSONObject()
+                .put("path", it)
+                .put("url", JSONObject.NULL)
+                .put("orig_name", "aura-source.jpg")
+                .put("size", JSONObject.NULL)
+                .put("mime_type", "image/jpeg")
+                .put("is_stream", false)
+                .put("meta", JSONObject().put("_type", "gradio.FileData"))
+        }
         return JSONObject().apply {
             contract.parameters.forEach { parameter ->
                 val value = when (parameter.kind) {
-                    SpaceParameterKind.IMAGE -> fileData
+                    SpaceParameterKind.IMAGE -> fileData ?: run {
+                        require(parameter.hasDefault) {
+                            "The " + parameter.name + " input requires a reference photo."
+                        }
+                        JSONObject.NULL
+                    }
                     SpaceParameterKind.PROMPT -> prompt
-                    SpaceParameterKind.DEFAULT -> parameter.defaultValue ?: JSONObject.NULL
+                    SpaceParameterKind.DEFAULT -> overrideFor(parameter.name, overrides)
+                        ?: parameter.defaultValue
+                        ?: JSONObject.NULL
                 }
                 put(parameter.name, value)
             }
         }
     }
 
+    private fun overrideFor(name: String, overrides: Map<String, Any>): Any? {
+        overrides[name]?.let { return it }
+        val normalized = name.lowercase().filter(Char::isLetterOrDigit)
+        val key = when {
+            normalized.contains("negative") && normalized.contains("prompt") -> "negative_prompt"
+            normalized == "size" || normalized.contains("canvas") || normalized.contains("resolution") -> "size"
+            normalized.contains("step") -> "steps"
+            normalized.contains("guidance") || normalized == "cfg" || normalized.contains("cfgscale") -> "guidance"
+            normalized.contains("random") && normalized.contains("seed") -> "randomize_seed"
+            normalized == "seed" -> "seed"
+            else -> return null
+        }
+        return overrides[key]
+    }
+
     private suspend fun submit(
+        target: HuggingFaceSpaceTarget,
         token: String,
         endpoint: String,
         arguments: JSONObject,
     ): String {
         val request = Request.Builder()
-            .url(spaceUrl("gradio_api/call/v2/$endpoint"))
-            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
+            .url(spaceUrl(target, "gradio_api/call/v2/$endpoint"))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "application/json")
             .post(arguments.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
@@ -168,13 +283,14 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
     }
 
     private suspend fun poll(
+        target: HuggingFaceSpaceTarget,
         token: String,
         endpoint: String,
         eventId: String,
     ): String {
         val request = Request.Builder()
-            .url(spaceUrl("gradio_api/call/$endpoint/$eventId"))
-            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
+            .url(spaceUrl(target, "gradio_api/call/$endpoint/$eventId"))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "text/event-stream")
             .get()
             .build()
@@ -187,6 +303,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
     }
 
     private fun extractResultUrl(
+        target: HuggingFaceSpaceTarget,
         completedData: String,
         imageOutputIndexes: List<Int>,
     ): String {
@@ -207,20 +324,24 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         val rawUrl = candidate.optString("url").takeIf(String::isNotBlank)
         val rawPath = candidate.optString("path").takeIf(String::isNotBlank)
         val url = when {
-            rawUrl != null -> resolveSpaceFileUrl(rawUrl)
-            rawPath != null -> resolveSpaceFileUrl("gradio_api/file=$rawPath")
+            rawUrl != null -> resolveSpaceFileUrl(target, rawUrl)
+            rawPath != null -> resolveSpaceFileUrl(target, "gradio_api/file=$rawPath")
             else -> throw IOException("The Space returned an image without a downloadable file reference.")
         }
-        require(HuggingFaceSpaceContract.isTrustedResultUrl(url.toString())) {
+        require(HuggingFaceSpaceContract.isTrustedResultUrl(url.toString(), target.host)) {
             "Blocked the Space result because its download URL was outside the configured Hugging Face Space."
         }
         return url.toString()
     }
 
-    private suspend fun downloadImage(token: String, resultUrl: String): GeneratedImagePayload {
+    private suspend fun downloadImage(
+        target: HuggingFaceSpaceTarget,
+        token: String,
+        resultUrl: String,
+    ): GeneratedImagePayload {
         val request = Request.Builder()
             .url(resultUrl)
-            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "image/png, image/jpeg, image/webp")
             .get()
             .build()
@@ -299,12 +420,20 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
             }
             found
         }
-        is String -> value.takeIf { it.startsWith("https://") }?.let { JSONObject().put("url", it) }
+        is String -> when {
+            value.startsWith("https://") -> JSONObject().put("url", value)
+            value.startsWith("/") && !value.contains('
+') && !value.contains('') ->
+                JSONObject()
+                    .put("path", value)
+                    .put("meta", JSONObject().put("_type", "gradio.FileData"))
+            else -> null
+        }
         else -> null
     }
 
-    private fun resolveSpaceFileUrl(value: String): HttpUrl {
-        val base = BASE_URL.toHttpUrl()
+    private fun resolveSpaceFileUrl(target: HuggingFaceSpaceTarget, value: String): HttpUrl {
+        val base = target.baseUrl.toHttpUrl()
         val resolved = if (value.startsWith("https://") || value.startsWith("http://")) {
             runCatching { value.toHttpUrl() }.getOrElse {
                 throw IOException("The Space returned an invalid result URL.", it)
@@ -312,14 +441,14 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         } else {
             base.resolve(value) ?: throw IOException("The Space returned an invalid result path.")
         }
-        require(HuggingFaceSpaceContract.isTrustedResultUrl(resolved.toString())) {
+        require(HuggingFaceSpaceContract.isTrustedResultUrl(resolved.toString(), target.host)) {
             "The Space returned a result URL outside the configured Space host."
         }
         return resolved
     }
 
-    private fun spaceUrl(path: String) =
-        BASE_URL.toHttpUrl().newBuilder().addPathSegments(path).build()
+    private fun spaceUrl(target: HuggingFaceSpaceTarget, path: String) =
+        target.baseUrl.toHttpUrl().newBuilder().addPathSegments(path).build()
 
     private fun okhttp3.Call.withTimeout(timeoutMs: Long): okhttp3.Call = apply {
         timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
@@ -341,11 +470,14 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         return output.toByteArray()
     }
 
+    private fun authorizationHeader(target: HuggingFaceSpaceTarget, token: String): String =
+        HuggingFaceSpaceContract.authorizationHeader(target.host, token, target.host)
+            ?: throw IOException("Hugging Face token is not valid for the selected Space host.")
+
     private companion object {
-        val BASE_URL = HuggingFaceSpaceContract.BASE_URL
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val EVENT_ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,128}$")
-        const val MAX_PROMPT_LENGTH = 2_000
+        const val MAX_PROMPT_LENGTH = 4_000
         const val MAX_UPLOAD_BYTES = 12 * 1024 * 1024
         const val MAX_IMAGE_BYTES = 40 * 1024 * 1024
         const val MAX_IMAGE_EDGE = 8_192
@@ -355,6 +487,13 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         const val API_TIMEOUT_MS = 30_000L
         const val JOB_TIMEOUT_MS = 12 * 60 * 1_000L
         const val DOWNLOAD_TIMEOUT_MS = 90_000L
+        val NOCT_Q_SIZES = setOf(
+            "Square · 1024 × 1024",
+            "Portrait · 1024 × 1536",
+            "Phone · 768 × 1344",
+            "Landscape · 1536 × 1024",
+            "Widescreen · 1344 × 768",
+        )
     }
 }
 
@@ -364,6 +503,7 @@ internal data class SpaceParameter(
     val name: String,
     val kind: SpaceParameterKind,
     val defaultValue: Any? = null,
+    val hasDefault: Boolean = false,
 )
 
 internal data class SpaceEndpointContract(
@@ -376,6 +516,9 @@ internal object HuggingFaceSpaceContract {
     const val SPACE_ID = "AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16"
     const val BASE_URL = "https://ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space"
     const val SPACE_HOST = "ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space"
+    const val NOCT_Q_SPACE_ID = "reeky/noct-q-uncensored-demo"
+    const val NOCT_Q_BASE_URL = "https://reeky-noct-q-uncensored-demo.hf.space"
+    const val NOCT_Q_HOST = "reeky-noct-q-uncensored-demo.hf.space"
 
     fun fromInfo(info: JSONObject): SpaceEndpointContract {
         val endpoints = info.optJSONObject("named_endpoints")
@@ -444,7 +587,14 @@ internal object HuggingFaceSpaceContract {
                     break
                 }
                 when (index) {
-                    imageIndexes.single() -> parameters += SpaceParameter(name, SpaceParameterKind.IMAGE)
+                    imageIndexes.single() -> {
+                        val hasDefault = parameter.optBoolean(
+                            "parameter_has_default",
+                            parameter.has("parameter_default"),
+                        )
+                        val default = if (parameter.has("parameter_default")) parameter.opt("parameter_default") else null
+                        parameters += SpaceParameter(name, SpaceParameterKind.IMAGE, default, hasDefault)
+                    }
                     promptIndex -> parameters += SpaceParameter(name, SpaceParameterKind.PROMPT)
                     else -> {
                         val hasDefault = parameter.optBoolean(
@@ -460,7 +610,7 @@ internal object HuggingFaceSpaceContract {
                         } else {
                             JSONObject.NULL
                         }
-                        parameters += SpaceParameter(name, SpaceParameterKind.DEFAULT, default)
+                        parameters += SpaceParameter(name, SpaceParameterKind.DEFAULT, default, hasDefault = true)
                     }
                 }
             }
@@ -501,18 +651,22 @@ internal object HuggingFaceSpaceContract {
     fun isValidParameterName(value: String): Boolean =
         value.matches(Regex("^[A-Za-z_][A-Za-z0-9_]{0,80}$"))
 
-    fun authorizationHeader(host: String?, token: String?): String? =
+    fun authorizationHeader(
+        host: String?,
+        token: String?,
+        expectedHost: String = SPACE_HOST,
+    ): String? =
         token?.takeIf {
-            host.equals(SPACE_HOST, ignoreCase = true) &&
+            host.equals(expectedHost, ignoreCase = true) &&
                 it.startsWith("hf_") &&
                 it.length in 10..256 &&
                 it.none(Char::isWhitespace)
         }?.let { "Bearer $it" }
 
-    fun isTrustedResultUrl(value: String): Boolean = runCatching {
+    fun isTrustedResultUrl(value: String, expectedHost: String = SPACE_HOST): Boolean = runCatching {
         val url = value.toHttpUrl()
         url.isHttps &&
-            url.host.equals(SPACE_HOST, ignoreCase = true) &&
+            url.host.equals(expectedHost, ignoreCase = true) &&
             url.port == 443 &&
             url.encodedUsername.isEmpty() &&
             url.encodedPassword.isEmpty()
