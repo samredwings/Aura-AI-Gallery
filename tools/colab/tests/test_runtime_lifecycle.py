@@ -106,7 +106,7 @@ class RuntimeLifecycleTest(unittest.TestCase):
         handle, output = self._start(lambda: loaded.append(True))
 
         deadline = time.monotonic() + 1
-        while self.model_state["status"] == "loading" and time.monotonic() < deadline:
+        while self.model_state["status"] in {"not_started", "loading"} and time.monotonic() < deadline:
             time.sleep(0.005)
 
         self.assertIn("AURA_COLAB_URL=https://aura-test.trycloudflare.com", output)
@@ -145,7 +145,7 @@ class RuntimeLifecycleTest(unittest.TestCase):
     def test_tunnel_startup_failure_stops_the_api_server(self):
         self.model_state = {"status": "not_started", "error": None}
         self.process.stdout = io.StringIO("no public URL was emitted\n")
-        self.process.poll = lambda: 1
+        self.process.returncode = 1
         with (
             patch.object(self.runtime.uvicorn, "Server", side_effect=lambda _config: self._make_server()),
             patch.object(self.runtime.urllib.request, "urlopen", return_value=FakeResponse()),
