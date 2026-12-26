@@ -356,8 +356,8 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Aura Colab bridge", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Optional cloud GPU for AI object removal", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
+                            Text("Legacy Colab GPU · AI Erase only", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Not used by Image Studio or Hugging Face image generation", color = AuraTokens.PaperFaint, fontFamily = Manrope, fontSize = 10.sp)
                         }
                         Text(
                             if (colabState.colabConnected) "CONNECTED" else if (colabState.colabConfigured) "SAVED" else "OPTIONAL",
@@ -367,17 +367,12 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                         )
                     }
                     Text(
-                        "Start the Aura notebook with a GPU runtime, then paste its HTTPS tunnel URL and access token below.",
+                        "Connect an already-running legacy Colab GPU tunnel for AI Erase only. Image Studio generation and photo editing now use Hugging Face Spaces.",
                         color = AuraTokens.PaperMuted,
                         fontFamily = Manrope,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, COLAB_NOTEBOOK_URL.toUri())) }
-                    }) {
-                        Text("OPEN GOOGLE COLAB NOTEBOOK ↗", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp)
-                    }
                     OutlinedTextField(
                         value = colabUrl,
                         onValueChange = { colabUrl = it.take(300) },

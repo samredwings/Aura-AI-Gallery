@@ -317,7 +317,7 @@ fun ImageStudioScreen(
                     Text("$displayedSteps", color = AuraTokens.AuraA, fontFamily = JetBrainsMono, fontSize = 9.sp)
                 }
                 Slider(
-                    value = steps.toFloat(),
+                    value = displayedSteps.toFloat(),
                     onValueChange = { steps = it.toInt().coerceIn(stepMin, stepMax) },
                     valueRange = stepMin.toFloat()..stepMax.toFloat(),
                     steps = if (isNoctQMode) 25 else if (isVideoMode) 5 else 7,
