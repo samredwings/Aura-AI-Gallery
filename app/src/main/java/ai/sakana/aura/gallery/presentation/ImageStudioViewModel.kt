@@ -417,7 +417,7 @@ class ImageStudioViewModel @Inject constructor(
                                 sourceContentUri = sourceImageUri ?: ("aura://noct-q/" + jobId),
                                 versionContentUri = requireNotNull(savedUri).toString(),
                                 operation = OPERATION_NOCT_Q,
-                                prompt = prompt.trim().take(2_000),
+                                prompt = prompt.trim().take(4_000),
                                 modelId = "hf-space:" + HuggingFaceSpaceTargets.NOCT_Q.spaceId,
                                 createdAtEpochMillis = System.currentTimeMillis(),
                             ),
