@@ -95,6 +95,7 @@ internal fun LocalAgentScreen(
     itemCount: Int,
     availableMedia: List<MediaItem>,
     activeMedia: MediaItem?,
+    initialAttachmentUris: List<String> = emptyList(),
     onBack: () -> Unit,
     onClearMediaContext: () -> Unit,
     hasMediaAccess: Boolean,
@@ -141,7 +142,9 @@ internal fun LocalAgentScreen(
     var confirmClearChat by remember { mutableStateOf(false) }
     var showAgentSettings by remember { mutableStateOf(false) }
     var showMediaAttachmentPicker by remember { mutableStateOf(false) }
-    var selectedAttachmentUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedAttachmentUris by remember(initialAttachmentUris) {
+        mutableStateOf(initialAttachmentUris.take(AgentAttachmentPolicy.MAX_ATTACHMENTS).toSet())
+    }
     var attachmentSelectionError by remember { mutableStateOf<String?>(null) }
     val draftAttachments = AgentAttachmentPolicy.sanitize(availableMedia.filter { it.contentUri in selectedAttachmentUris })
     val agentSettingsSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)

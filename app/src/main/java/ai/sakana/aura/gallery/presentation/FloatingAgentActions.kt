@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -41,10 +42,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
 import kotlin.math.roundToInt
@@ -55,6 +58,7 @@ internal fun FloatingAgentActions(
     state: LocalAgentUiState,
     onOpenAgent: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionCount: Int = 0,
 ) {
     val description = stringResource(R.string.agent_open_workspace)
     val active = state.isThinking || state.isGeneratingResponse || state.isLoadingModel ||
@@ -213,6 +217,32 @@ internal fun FloatingAgentActions(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(58.dp),
                 )
+            }
+            if (selectionCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .sizeIn(minWidth = 22.dp, minHeight = 22.dp)
+                        .clip(CircleShape)
+                        .background(AuraTokens.Safelight)
+                        .border(1.5.dp, AuraTokens.Void, CircleShape)
+                        .semantics {
+                            contentDescription = if (selectionCount == 1) {
+                                "1 item selected for Aura Agent"
+                            } else {
+                                "$selectionCount items selected for Aura Agent"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = selectionCount.toString(),
+                        color = AuraTokens.InkOnAccent,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             Box(
                 Modifier

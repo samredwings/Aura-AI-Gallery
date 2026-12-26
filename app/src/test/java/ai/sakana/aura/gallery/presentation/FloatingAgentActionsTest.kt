@@ -2,7 +2,9 @@ package ai.sakana.aura.gallery.presentation
 
 import ai.sakana.aura.gallery.design.AuraTheme
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +21,22 @@ import org.robolectric.annotation.GraphicsMode
 class FloatingAgentActionsTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun selectedGalleryMediaIsVisibleOnAgentOrb() {
+        composeRule.setContent {
+            AuraTheme {
+                FloatingAgentActions(
+                    state = LocalAgentUiState(),
+                    onOpenAgent = {},
+                    selectionCount = 3,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("3").assertExists()
+        composeRule.onNodeWithContentDescription("3 items selected for Aura Agent").assertExists()
+    }
 
     @Test
     fun floatingAgentButtonOpensWorkspaceDirectly() {

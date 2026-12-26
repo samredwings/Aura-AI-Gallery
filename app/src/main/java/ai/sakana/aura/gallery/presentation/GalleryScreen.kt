@@ -325,6 +325,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     val agentShortcutMedia = remember(selected, visibleItems) {
         selected.singleOrNull()?.let { uri -> visibleItems.firstOrNull { it.contentUri == uri } }
     }
+    val agentShortcutAttachments = remember(selected, visibleItems) {
+        AgentAttachmentPolicy.sanitize(visibleItems.filter { it.contentUri in selected })
+    }
     var activeAlbum by rememberSaveable(stateSaver = MediaAlbumRouteSaver) { mutableStateOf<MediaAlbum?>(null) }
     LaunchedEffect(displayedAlbums, activeAlbum?.stableKey) {
         val restoredKey = activeAlbum?.stableKey ?: return@LaunchedEffect
@@ -338,6 +341,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var showRecentlyDeleted by remember { mutableStateOf(false) }
     var viewing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
     var agentContextMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var agentInitialAttachmentUris by remember { mutableStateOf(emptyList<String>()) }
     var activeAgentEditJobId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMediaInfoInitially by remember { mutableStateOf(false) }
     var editing by rememberSaveable(stateSaver = MediaItemRouteSaver) { mutableStateOf<MediaItem?>(null) }
@@ -445,7 +449,14 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
 
     fun openAgent(media: MediaItem? = null) {
         agentReturnDestination = destination.takeUnless { it == Destination.AGENT } ?: Destination.PHOTOS
-        agentContextMedia = media ?: agentShortcutMedia?.takeUnless(MediaItem::isVideo)
+        val selectedAttachments = if (media == null) agentShortcutAttachments else emptyList()
+        val selectedPhoto = selectedAttachments.singleOrNull()?.takeUnless(MediaItem::isVideo)
+        agentContextMedia = media ?: selectedPhoto
+        agentInitialAttachmentUris = if (media == null && selectedPhoto == null) {
+            selectedAttachments.map(MediaItem::contentUri)
+        } else {
+            emptyList()
+        }
         selected = emptySet()
         moreOpen = false
         destination = Destination.AGENT
@@ -1091,6 +1102,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 onDelete = { pendingTrashItems = listOf(activeItem) },
                 onAskAura = {
                     agentContextMedia = activeItem
+                    agentInitialAttachmentUris = emptyList()
                     destination = Destination.AGENT
                     viewing = null
                 },
@@ -1270,6 +1282,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                         itemCount = visibleItems.size,
                         availableMedia = visibleItems,
                         activeMedia = agentContextMedia,
+                        initialAttachmentUris = agentInitialAttachmentUris,
                         onBack = { destination = agentReturnDestination },
                         onClearMediaContext = { agentContextMedia = null },
                         hasMediaAccess = access != MediaAccessLevel.DENIED,
@@ -1424,7 +1437,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
             if (destination != Destination.AGENT) {
                 FloatingAgentActions(
                     state = agentState,
-                    onOpenAgent = { openAgent(agentShortcutMedia) },
+                    onOpenAgent = { openAgent() },
+                    selectionCount = agentShortcutAttachments.size,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
