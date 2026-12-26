@@ -262,7 +262,7 @@ class AgentActionOutcomeLedgerTest {
 
         assertEquals(AgentActionStepStatus.UNKNOWN_OUTCOME, recovered.steps[0].status)
         assertEquals(AgentActionStepStatus.SKIPPED, recovered.steps[1].status)
-        assertTrue(recovered.steps[0].isFinished)
+        assertTrue(recovered.steps[0].status.isFinished)
         assertTrue(recovered.summary().contains("unknown outcome; reconcile before retrying"))
     }
 
