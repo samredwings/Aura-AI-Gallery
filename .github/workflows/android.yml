@@ -178,6 +178,31 @@ jobs:
           expected_abis=$(printf '%s\n' arm64-v8a armeabi-v7a x86_64)
           test "$actual_abis" = "$expected_abis"
           unzip -t app/build/outputs/apk/universal-debug/app-universal-debug.apk >/dev/null
+      - name: Upload universal debug APK artifact
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aura-gallery-universal-debug-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/universal-debug/app-universal-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build arm64-only debug APK for physical devices
+        run: |
+          ./gradlew --no-daemon -PauraAbiFilters=arm64-v8a :app:assembleDebug
+          mkdir -p app/build/outputs/apk/arm64-debug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
+      - name: Verify arm64 APK archive, signature, alignment, and ABI
+        run: |
+          bash -n tools/verify-apk-abi.sh
+          bash tools/verify-apk-abi.sh app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk arm64-v8a
+      - name: Upload arm64 debug APK artifact
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aura-gallery-arm64-debug-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Build minified release APK and Android App Bundle
         run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
       - name: Verify minified ONNX JNI and telemetry release contract
@@ -259,33 +284,6 @@ jobs:
           name: aura-gallery-api-35-instrumentation-diagnostics-${{ github.run_number }}
           path: app/build/ci-instrumentation-diagnostics/
           if-no-files-found: warn
-          retention-days: 14
-      - name: Verify preserved universal debug APK exists
-        run: test -s app/build/outputs/apk/universal-debug/app-universal-debug.apk
-      - name: Upload universal debug APK artifact
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: aura-gallery-universal-debug-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/universal-debug/app-universal-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Build arm64-only debug APK for physical devices
-        run: |
-          ./gradlew --no-daemon -PauraAbiFilters=arm64-v8a :app:assembleDebug
-          mkdir -p app/build/outputs/apk/arm64-debug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
-      - name: Verify arm64 APK archive, signature, alignment, and ABI
-        run: |
-          bash -n tools/verify-apk-abi.sh
-          bash tools/verify-apk-abi.sh app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk arm64-v8a
-      - name: Upload arm64 debug APK artifact
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: aura-gallery-arm64-debug-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/arm64-debug/app-arm64-v8a-debug.apk
-          if-no-files-found: error
           retention-days: 14
       - name: Remove temporary signing keystore
         if: always()
