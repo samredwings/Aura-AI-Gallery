@@ -26,6 +26,7 @@ set -e
 # instrumentation process has exited. Never revoke the target app's permissions
 # from inside its own instrumentation process.
 permission_status=0
+final_status="$gradle_status"
 if [[ "$gradle_status" -eq 0 ]]; then
   set +e
   AURA_ANDROID_PROJECT_DIR="$PROJECT_DIR" \
@@ -36,7 +37,7 @@ if [[ "$gradle_status" -eq 0 ]]; then
   permission_status=${PIPESTATUS[0]}
   set -e
   if [[ "$permission_status" -ne 0 ]]; then
-    gradle_status="$permission_status"
+    final_status="$permission_status"
   fi
 fi
 
@@ -169,14 +170,14 @@ if failed_cases:
 if utp_diagnostics:
     message = f"API {api_level}: " + " | ".join(utp_diagnostics[:12])
     print(f"::error title=Android Test Orchestrator infrastructure failure::{command_escape(message[:3000])}")
-if logcat_diagnostics:
-    message = f"API {api_level}: " + " | ".join(logcat_diagnostics[:12])
-    print(f"::error title=Android emulator system-service failure::{command_escape(message[:3000])}")
-elif permission_status:
+if permission_status:
     log_path = root / "media-permission-instrumentation.log"
     tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-35:]) if log_path.exists() else "No host permission-controller log was captured."
     message = f"API {api_level}; exit {permission_status}; {tail[:3000]}"
     print(f"::error title=Android media permission instrumentation failed::{command_escape(message)}")
+elif logcat_diagnostics:
+    message = f"API {api_level}: " + " | ".join(logcat_diagnostics[:12])
+    print(f"::error title=Android emulator system-service failure::{command_escape(message[:3000])}")
 elif gradle_status and not failed_cases and not utp_diagnostics:
     log_path = root / "gradle-instrumentation.log"
     tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-35:]) if log_path.exists() else "No Gradle log was captured."
@@ -190,4 +191,4 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -s "$DIAGNOSTICS_DIR/summary.txt" ]]; the
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-exit "$gradle_status"
+exit "$final_status"
