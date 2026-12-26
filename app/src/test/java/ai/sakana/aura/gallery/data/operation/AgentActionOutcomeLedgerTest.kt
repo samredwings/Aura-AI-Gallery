@@ -228,4 +228,14 @@ class AgentActionOutcomeLedgerTest {
         assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V3:"))
     }
 
+    @Test fun version_two_history_remains_readable_with_safe_metadata_defaults() {
+        val legacy = """AURA_AGENT_OUTCOMES_V2:{"successful":0,"failed":0,"failed_tools":[],"steps":[{"id":"legacy-step","sequence":0,"tool":"refresh_library","status":"PENDING","summary":""}]}"""
+        val restored = AgentActionOutcomeLedger.decode(legacy)!!
+
+        assertEquals("legacy-step", restored.steps.single().actionId)
+        assertEquals("UNKNOWN", restored.steps.single().riskTier)
+        assertEquals("legacy-step", restored.steps.single().idempotencyKey)
+        assertEquals(null, restored.steps.single().argumentsSha256)
+    }
+
 }

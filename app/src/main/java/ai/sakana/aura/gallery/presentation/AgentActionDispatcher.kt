@@ -121,9 +121,6 @@ internal class AgentActionDispatcher {
             val delegationSummary = specialist?.let { "Delegating to ${it.displayName} specialist" } ?: "Validating capability"
             onStepUpdate(plannedStep.toActionStep(index, AgentActionStepStatus.RUNNING, delegationSummary))
             val typedResult = try {
-                if (capability == null || specialist == null || request == null || request.tool != action.tool) {
-                    error("Aura rejected this saved action because its arguments are no longer valid. Ask Aura to prepare them again.")
-                }
                 if (specialist == null) error("No local employee is registered for this capability.")
                 val value = executeOne(action, request, originalPrompt, context)
                 AgentToolResultEnvelope.parseSuccess(action.tool, value)
