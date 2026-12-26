@@ -144,7 +144,7 @@ class HuggingFaceSpaceContractTest {
                 HuggingFaceSpaceTargets.QWEN_FLUX.host,
             ),
         )
-        assertFalse(HuggingFaceSpaceContract.isTrustedResultUrl("https://attacker.example/image.png"))
+        assertFalse(HuggingFaceSpaceContract.isTrustedResultUrl("https://attacker.example/image.png", HuggingFaceSpaceTargets.QWEN_FLUX.host))
         assertFalse(
             HuggingFaceSpaceContract.isTrustedResultUrl(
                 "https://${HuggingFaceSpaceTargets.NOCT_Q.host}.attacker.example/image.png",
