@@ -26,6 +26,7 @@ internal data class HuggingFaceSpaceTarget(
     val spaceId: String,
     val baseUrl: String,
     val host: String,
+    val expectedRevision: String,
     val requiresReferenceImage: Boolean,
     val maxPromptChars: Int,
 )
@@ -35,6 +36,7 @@ internal object HuggingFaceSpaceTargets {
         spaceId = "AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16",
         baseUrl = "https://ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space",
         host = "ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space",
+        expectedRevision = "22aafb5a91b1bb4e880fe989c791744942604873",
         requiresReferenceImage = true,
         maxPromptChars = 2_000,
     )
@@ -42,17 +44,17 @@ internal object HuggingFaceSpaceTargets {
         spaceId = "reeky/noct-q-uncensored-demo",
         baseUrl = "https://reeky-noct-q-uncensored-demo.hf.space",
         host = "reeky-noct-q-uncensored-demo.hf.space",
+        expectedRevision = "89a6f0e118d901b93176f4db39b36045efe8210f",
         requiresReferenceImage = false,
         maxPromptChars = 4_000,
     )
 }
 
 /**
- * Direct Gradio client for Aura's configured Hugging Face image Spaces.
+ * Direct Gradio client for the two reviewed Hugging Face Spaces.
  *
- * Each request cross-checks /gradio_api/info against /config and rejects changed or ambiguous
- * endpoint dependencies before uploading a photo. This runtime schema guard is separate from
- * the upstream repository revision pin, which must only be updated after source review.
+ * The Hub SHA is pinned per Space. Before any photo upload, Aura verifies that pin and
+ * cross-checks the live Gradio dependency order against the reviewed Space-specific contract.
  */
 @Singleton
 class HuggingFaceSpaceImageEditClient @Inject constructor(
@@ -69,46 +71,46 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         token: String,
         imageBytes: ByteArray,
         prompt: String,
+        adultConsentConfirmed: Boolean,
         onStatus: (String) -> Unit = {},
-    ): GeneratedImagePayload = runSpace(
-        target = HuggingFaceSpaceTargets.QWEN_FLUX,
-        token = token,
-        referenceBytes = imageBytes,
-        prompt = prompt,
-        overrides = emptyMap(),
-        onStatus = onStatus,
-    )
+    ): GeneratedImagePayload {
+        require(adultConsentConfirmed) {
+            "Confirm that you are 18+ and that uploaded images contain only consenting adults."
+        }
+        return runSpace(
+            target = HuggingFaceSpaceTargets.QWEN_FLUX,
+            token = token,
+            referenceBytes = imageBytes,
+            prompt = prompt,
+            overrides = mapOf("consent" to true),
+            onStatus = onStatus,
+        )
+    }
 
     suspend fun generateNoctQ(
         token: String,
         referenceBytes: ByteArray?,
         prompt: String,
-        negativePrompt: String,
-        size: String,
         steps: Int,
-        guidance: Float,
+        width: Int,
+        height: Int,
         onStatus: (String) -> Unit = {},
     ): GeneratedImagePayload {
-        require(size in NOCT_Q_SIZES) { "Choose a supported Noct-Q canvas size." }
-        require(steps in 4..30) { "Noct-Q supports 4–30 inference steps." }
-        require(guidance.isFinite() && guidance in 1f..5f) {
-            "Noct-Q guidance must be between 1 and 5."
-        }
-        require(negativePrompt.length <= 4_000) {
-            "Noct-Q negative prompt must be 4,000 characters or fewer."
-        }
-        val overrides = buildMap<String, Any> {
-            if (negativePrompt.isNotBlank()) put("negative_prompt", negativePrompt.trim())
-            put("size", size)
-            put("steps", steps)
-            put("guidance", guidance.toDouble())
+        require(steps in 10..50) { "Noct-Q supports 10–50 inference steps." }
+        require(width in 512..1536 && height in 512..1536) {
+            "Noct-Q width and height must each be between 512 and 1,536 pixels."
         }
         return runSpace(
             target = HuggingFaceSpaceTargets.NOCT_Q,
             token = token,
             referenceBytes = referenceBytes,
             prompt = prompt,
-            overrides = overrides,
+            overrides = mapOf(
+                "steps" to steps,
+                "seed" to 0,
+                "width" to width,
+                "height" to height,
+            ),
             onStatus = onStatus,
         )
     }
@@ -156,38 +158,66 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         target: HuggingFaceSpaceTarget,
         token: String,
     ): SpaceEndpointContract {
-        // Discover the endpoint contract, then independently verify the Gradio app config.
-        // Both checks run before upload so a renamed/reordered component cannot receive a photo.
-        val infoRequest = Request.Builder()
-            .url(spaceUrl(target, "gradio_api/info"))
-            .header("X-HF-Authorization", authorizationHeader(target, token))
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        val info = executeCancellable(safeClient.newCall(infoRequest).withTimeout(API_TIMEOUT_MS)) { response ->
-            requireSuccessful(response, "API schema")
-            JSONObject(readBounded(
-                response.body?.byteStream() ?: throw IOException("The Space returned an empty API schema."),
-                MAX_JSON_BYTES,
-            ).toString(Charsets.UTF_8))
+        verifyPinnedRevision(target)
+        val config = fetchSpaceJson(target, token, "config", "Space configuration")
+        if (target == HuggingFaceSpaceTargets.QWEN_FLUX) {
+            return HuggingFaceSpaceContract.fromQwenConfig(config, target.spaceId)
         }
-        val contract = HuggingFaceSpaceContract.fromInfo(info)
 
-        val configRequest = Request.Builder()
-            .url(spaceUrl(target, "config"))
-            .header("X-HF-Authorization", authorizationHeader(target, token))
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        val config = executeCancellable(safeClient.newCall(configRequest).withTimeout(API_TIMEOUT_MS)) { response ->
-            requireSuccessful(response, "Space configuration")
-            JSONObject(readBounded(
-                response.body?.byteStream() ?: throw IOException("The Space returned an empty configuration."),
-                MAX_JSON_BYTES,
-            ).toString(Charsets.UTF_8))
-        }
+        val info = fetchSpaceJson(target, token, "gradio_api/info", "API schema")
+        val contract = HuggingFaceSpaceContract.fromInfo(info)
         HuggingFaceSpaceContract.validateConfig(config, target.spaceId, contract)
         return contract
+    }
+
+    private suspend fun verifyPinnedRevision(target: HuggingFaceSpaceTarget) {
+        val hubUrl = ("https://huggingface.co/api/spaces/${target.spaceId}")
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("expand[]", "sha")
+            .build()
+        val request = Request.Builder()
+            .url(hubUrl)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val metadata = executeCancellable(safeClient.newCall(request).withTimeout(API_TIMEOUT_MS)) { response ->
+            requireSuccessful(response, "Hub revision check")
+            JSONObject(readBounded(
+                response.body?.byteStream() ?: throw IOException("Hugging Face Hub returned empty Space metadata."),
+                MAX_JSON_BYTES,
+            ).toString(Charsets.UTF_8))
+        }
+        val returnedId = metadata.optString("id")
+        val actualRevision = metadata.optString("sha")
+        if (returnedId != target.spaceId || actualRevision != target.expectedRevision) {
+            throw IOException(
+                "The Hugging Face Space source changed. Expected ${target.spaceId} at revision ${target.expectedRevision}, " +
+                    "but Hub returned ${returnedId.ifBlank { "an unknown Space" }} at ${actualRevision.ifBlank { "an unknown revision" }}. " +
+                    "Aura stopped before uploading your photo. Review the new Space source and model terms before updating the pin."
+            )
+        }
+    }
+
+    private suspend fun fetchSpaceJson(
+        target: HuggingFaceSpaceTarget,
+        token: String,
+        path: String,
+        operation: String,
+    ): JSONObject {
+        val request = Request.Builder()
+            .url(spaceUrl(target, path))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        return executeCancellable(safeClient.newCall(request).withTimeout(API_TIMEOUT_MS)) { response ->
+            requireSuccessful(response, operation)
+            JSONObject(readBounded(
+                response.body?.byteStream() ?: throw IOException("The Space returned an empty ${operation.lowercase()}."),
+                MAX_JSON_BYTES,
+            ).toString(Charsets.UTF_8))
+        }
     }
 
     private suspend fun uploadImage(
@@ -229,7 +259,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         uploadedPath: String?,
         prompt: String,
         overrides: Map<String, Any>,
-    ): JSONObject {
+    ): JSONArray {
         val fileData = uploadedPath?.let {
             JSONObject()
                 .put("path", it)
@@ -240,51 +270,43 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
                 .put("is_stream", false)
                 .put("meta", JSONObject().put("_type", "gradio.FileData"))
         }
-        return JSONObject().apply {
+        var imageAssigned = false
+        return JSONArray().apply {
             contract.parameters.forEach { parameter ->
                 val value = when (parameter.kind) {
-                    SpaceParameterKind.IMAGE -> fileData ?: run {
-                        require(parameter.hasDefault) {
-                            "The " + parameter.name + " input requires a reference photo."
+                    SpaceParameterKind.IMAGE -> {
+                        if (!imageAssigned && fileData != null) {
+                            imageAssigned = true
+                            fileData
+                        } else {
+                            if (!parameter.hasDefault) {
+                                throw IOException("The ${parameter.name} input requires a reference photo.")
+                            }
+                            parameter.defaultValue ?: JSONObject.NULL
                         }
-                        JSONObject.NULL
                     }
                     SpaceParameterKind.PROMPT -> prompt
-                    SpaceParameterKind.DEFAULT -> overrideFor(parameter.name, overrides)
+                    SpaceParameterKind.DEFAULT -> overrides[parameter.name]
                         ?: parameter.defaultValue
                         ?: JSONObject.NULL
                 }
-                put(parameter.name, value)
+                put(value)
             }
         }
-    }
-
-    private fun overrideFor(name: String, overrides: Map<String, Any>): Any? {
-        overrides[name]?.let { return it }
-        val normalized = name.lowercase().filter(Char::isLetterOrDigit)
-        val key = when {
-            normalized.contains("negative") && normalized.contains("prompt") -> "negative_prompt"
-            normalized == "size" || normalized.contains("canvas") || normalized.contains("resolution") -> "size"
-            normalized.contains("step") -> "steps"
-            normalized.contains("guidance") || normalized == "cfg" || normalized.contains("cfgscale") -> "guidance"
-            normalized.contains("random") && normalized.contains("seed") -> "randomize_seed"
-            normalized == "seed" -> "seed"
-            else -> return null
-        }
-        return overrides[key]
     }
 
     private suspend fun submit(
         target: HuggingFaceSpaceTarget,
         token: String,
         endpoint: String,
-        arguments: JSONObject,
+        arguments: JSONArray,
     ): String {
+        val requestBody = JSONObject().put("data", arguments).toString()
         val request = Request.Builder()
-            .url(spaceUrl(target, "gradio_api/call/v2/$endpoint"))
+            .url(spaceUrl(target, "gradio_api/call/$endpoint"))
             .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "application/json")
-            .post(arguments.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .post(requestBody.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         val response = executeCancellable(safeClient.newCall(request).withTimeout(JOB_TIMEOUT_MS)) { result ->
             requireSuccessful(result, "edit request")
@@ -505,13 +527,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         const val API_TIMEOUT_MS = 30_000L
         const val JOB_TIMEOUT_MS = 12 * 60 * 1_000L
         const val DOWNLOAD_TIMEOUT_MS = 90_000L
-        val NOCT_Q_SIZES = setOf(
-            "Square · 1024 × 1024",
-            "Portrait · 1024 × 1536",
-            "Phone · 768 × 1344",
-            "Landscape · 1536 × 1024",
-            "Widescreen · 1344 × 768",
-        )
+
     }
 }
 
@@ -522,22 +538,66 @@ internal data class SpaceParameter(
     val kind: SpaceParameterKind,
     val defaultValue: Any? = null,
     val hasDefault: Boolean = false,
+    val componentType: String,
+    val componentLabel: String = "",
+)
+
+internal data class SpaceOutput(
+    val componentType: String,
+    val componentLabel: String = "",
 )
 
 internal data class SpaceEndpointContract(
     val endpoint: String,
     val parameters: List<SpaceParameter>,
     val imageOutputIndexes: List<Int>,
-    val outputCount: Int,
+    val outputs: List<SpaceOutput>,
+    val requirePrivateEndpoint: Boolean = false,
 )
 
 internal object HuggingFaceSpaceContract {
-    const val SPACE_ID = "AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16"
-    const val BASE_URL = "https://ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space"
-    const val SPACE_HOST = "ast-1320-qwen-2511-plus-flux-2-klein-bf16.hf.space"
-    const val NOCT_Q_SPACE_ID = "reeky/noct-q-uncensored-demo"
-    const val NOCT_Q_BASE_URL = "https://reeky-noct-q-uncensored-demo.hf.space"
-    const val NOCT_Q_HOST = "reeky-noct-q-uncensored-demo.hf.space"
+    const val QWEN_ENDPOINT = "run_qwen_and_flux"
+    const val NOCT_Q_ENDPOINT = "generate"
+
+    private data class ExpectedInput(
+        val name: String,
+        val componentType: String,
+        val label: String,
+        val kind: SpaceParameterKind,
+    )
+
+    private val QWEN_INPUTS = listOf(
+        ExpectedInput("image_1", "image", "Image 1", SpaceParameterKind.IMAGE),
+        ExpectedInput("image_2", "image", "Image 2 (optional)", SpaceParameterKind.IMAGE),
+        ExpectedInput("image_3", "image", "Image 3 (optional)", SpaceParameterKind.IMAGE),
+        ExpectedInput("prompt", "textbox", "Prompt 🪄", SpaceParameterKind.PROMPT),
+        ExpectedInput("qwen_seed", "slider", "Qwen Seed", SpaceParameterKind.DEFAULT),
+        ExpectedInput("randomize_qwen_seed", "checkbox", "Randomize Qwen seed", SpaceParameterKind.DEFAULT),
+        ExpectedInput("flux_seed", "slider", "FLUX seed", SpaceParameterKind.DEFAULT),
+        ExpectedInput("randomize_flux_seed", "checkbox", "Randomize FLUX seed", SpaceParameterKind.DEFAULT),
+        ExpectedInput("qwen_guidance", "slider", "Qwen Guidance", SpaceParameterKind.DEFAULT),
+        ExpectedInput("qwen_steps", "slider", "Qwen Steps", SpaceParameterKind.DEFAULT),
+        ExpectedInput("flux_guidance", "slider", "FLUX Guidance", SpaceParameterKind.DEFAULT),
+        ExpectedInput("flux_steps", "slider", "FLUX Steps", SpaceParameterKind.DEFAULT),
+        ExpectedInput("output_size", "radio", "Output Size", SpaceParameterKind.DEFAULT),
+        ExpectedInput("target_pixels", "radio", "Target pixel (Megapixels)", SpaceParameterKind.DEFAULT),
+        ExpectedInput("output_format", "radio", "Output Format", SpaceParameterKind.DEFAULT),
+        ExpectedInput("duplicate_image_1", "checkbox", "Duplicate image 1", SpaceParameterKind.DEFAULT),
+        ExpectedInput("run_flux", "checkbox", "Run FLUX", SpaceParameterKind.DEFAULT),
+        ExpectedInput("gpu_duration", "slider", "GPU duration (seconds)", SpaceParameterKind.DEFAULT),
+        ExpectedInput("generation_speed", "radio", "Generation speed", SpaceParameterKind.DEFAULT),
+        ExpectedInput("width", "slider", "Width", SpaceParameterKind.DEFAULT),
+        ExpectedInput("height", "slider", "Height", SpaceParameterKind.DEFAULT),
+        ExpectedInput("resolution", "radio", "Resolution", SpaceParameterKind.DEFAULT),
+        ExpectedInput("consent", "checkbox", "I am 18+ and will use only images of consenting adults", SpaceParameterKind.DEFAULT),
+        ExpectedInput("custom_mp", "textbox", "Custom MP", SpaceParameterKind.DEFAULT),
+    )
+    private val QWEN_OUTPUTS = listOf(
+        SpaceOutput("gallery", "Result"),
+        SpaceOutput("gallery", "FLUX Result"),
+        SpaceOutput("slider", "Qwen Seed"),
+        SpaceOutput("slider", "FLUX seed"),
+    )
 
     fun fromInfo(info: JSONObject): SpaceEndpointContract {
         val endpoints = info.optJSONObject("named_endpoints")
@@ -584,13 +644,21 @@ internal object HuggingFaceSpaceContract {
                 else -> null
             } ?: continue
 
-            val imageOutputs = (0 until outputs.length()).filter { index ->
-                val output = outputs.optJSONObject(index) ?: return@filter false
-                val component = output.optString("component").lowercase()
-                val type = output.optJSONObject("type")?.optString("type").orEmpty().lowercase()
-                component == "image" || component == "gallery" || (type == "filepath" && component.contains("image"))
+            val outputSchemas = mutableListOf<SpaceOutput>()
+            val imageIndexesOut = mutableListOf<Int>()
+            var outputSchemaValid = true
+            for (index in 0 until outputs.length()) {
+                val output = outputs.optJSONObject(index)
+                val component = output?.optString("component").orEmpty()
+                if (component.isBlank()) {
+                    outputSchemaValid = false
+                    break
+                }
+                outputSchemas += SpaceOutput(component, output.optString("label"))
+                val normalized = component.lowercase()
+                if (normalized == "image" || normalized == "gallery") imageIndexesOut += index
             }
-            if (imageOutputs.isEmpty()) continue
+            if (!outputSchemaValid || imageIndexesOut.isEmpty()) continue
 
             val parameters = mutableListOf<SpaceParameter>()
             var compatible = true
@@ -601,10 +669,12 @@ internal object HuggingFaceSpaceContract {
                     break
                 }
                 val name = parameter.optString("parameter_name").takeIf(String::isNotBlank)
-                if (name == null || !isValidParameterName(name)) {
+                val component = parameter.optString("component").takeIf(String::isNotBlank)
+                if (name == null || component == null || !isValidParameterName(name)) {
                     compatible = false
                     break
                 }
+                val label = parameter.optString("label")
                 when (index) {
                     imageIndexes.single() -> {
                         val hasDefault = parameter.optBoolean(
@@ -612,9 +682,9 @@ internal object HuggingFaceSpaceContract {
                             parameter.has("parameter_default"),
                         )
                         val default = if (parameter.has("parameter_default")) parameter.opt("parameter_default") else null
-                        parameters += SpaceParameter(name, SpaceParameterKind.IMAGE, default, hasDefault)
+                        parameters += SpaceParameter(name, SpaceParameterKind.IMAGE, default, hasDefault, component, label)
                     }
-                    promptIndex -> parameters += SpaceParameter(name, SpaceParameterKind.PROMPT)
+                    promptIndex -> parameters += SpaceParameter(name, SpaceParameterKind.PROMPT, componentType = component, componentLabel = label)
                     else -> {
                         val hasDefault = parameter.optBoolean(
                             "parameter_has_default",
@@ -624,100 +694,174 @@ internal object HuggingFaceSpaceContract {
                             compatible = false
                             break
                         }
-                        val default = if (parameter.has("parameter_default")) {
-                            parameter.opt("parameter_default")
-                        } else {
-                            JSONObject.NULL
-                        }
-                        parameters += SpaceParameter(name, SpaceParameterKind.DEFAULT, default, hasDefault = true)
+                        val default = if (parameter.has("parameter_default")) parameter.opt("parameter_default") else JSONObject.NULL
+                        parameters += SpaceParameter(name, SpaceParameterKind.DEFAULT, default, true, component, label)
                     }
                 }
             }
-            if (compatible) candidates += SpaceEndpointContract(endpoint, parameters, imageOutputs, outputs.length())
+            if (compatible) {
+                candidates += SpaceEndpointContract(endpoint, parameters, imageIndexesOut, outputSchemas)
+            }
         }
 
         return when (candidates.size) {
             1 -> candidates.single()
             0 -> throw IOException(
-                "Aura could not find one unambiguous Space API that accepts a photo and an edit prompt and returns an image. " +
-                    "The Space's published API may have changed or may require unsupported inputs."
+                "Aura could not find one unambiguous photo/prompt API returning an image. " +
+                    "The Space may have changed or may require unsupported inputs."
             )
             else -> throw IOException(
-                "The Space publishes multiple photo-edit APIs. Aura stopped to avoid calling the wrong model endpoint."
+                "The Space publishes multiple photo-edit APIs. Aura stopped to avoid calling the wrong endpoint."
             )
         }
     }
 
-    /**
-     * Cross-check Gradio's UI dependency graph against the separately published API schema.
-     * The selected endpoint must map to exactly one dependency with the same ordered inputs
-     * and outputs. Missing, reordered, or type-changed controls stop the request before upload.
-     */
-    fun validateConfig(
-        config: JSONObject,
-        expectedSpaceId: String,
-        contract: SpaceEndpointContract,
-    ) {
+    fun fromQwenConfig(config: JSONObject, expectedSpaceId: String): SpaceEndpointContract {
+        validateConfigIdentity(config, expectedSpaceId)
+        val componentMap = componentsById(config)
+        val dependency = findUniqueDependency(config, QWEN_ENDPOINT)
+        if (dependency.optString("api_visibility") != "private") {
+            throw IOException("The Qwen Space endpoint visibility changed. Review its API before updating Aura.")
+        }
+        if (!dependency.optBoolean("queue", false) || !dependency.optBoolean("backend_fn", false)) {
+            throw IOException("The Qwen Space no longer exposes the expected queued backend function.")
+        }
+        val inputIds = dependency.optJSONArray("inputs")
+            ?: throw IOException("The Qwen Space input list is missing.")
+        val outputIds = dependency.optJSONArray("outputs")
+            ?: throw IOException("The Qwen Space output list is missing.")
+        if (inputIds.length() != QWEN_INPUTS.size || outputIds.length() != QWEN_OUTPUTS.size) {
+            throw IOException("The Qwen Space input/output count changed. No photo was uploaded.")
+        }
+
+        val parameters = QWEN_INPUTS.mapIndexed { index, expected ->
+            val id = inputIds.optInt(index, -1)
+            val component = componentMap[id]
+                ?: throw IOException("The Qwen Space input component at position ${index + 1} is missing.")
+            val props = component.optJSONObject("props")
+                ?: throw IOException("The Qwen Space input properties at position ${index + 1} are missing.")
+            validateComponent(component, props, expected.componentType, expected.label, "input", index)
+            val defaultValue = if (props.has("value")) props.opt("value") else JSONObject.NULL
+            SpaceParameter(
+                name = expected.name,
+                kind = expected.kind,
+                defaultValue = defaultValue,
+                hasDefault = true,
+                componentType = expected.componentType,
+                componentLabel = expected.label,
+            )
+        }
+
+        QWEN_OUTPUTS.forEachIndexed { index, expected ->
+            val id = outputIds.optInt(index, -1)
+            val component = componentMap[id]
+                ?: throw IOException("The Qwen Space output component at position ${index + 1} is missing.")
+            val props = component.optJSONObject("props") ?: JSONObject()
+            validateComponent(component, props, expected.componentType, expected.componentLabel, "output", index)
+        }
+        return SpaceEndpointContract(
+            endpoint = QWEN_ENDPOINT,
+            parameters = parameters,
+            imageOutputIndexes = listOf(0, 1),
+            outputs = QWEN_OUTPUTS,
+            requirePrivateEndpoint = true,
+        )
+    }
+
+    fun validateConfig(config: JSONObject, expectedSpaceId: String, contract: SpaceEndpointContract) {
+        validateConfigIdentity(config, expectedSpaceId)
+        val componentMap = componentsById(config)
+        val dependency = findUniqueDependency(config, contract.endpoint)
+        if (!dependency.optBoolean("queue", false)) {
+            throw IOException("The Space endpoint no longer uses the expected Gradio queue.")
+        }
+        if (contract.requirePrivateEndpoint && dependency.optString("api_visibility") != "private") {
+            throw IOException("The Space endpoint visibility changed.")
+        }
+        if (!contract.requirePrivateEndpoint && dependency.optString("api_visibility") == "private") {
+            throw IOException("The Space API is now private and cannot be called through its published client contract.")
+        }
+        val inputs = dependency.optJSONArray("inputs")
+            ?: throw IOException("The Space endpoint input list is missing.")
+        val outputs = dependency.optJSONArray("outputs")
+            ?: throw IOException("The Space endpoint output list is missing.")
+        if (inputs.length() != contract.parameters.size || outputs.length() != contract.outputs.size) {
+            throw IOException("The Space endpoint input/output count changed. Review the deployment before using it.")
+        }
+
+        contract.parameters.forEachIndexed { index, parameter ->
+            val id = inputs.optInt(index, -1)
+            val component = componentMap[id]
+                ?: throw IOException("The Space endpoint references a missing input component.")
+            val props = component.optJSONObject("props") ?: JSONObject()
+            validateComponent(
+                component,
+                props,
+                parameter.componentType,
+                parameter.componentLabel,
+                "input",
+                index,
+            )
+        }
+        contract.outputs.forEachIndexed { index, output ->
+            val id = outputs.optInt(index, -1)
+            val component = componentMap[id]
+                ?: throw IOException("The Space endpoint references a missing output component.")
+            val props = component.optJSONObject("props") ?: JSONObject()
+            validateComponent(component, props, output.componentType, output.componentLabel, "output", index)
+        }
+    }
+
+    private fun validateConfigIdentity(config: JSONObject, expectedSpaceId: String) {
         if (config.optString("space_id") != expectedSpaceId) {
             throw IOException("The Hugging Face Space identity did not match the configured Space.")
         }
         if (config.optString("api_prefix") != "/gradio_api") {
             throw IOException("The Space Gradio API prefix changed. Review the new deployment before using it.")
         }
+    }
 
+    private fun componentsById(config: JSONObject): Map<Int, JSONObject> {
         val components = config.optJSONArray("components")
             ?: throw IOException("The Space configuration did not publish its component schema.")
-        val componentsById = HashMap<Int, JSONObject>()
+        val map = HashMap<Int, JSONObject>()
         for (index in 0 until components.length()) {
             val component = components.optJSONObject(index) ?: continue
             val id = component.optInt("id", -1)
-            if (id >= 0 && componentsById.put(id, component) != null) {
+            if (id >= 0 && map.put(id, component) != null) {
                 throw IOException("The Space configuration contained duplicate component IDs.")
             }
         }
+        return map
+    }
 
+    private fun findUniqueDependency(config: JSONObject, endpoint: String): JSONObject {
         val dependencies = config.optJSONArray("dependencies")
             ?: throw IOException("The Space configuration did not publish its API dependencies.")
-        val selectedDependencies = (0 until dependencies.length())
+        val matching = (0 until dependencies.length())
             .mapNotNull { dependencies.optJSONObject(it) }
-            .filter { dependency ->
-                dependency.optString("api_name").removePrefix("/").trim('/') == contract.endpoint
-            }
-        if (selectedDependencies.size != 1) {
-            throw IOException("The Space API endpoint was missing or ambiguous in its configuration.")
+            .filter { it.optString("api_name").removePrefix("/").trim('/') == endpoint }
+        if (matching.size != 1) {
+            throw IOException("The Gradio endpoint '$endpoint' was missing or ambiguous.")
         }
-        val dependency = selectedDependencies.single()
-        val inputs = dependency.optJSONArray("inputs")
-            ?: throw IOException("The Space endpoint input list is missing.")
-        val outputs = dependency.optJSONArray("outputs")
-            ?: throw IOException("The Space endpoint output list is missing.")
-        if (inputs.length() != contract.parameters.size || outputs.length() != contract.outputCount) {
-            throw IOException("The Space endpoint input/output count changed. Review the deployment before using it.")
-        }
+        return matching.single()
+    }
 
-        contract.parameters.forEachIndexed { index, parameter ->
-            val componentId = inputs.optInt(index, -1)
-            val component = componentsById[componentId]
-                ?: throw IOException("The Space endpoint references a missing input component.")
-            val type = component.optString("type").lowercase()
-            val compatible = when (parameter.kind) {
-                SpaceParameterKind.IMAGE -> type == "image" || type == "imageeditor"
-                SpaceParameterKind.PROMPT -> type == "textbox" || type == "textarea" || type == "text_area"
-                SpaceParameterKind.DEFAULT -> type.isNotBlank()
-            }
-            if (!compatible) {
-                throw IOException("The Space endpoint input order or component type changed at ${parameter.name}.")
-            }
-        }
-
-        contract.imageOutputIndexes.forEach { index ->
-            val componentId = outputs.optInt(index, -1)
-            val component = componentsById[componentId]
-                ?: throw IOException("The Space endpoint references a missing image output component.")
-            val type = component.optString("type").lowercase()
-            if (type != "image" && type != "gallery") {
-                throw IOException("The Space image output component type changed.")
-            }
+    private fun validateComponent(
+        component: JSONObject,
+        props: JSONObject,
+        expectedType: String,
+        expectedLabel: String,
+        role: String,
+        index: Int,
+    ) {
+        val actualType = component.optString("type")
+        val actualLabel = props.optString("label")
+        if (!actualType.equals(expectedType, ignoreCase = true) || actualLabel != expectedLabel) {
+            throw IOException(
+                "The Space $role schema changed at position ${index + 1}. " +
+                    "Expected $expectedType / '$expectedLabel', got $actualType / '$actualLabel'."
+            )
         }
     }
 
@@ -746,7 +890,7 @@ internal object HuggingFaceSpaceContract {
     fun authorizationHeader(
         host: String?,
         token: String?,
-        expectedHost: String = SPACE_HOST,
+        expectedHost: String = HuggingFaceSpaceTargets.QWEN_FLUX.host,
     ): String? =
         token?.takeIf {
             host.equals(expectedHost, ignoreCase = true) &&
@@ -755,7 +899,7 @@ internal object HuggingFaceSpaceContract {
                 it.none(Char::isWhitespace)
         }?.let { "Bearer $it" }
 
-    fun isTrustedResultUrl(value: String, expectedHost: String = SPACE_HOST): Boolean = runCatching {
+    fun isTrustedResultUrl(value: String, expectedHost: String): Boolean = runCatching {
         val url = value.toHttpUrl()
         url.isHttps &&
             url.host.equals(expectedHost, ignoreCase = true) &&

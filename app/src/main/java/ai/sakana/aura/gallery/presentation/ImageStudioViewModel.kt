@@ -235,8 +235,19 @@ class ImageStudioViewModel @Inject constructor(
 
 
     /** Uploads only the photo the user selected to the pinned Hugging Face Gradio Space. */
-    fun editWithSpace(sourceImageUri: String, prompt: String) {
+    fun editWithSpace(
+        sourceImageUri: String,
+        prompt: String,
+        adultConsentConfirmed: Boolean,
+    ) {
         if (_state.value.isGenerating) return
+        if (!adultConsentConfirmed) {
+            _state.value = _state.value.copy(
+                error = "Confirm that you are 18+ and that the uploaded image contains only consenting adults.",
+                savedUri = null,
+            )
+            return
+        }
         if (sourceImageUri.isBlank() || prompt.isBlank() || prompt.length > 2_000) {
             _state.value = _state.value.copy(
                 error = "Choose a source photo and describe the edit in 1–2,000 characters.",
@@ -279,6 +290,7 @@ class ImageStudioViewModel @Inject constructor(
                     token = token,
                     imageBytes = sourceBytes,
                     prompt = prompt.trim(),
+                    adultConsentConfirmed = adultConsentConfirmed,
                     onStatus = { status -> _state.update { it.copy(status = status) } },
                 )
                 _state.value = _state.value.copy(status = "Saving a separate edited image…")
@@ -348,18 +360,16 @@ class ImageStudioViewModel @Inject constructor(
     fun generateWithNoctQ(
         sourceImageUri: String?,
         prompt: String,
-        negativePrompt: String,
-        size: String,
         steps: Int,
-        guidance: Float,
+        width: Int,
+        height: Int,
     ) {
         if (_state.value.isGenerating) return
         if (prompt.isBlank() || prompt.length > 4_000 ||
-            negativePrompt.length > 4_000 || steps !in 4..30 ||
-            !guidance.isFinite() || guidance !in 1f..5f
+            steps !in 10..50 || width !in 512..1536 || height !in 512..1536
         ) {
             _state.value = _state.value.copy(
-                error = "Enter a prompt up to 4,000 characters, use 4–30 steps, and guidance from 1 to 5.",
+                error = "Enter a prompt up to 4,000 characters, use 10–50 steps, and choose width/height from 512 to 1,536 pixels.",
                 savedUri = null,
             )
             return
@@ -399,10 +409,9 @@ class ImageStudioViewModel @Inject constructor(
                     token = token,
                     referenceBytes = sourceBytes,
                     prompt = prompt.trim(),
-                    negativePrompt = negativePrompt.trim(),
-                    size = size,
                     steps = steps,
-                    guidance = guidance,
+                    width = width,
+                    height = height,
                     onStatus = { status -> _state.update { it.copy(status = status) } },
                 )
                 _state.value = _state.value.copy(status = "Saving a new Noct-Q image…")

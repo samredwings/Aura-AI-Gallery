@@ -28,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -72,6 +73,7 @@ fun ImageStudioScreen(
     var isSpaceEditMode by rememberSaveable { mutableStateOf(false) }
     var spaceBackend by rememberSaveable { mutableStateOf("QWEN_FLUX") }
     var noctQSize by rememberSaveable { mutableStateOf("Square · 1024 × 1024") }
+    var qwenAdultConsent by rememberSaveable { mutableStateOf(false) }
     val isNoctQMode = isSpaceEditMode && spaceBackend == "NOCT_Q"
     var sourceImageUri by rememberSaveable { mutableStateOf<String?>(null) }
     var modelId by rememberSaveable { mutableStateOf("stabilityai/stable-diffusion-3-medium-diffusers") }
@@ -86,6 +88,7 @@ fun ImageStudioScreen(
     var showTokenEntry by rememberSaveable { mutableStateOf(false) }
     val sourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         sourceImageUri = uri?.toString()
+        qwenAdultConsent = false
     }
 
     LaunchedEffect(state.savedUri) {
@@ -145,7 +148,7 @@ fun ImageStudioScreen(
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = !isNoctQMode,
-                        onClick = { spaceBackend = "QWEN_FLUX" },
+                        onClick = { spaceBackend = "QWEN_FLUX"; qwenAdultConsent = false },
                         shape = SegmentedButtonDefaults.itemShape(0, 2),
                     ) { Text("QWEN + FLUX", fontSize = 9.sp) }
                     SegmentedButton(
@@ -169,7 +172,7 @@ fun ImageStudioScreen(
                         when {
                             isVideoMode -> "Image-to-video sends only the photo you select to the Hugging Face Fal queue. The source photo is prepared without location metadata; the generated MP4 is saved separately."
                             isNoctQMode -> "Noct-Q can generate from a text prompt or use an optional reference photo for guided edits. The selected reference and prompt are sent to Hugging Face Spaces. The upstream model is licensed for non-commercial research use."
-                            isSpaceEditMode -> "Photo Edit uploads only the image you select and your edit prompt to AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16 on Hugging Face Spaces. The edited result is saved separately; the original is never overwritten."
+                            isSpaceEditMode -> "Photo Edit sends the selected photo and prompt to AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16. Its upstream service requires confirmation that you are 18+ and that all pictured adults have consented. The original photo is never overwritten."
                             else -> "Text-to-image sends only your prompt and generation settings to Hugging Face Inference. No gallery photo or mask is uploaded."
                         },
                         color = AuraTokens.PaperMuted,
@@ -239,6 +242,21 @@ fun ImageStudioScreen(
                     }
                 }
             }
+            if (isSpaceEditMode && !isNoctQMode) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = qwenAdultConsent,
+                        onCheckedChange = { qwenAdultConsent = it },
+                        enabled = !state.isGenerating,
+                    )
+                    Text(
+                        "I am 18+ and will use only images of consenting adults. Required by this Hugging Face Space.",
+                        color = AuraTokens.PaperMuted,
+                        fontFamily = Manrope,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
             if (!isSpaceEditMode) {
                 OutlinedTextField(
                     value = modelId,
@@ -257,7 +275,7 @@ fun ImageStudioScreen(
                 minLines = 4,
                 maxLines = 7,
             )
-            if (!isSpaceEditMode || isNoctQMode) {
+            if (!isSpaceEditMode) {
                 OutlinedTextField(
                     value = negativePrompt,
                     onValueChange = { negativePrompt = it.take(if (isNoctQMode) 4_000 else 1_000) },
@@ -308,8 +326,8 @@ fun ImageStudioScreen(
                 }
             }
             if (!isSpaceEditMode || isNoctQMode) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val stepMin = if (isNoctQMode) 4 else 10
-                val stepMax = if (isVideoMode) 40 else if (isNoctQMode) 30 else 50
+                val stepMin = 10
+                val stepMax = if (isVideoMode) 40 else 50
                 val displayedSteps = steps.coerceIn(stepMin, stepMax)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("INFERENCE STEPS", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
@@ -320,11 +338,11 @@ fun ImageStudioScreen(
                     value = displayedSteps.toFloat(),
                     onValueChange = { steps = it.toInt().coerceIn(stepMin, stepMax) },
                     valueRange = stepMin.toFloat()..stepMax.toFloat(),
-                    steps = if (isNoctQMode) 25 else if (isVideoMode) 5 else 7,
+                    steps = if (isNoctQMode) 39 else if (isVideoMode) 5 else 7,
                 )
             }
-            if (!isSpaceEditMode || isNoctQMode) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val guidanceRange = if (isNoctQMode) 1f..5f else 0f..15f
+            if (!isSpaceEditMode) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val guidanceRange = 0f..15f
                 val displayedGuidance = guidance.coerceIn(guidanceRange.start, guidanceRange.endInclusive)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("GUIDANCE SCALE", color = AuraTokens.PaperMuted, fontFamily = JetBrainsMono, fontSize = 8.sp)
@@ -336,7 +354,9 @@ fun ImageStudioScreen(
 
             Button(
                 onClick = { showConsent = true },
-                enabled = state.isTokenConfigured && !state.isGenerating && prompt.isNotBlank() && (!isVideoMode && !isSpaceEditMode || isNoctQMode || sourceImageUri != null),
+                enabled = state.isTokenConfigured && !state.isGenerating && prompt.isNotBlank() &&
+                    (!isVideoMode && !isSpaceEditMode || isNoctQMode || sourceImageUri != null) &&
+                    (!isSpaceEditMode || isNoctQMode || qwenAdultConsent),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AuraTokens.AuraA, contentColor = AuraTokens.InkOnAccent),
             ) {
@@ -399,7 +419,7 @@ fun ImageStudioScreen(
                     when {
                         isVideoMode -> "Aura will upload only the photo you selected, your motion prompt and the video settings to the Hugging Face Fal provider. The generated MP4 is saved separately; your source photo is never modified. Provider quotas or charges may apply."
                         isNoctQMode -> if (sourceImageUri == null) "Aura will send your prompt and generation settings to the Noct-Q Hugging Face Space. No photo is uploaded. The upstream model is licensed for non-commercial research use and uses your account's Space/ZeroGPU quota." else "Aura will upload only your selected reference photo and send your prompt/settings to the Noct-Q Hugging Face Space. The generated result is saved as a separate gallery image; the original is unchanged. The upstream model is licensed for non-commercial research use."
-                        isSpaceEditMode -> "Aura will upload only the photo you selected and your edit prompt to the AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16 Hugging Face Space. Hugging Face processes the edit using your account's Space/ZeroGPU quota. Aura saves the result as a new gallery image and never overwrites the source photo."
+                        isSpaceEditMode -> "Aura will upload the selected photo and your edit prompt to AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16. Its upstream Space requires your confirmation that you are 18+ and that all pictured adults have consented. Hugging Face uses your Space/ZeroGPU quota. Aura saves a separate result and never overwrites the source."
                         else -> "Aura will send the prompt, negative prompt and generation settings to the Hugging Face Inference provider. No existing gallery image is uploaded in this operation. The provider may apply account quotas or charges."
                     },
                 )
@@ -421,18 +441,23 @@ fun ImageStudioScreen(
                                 ),
                             )
                         } else if (isNoctQMode) {
+                            val dimensions = when (noctQSize) {
+                                "Portrait · 1024 × 1536" -> 1024 to 1536
+                                "Landscape · 1536 × 1024" -> 1536 to 1024
+                                else -> 1024 to 1024
+                            }
                             viewModel.generateWithNoctQ(
                                 sourceImageUri = sourceImageUri,
                                 prompt = prompt,
-                                negativePrompt = negativePrompt,
-                                size = noctQSize,
-                                steps = steps.coerceIn(4, 30),
-                                guidance = guidance.coerceIn(1f, 5f),
+                                steps = steps.coerceIn(10, 50),
+                                width = dimensions.first,
+                                height = dimensions.second,
                             )
                         } else if (isSpaceEditMode) {
                             viewModel.editWithSpace(
                                 sourceImageUri = requireNotNull(sourceImageUri),
                                 prompt = prompt,
+                                adultConsentConfirmed = qwenAdultConsent,
                             )
                         } else {
                             viewModel.generate(
