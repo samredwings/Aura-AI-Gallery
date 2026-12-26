@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -55,4 +57,25 @@ class FloatingAgentActionsTest {
         assertEquals(0, composeRule.onAllNodesWithContentDescription("Edit selected photo").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithContentDescription("View selected media information").fetchSemanticsNodes().size)
     }
+    @Test
+    fun longPressOpensQuickActionsWithoutOpeningAgent() {
+        var openCount = 0
+        var longPressCount = 0
+        composeRule.setContent {
+            AuraTheme {
+                FloatingAgentActions(
+                    state = LocalAgentUiState(),
+                    onOpenAgent = { openCount += 1 },
+                    onLongPress = { longPressCount += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Open Aura Agent").performTouchInput { longClick() }
+        composeRule.runOnIdle {
+            assertEquals(0, openCount)
+            assertEquals(1, longPressCount)
+        }
+    }
+
 }
