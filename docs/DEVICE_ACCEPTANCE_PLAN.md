@@ -99,6 +99,8 @@ This is a test stimulus, not a substitute for testing real OS reclaim. Record ex
 
 Fresh install on API 33, 34 and 36. Test full image/video access; partial/selected-photo access on API 34+; revocation in system Settings while Aura is open; resume/refresh after revocation; denial without prompt loops; MediaStore write/trash approval accept and deny; process death then resume. Expected: only granted media is visible, revoked media disappears after refresh, no crash, and no permission escalation or repeated prompt loop.
 
+Automated grant-state coverage: `MediaPermissionRuntimeInstrumentationTest` runs on the API 33, 34 and 36 emulator matrix (and the API 35 primary emulator job). It verifies the installed manifest requests the required permissions and that real PackageManager grant/revoke state maps to Aura's denied/partial/full policy. On API 34+, it also checks that `READ_MEDIA_VISUAL_USER_SELECTED` alone remains partial and is not treated as broad library access. This does **not** automate the system permission dialog, selected-photo picker allow-list, Settings revocation/resume, or MediaStore approval UI; those remain manual PERM-01..05 acceptance.
+
 The automated Android emulator instrumentation matrix covers API 33, 34 and 36. Emulator success is CI evidence only; it does not replace PERF-01/MEM-01..04 testing on a representative physical device.
 
 ## AGENT-01..04 — Local Agent (manual)
