@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ADB_BIN="\${AURA_ADB_BIN:-adb}"
-APP_PACKAGE="\${AURA_APP_PACKAGE:-ai.sakana.aura.gallery}"
+ADB_BIN="${AURA_ADB_BIN:-adb}"
+APP_PACKAGE="${AURA_APP_PACKAGE:-ai.sakana.aura.gallery}"
 TEST_CLASS="ai.sakana.aura.gallery.platform.MediaPermissionRuntimeInstrumentationTest"
 TEST_METHOD="hostConfiguredGrantStateMatchesPolicy"
-API_LEVEL="\${AURA_TEST_API_LEVEL:-}"
+API_LEVEL="${AURA_TEST_API_LEVEL:-}"
 
 if [[ ! "$APP_PACKAGE" =~ ^[A-Za-z][A-Za-z0-9_.]*$ ]]; then
   echo "Invalid Android application package name." >&2
@@ -16,7 +16,7 @@ if [[ -z "$API_LEVEL" ]]; then
   API_LEVEL="$("$ADB_BIN" shell getprop ro.build.version.sdk | tr -d '\r')"
 fi
 if [[ ! "$API_LEVEL" =~ ^[0-9]+$ ]] || (( API_LEVEL < 33 )); then
-  echo "Media permission instrumentation requires Android API 33 or newer; got: \${API_LEVEL:-unknown}" >&2
+  echo "Media permission instrumentation requires Android API 33 or newer; got: ${API_LEVEL:-unknown}" >&2
   exit 2
 fi
 
@@ -37,7 +37,7 @@ fi
 
 revoke_all_media_permissions() {
   local permission
-  for permission in "\${permissions[@]}"; do
+  for permission in "${permissions[@]}"; do
     # Revocation can return non-zero when a permission is already denied. The
     # following instrumentation assertion checks the actual PackageManager state.
     "$ADB_BIN" shell pm revoke "$APP_PACKAGE" "$permission" >/dev/null 2>&1 || true
