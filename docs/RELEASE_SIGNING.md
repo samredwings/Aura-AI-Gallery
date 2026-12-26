@@ -8,7 +8,9 @@ The current stable Aura signing identity is a self-signed RSA-4096 PKCS#12 keyst
 
 `95:8E:D0:7D:76:91:B4:04:8A:96:FB:A6:F3:EA:44:B9:2F:F2:9C:68:A8:F6:1B:78:05:14:A5:85:48:4E:57:DA`
 
-The private keystore and passwords are distributed separately and must remain outside Git. **This is a new signing identity. It cannot update installations signed by the former build #678 certificate.** Back up any in-app data before removing an older installation to move to this identity.
+The private keystore and passwords are distributed separately and must remain outside Git. Both Android verification and the tag-release workflow now run `tools/verify-signing-identity.sh` against this exact SHA-256 fingerprint before using the keystore. A different certificate is rejected before the build/publish step; the verifier never prints passwords or private material.
+
+**This is a new signing identity. It cannot update installations signed by the former build #678 certificate.** Back up any in-app data before removing an older installation to move to this identity.
 
 When all four repository Actions secrets below are configured, the Android verification workflow materializes the keystore in the runner's temporary directory and uses this same identity for both debug APKs and minified release outputs. If the secrets are absent, CI warns and falls back to the runner-generated debug identity; such APKs are not stable across runners and should not be used as update packages. The temporary key file is removed after the verification job.
 
@@ -23,7 +25,7 @@ Optional secret:
 
 - `AURA_RELEASE_STORE_TYPE` — `JKS` or `PKCS12`; defaults to `PKCS12`.
 
-The release workflow fails before building if the required secrets are missing. It does not create or rotate signing keys. Use the existing production signing identity for updates to an existing app; losing that key can prevent compatible updates.
+The release workflow fails before building if any required secret is missing or if the keystore certificate fingerprint does not match the documented Aura identity. It does not create or rotate signing keys. Use the existing production signing identity for updates to an existing app; losing that key can prevent compatible updates.
 
 ## Main-push verification behavior
 

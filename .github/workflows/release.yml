@@ -81,17 +81,27 @@ jobs:
       - name: Validate and install signing keystore
         env:
           AURA_RELEASE_KEYSTORE_BASE64: ${{ secrets.AURA_RELEASE_KEYSTORE_BASE64 }}
+          AURA_RELEASE_STORE_PASSWORD: ${{ secrets.AURA_RELEASE_STORE_PASSWORD }}
+          AURA_RELEASE_KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
+          AURA_RELEASE_KEY_PASSWORD: ${{ secrets.AURA_RELEASE_KEY_PASSWORD }}
+          AURA_RELEASE_STORE_TYPE: ${{ secrets.AURA_RELEASE_STORE_TYPE || 'PKCS12' }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${AURA_RELEASE_KEYSTORE_BASE64:-}" ]]; then
-            echo "::error::Configure the AURA_RELEASE_KEYSTORE_BASE64 GitHub Actions secret before publishing a release."
+          required=(AURA_RELEASE_KEYSTORE_BASE64 AURA_RELEASE_STORE_PASSWORD AURA_RELEASE_KEY_ALIAS AURA_RELEASE_KEY_PASSWORD)
+          missing=()
+          for name in "${required[@]}"; do
+            if [[ -z "${!name:-}" ]]; then missing+=("${name}"); fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required release signing secrets: ${missing[*]}"
             exit 1
           fi
           KEYSTORE_PATH="$RUNNER_TEMP/aura-release-keystore"
           printf '%s' "$AURA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
+          bash tools/verify-signing-identity.sh "$KEYSTORE_PATH" "$AURA_RELEASE_STORE_TYPE" "$AURA_RELEASE_KEY_ALIAS" "$AURA_RELEASE_STORE_PASSWORD"
           echo "AURA_RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Build signed release APK and Android App Bundle

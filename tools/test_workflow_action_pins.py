@@ -52,6 +52,16 @@ class WorkflowActionPinTest(unittest.TestCase):
         self.assertIn('>> "$GITHUB_ENV"', workflow)
         self.assertIn('rm -f "$RUNNER_TEMP/aura-gallery-signing.p12"', workflow)
 
+
+    def test_android_and_tag_release_validate_the_documented_certificate_fingerprint(self):
+        expected = "95:8E:D0:7D:76:91:B4:04:8A:96:FB:A6:F3:EA:44:B9:2F:F2:9C:68:A8:F6:1B:78:05:14:A5:85:48:4E:57:DA"
+        android = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        verifier = (ROOT / "tools/verify-signing-identity.sh").read_text(encoding="utf-8")
+        self.assertIn("tools/verify-signing-identity.sh", android)
+        self.assertIn("tools/verify-signing-identity.sh", release)
+        self.assertIn(expected.replace(":", ""), verifier)
+
     def test_private_signing_key_formats_are_ignored_by_git(self):
         ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
         for pattern in ("*.jks", "*.keystore", "*.p12", "*.pfx", "*.pem", "*.key"):
