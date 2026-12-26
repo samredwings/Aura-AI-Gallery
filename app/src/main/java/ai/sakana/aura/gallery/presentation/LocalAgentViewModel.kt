@@ -51,6 +51,9 @@ import ai.sakana.aura.gallery.domain.agent.AgentAttachmentPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentVideoMediaContextPolicy
 import ai.sakana.aura.gallery.domain.agent.AgentMessageStreamDecoder
 import ai.sakana.aura.gallery.domain.agent.AgentSystemPrompt
+import ai.sakana.aura.gallery.domain.agent.AgentTaskPlanValidation
+import ai.sakana.aura.gallery.domain.agent.AgentTaskPlanValidator
+import ai.sakana.aura.gallery.domain.agent.AgentTaskStepDraft
 import ai.sakana.aura.gallery.domain.model.MediaItem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -945,11 +948,36 @@ class LocalAgentViewModel @Inject constructor(
                         .onFailure { error -> Timber.w(error, "Discarding malformed persisted Aura action") }
                         .getOrNull()
                 }
+                check(candidates.size == pendingRows.size) {
+                    "The saved action proposal could not be fully decoded. Review it again before approval."
+                }
+                val candidatePlan = when (val validation = AgentTaskPlanValidator.validate(
+                    AgentTaskPlanValidator.sequential(
+                        taskId = operationJobId,
+                        steps = candidates.map { AgentTaskStepDraft(it.id, it.tool, it.arguments) },
+                    ),
+                )) {
+                    is AgentTaskPlanValidation.Valid -> validation.plan
+                    is AgentTaskPlanValidation.Rejected -> error(validation.reason)
+                }
                 val approved = candidates.filter { action ->
                     if (action.tool !in AGENT_EDIT_TOOL_NAMES) return@filter true
                     val accepted = editJobRepository.approve(action.id)
                     if (!accepted) Timber.e("Blocked Agent editor action without an approvable Room edit job: %s", action.id)
                     accepted
+                }
+                val validatedTaskPlan = when {
+                    approved.isEmpty() -> null
+                    approved.size == candidates.size -> candidatePlan
+                    else -> when (val validation = AgentTaskPlanValidator.validate(
+                        AgentTaskPlanValidator.sequential(
+                            taskId = operationJobId,
+                            steps = approved.map { AgentTaskStepDraft(it.id, it.tool, it.arguments) },
+                        ),
+                    )) {
+                        is AgentTaskPlanValidation.Valid -> validation.plan
+                        is AgentTaskPlanValidation.Rejected -> error(validation.reason)
+                    }
                 }
                 // Compare the exact ordered IDs the user reviewed before consuming anything.
                 // This is the durable duplicate-tap / stale-proposal boundary.
@@ -974,10 +1002,21 @@ class LocalAgentViewModel @Inject constructor(
                     )
                 }
                 if (approved.isNotEmpty()) {
+                    val validatedSteps = requireNotNull(validatedTaskPlan).steps
                     operationJobStore.appendAgentActionPlan(
                         operationJobId,
-                        approved.mapIndexed { index, action ->
-                            AgentActionStep(action.id, index, action.tool)
+                        validatedSteps.mapIndexed { index, step ->
+                            AgentActionStep(
+                                actionId = step.stepId,
+                                sequence = index,
+                                tool = step.capability.tool,
+                                dependsOnActionIds = step.dependsOnStepIds,
+                                riskTier = step.riskTier.name,
+                                requiredPreconditions = step.requiredPreconditions.map { it.name },
+                                postcondition = step.postcondition,
+                                idempotencyKey = step.idempotencyKey,
+                                argumentsSha256 = step.argumentsSha256,
+                            )
                         },
                     )
                     onApproved(approved)

@@ -141,7 +141,7 @@ class AgentActionOutcomeLedgerTest {
         )
         val encoded = ledger.encode()
         assertFalse(encoded.contains("content://"))
-        assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V2:"))
+        assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V3:"))
         assertEquals(ledger, AgentActionOutcomeLedger.decode(encoded))
     }
 
@@ -204,6 +204,28 @@ class AgentActionOutcomeLedgerTest {
         ))
         val details = AgentActionOutcomeLedger.displayDetails(ledger.encode(), ledger.summary())
         assertTrue(details.contains("1 approved action(s) succeeded; 1 failed"))
-        assertFalse(details.contains("AURA_AGENT_OUTCOMES_V2:"))
+        assertFalse(details.contains("AURA_AGENT_OUTCOMES_V3:"))
     }
+    @Test fun version_three_step_metadata_round_trips_without_persisting_arguments() {
+        val step = AgentActionStep(
+            actionId = "step-1",
+            sequence = 0,
+            tool = "open_video_editor",
+            dependsOnActionIds = listOf("step-0"),
+            riskTier = "EXTERNAL_TRANSFER",
+            requiredPreconditions = listOf("EXACT_APPROVED_PROPOSAL", "DOWNSTREAM_EXPLICIT_EFFECT_CONSENT"),
+            postcondition = "Video Studio opens; remote upload needs separate consent.",
+            idempotencyKey = "step-1",
+            argumentsSha256 = "a".repeat(64),
+        )
+        val ledger = AgentActionOutcomeLedger().appendPlan(listOf(step))
+        val encoded = ledger.encode()
+        val restored = AgentActionOutcomeLedger.decode(encoded)!!
+
+        assertEquals(step, restored.steps.single())
+        assertFalse(encoded.contains("content://private"))
+        assertFalse(encoded.contains("raw prompt text"))
+        assertTrue(encoded.startsWith("AURA_AGENT_OUTCOMES_V3:"))
+    }
+
 }

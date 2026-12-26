@@ -1,9 +1,11 @@
 package ai.sakana.aura.gallery.presentation
 
-import ai.sakana.aura.gallery.domain.agent.AgentCapabilityRegistry
 import ai.sakana.aura.gallery.domain.agent.AgentExecutionClass
+import ai.sakana.aura.gallery.domain.agent.AgentTaskPlanValidation
+import ai.sakana.aura.gallery.domain.agent.AgentTaskPlanValidator
+import ai.sakana.aura.gallery.domain.agent.AgentTaskStepDraft
 import ai.sakana.aura.gallery.domain.agent.AgentToolRequest
-import ai.sakana.aura.gallery.domain.agent.AgentToolRequestParser
+import ai.sakana.aura.gallery.domain.agent.ValidatedAgentTaskStep
 import ai.sakana.aura.gallery.data.operation.AgentActionStep
 import ai.sakana.aura.gallery.data.operation.AgentActionStepStatus
 import ai.sakana.aura.gallery.domain.agent.AgentToolResultEnvelope
@@ -74,27 +76,61 @@ internal class AgentActionDispatcher {
         onStepUpdate: (AgentActionStep) -> Unit = {},
     ): AgentActionBatchResult {
         if (actions.isEmpty()) return AgentActionBatchResult(emptyList(), AgentActionStopReason.COMPLETED)
-        val originalPrompt = actions.first().originalUserPrompt
-        val results = ArrayList<Pair<String, String>>(actions.size)
+
+        // Validate every capability, argument schema and dependency before the first worker runs.
+        val validation = AgentTaskPlanValidator.validate(
+            AgentTaskPlanValidator.sequential(
+                taskId = "approved-action-plan",
+                steps = actions.map { AgentTaskStepDraft(it.id, it.tool, it.arguments) },
+            ),
+        )
+        if (validation is AgentTaskPlanValidation.Rejected) {
+            val failedAction = actions.firstOrNull { it.id == validation.failedStepId } ?: actions.first()
+            actions.forEachIndexed { index, action ->
+                val failed = action.id == failedAction.id
+                onStepUpdate(
+                    AgentActionStep(
+                        actionId = action.id,
+                        sequence = index,
+                        tool = action.tool,
+                        status = if (failed) AgentActionStepStatus.FAILED else AgentActionStepStatus.SKIPPED,
+                        summary = if (failed) "Task plan rejected before execution" else "Not run because the complete task plan failed validation",
+                    ),
+                )
+            }
+            val failure = ai.sakana.aura.gallery.domain.agent.AgentActionFailure(failedAction.tool, validation.reason)
+            return AgentActionBatchResult(
+                results = listOf(failedAction.tool to AgentToolResultEnvelope.encode(failure)),
+                stopReason = AgentActionStopReason.FAILED,
+                stoppedActionId = failedAction.id,
+            )
+        }
+        val validatedSteps = (validation as AgentTaskPlanValidation.Valid).plan.steps
+        val actionsById = actions.associateBy(PendingAgentAction::id)
+        val executionActions = validatedSteps.map { step -> actionsById.getValue(step.stepId) }
+        val originalPrompt = executionActions.first().originalUserPrompt
+        val results = ArrayList<Pair<String, String>>(executionActions.size)
         var stopReason = AgentActionStopReason.COMPLETED
         var stoppedActionId: String? = null
 
-        for ((index, action) in actions.withIndex()) {
-            val capability = AgentCapabilityRegistry.find(action.tool)
-            val request = AgentToolRequestParser.parse(action.tool, action.arguments)
+        for ((index, plannedStep) in validatedSteps.withIndex()) {
+            val action = executionActions[index]
+            val capability = plannedStep.capability
+            val request = plannedStep.request
             val specialist = AgentSpecialistRegistry.find(action.tool)
             val delegationSummary = specialist?.let { "Delegating to ${it.displayName} specialist" } ?: "Validating capability"
-            onStepUpdate(AgentActionStep(action.id, index, action.tool, AgentActionStepStatus.RUNNING, delegationSummary))
+            onStepUpdate(plannedStep.toActionStep(index, AgentActionStepStatus.RUNNING, delegationSummary))
             val typedResult = try {
                 if (capability == null || specialist == null || request == null || request.tool != action.tool) {
                     error("Aura rejected this saved action because its arguments are no longer valid. Ask Aura to prepare them again.")
                 }
+                if (specialist == null) error("No local employee is registered for this capability.")
                 val value = executeOne(action, request, originalPrompt, context)
                 AgentToolResultEnvelope.parseSuccess(action.tool, value)
             } catch (cancelled: CancellationException) {
-                onStepUpdate(AgentActionStep(action.id, index, action.tool, AgentActionStepStatus.INTERRUPTED, "Interrupted; check the result before retrying"))
-                actions.drop(index + 1).forEachIndexed { offset, pending ->
-                    onStepUpdate(AgentActionStep(pending.id, index + offset + 1, pending.tool, AgentActionStepStatus.SKIPPED, "Not run after interruption"))
+                onStepUpdate(plannedStep.toActionStep(index, AgentActionStepStatus.INTERRUPTED, "Interrupted; check the result before retrying"))
+                validatedSteps.drop(index + 1).forEachIndexed { offset, pending ->
+                    onStepUpdate(pending.toActionStep(index + offset + 1, AgentActionStepStatus.SKIPPED, "Not run after interruption"))
                 }
                 throw cancelled
             } catch (error: Exception) {
@@ -109,8 +145,8 @@ internal class AgentActionDispatcher {
             val result = AgentToolResultEnvelope.encode(typedResult)
             results += action.tool to result
             val successful = typedResult !is ai.sakana.aura.gallery.domain.agent.AgentActionFailure
-            val editorHandoff = successful && capability?.executionClass == AgentExecutionClass.EDITOR_HANDOFF
-            val confirmationHandoff = successful && capability?.executionClass == AgentExecutionClass.EXTERNAL_CONFIRMATION
+            val editorHandoff = successful && capability.executionClass == AgentExecutionClass.EDITOR_HANDOFF
+            val confirmationHandoff = successful && capability.executionClass == AgentExecutionClass.EXTERNAL_CONFIRMATION
             val stepStatus = when {
                 !successful -> AgentActionStepStatus.FAILED
                 editorHandoff -> AgentActionStepStatus.EDITOR_HANDOFF
@@ -124,7 +160,7 @@ internal class AgentActionDispatcher {
                 AgentActionStepStatus.CONFIRMATION_REQUIRED -> "Waiting for separate user confirmation"
                 else -> stepStatus.name
             }
-            onStepUpdate(AgentActionStep(action.id, index, action.tool, stepStatus, safeSummary))
+            onStepUpdate(plannedStep.toActionStep(index, stepStatus, safeSummary))
 
             if (!successful || editorHandoff || confirmationHandoff) {
                 stopReason = when {
@@ -138,22 +174,32 @@ internal class AgentActionDispatcher {
                     confirmationHandoff -> "Not run while separate confirmation is pending"
                     else -> "Not run after earlier failure"
                 }
-                actions.drop(index + 1).forEachIndexed { offset, pending ->
-                    onStepUpdate(
-                        AgentActionStep(
-                            pending.id,
-                            index + offset + 1,
-                            pending.tool,
-                            AgentActionStepStatus.SKIPPED,
-                            skippedReason,
-                        ),
-                    )
+                validatedSteps.drop(index + 1).forEachIndexed { offset, pending ->
+                    onStepUpdate(pending.toActionStep(index + offset + 1, AgentActionStepStatus.SKIPPED, skippedReason))
                 }
                 break
             }
         }
         return AgentActionBatchResult(results, stopReason, stoppedActionId)
     }
+
+    private fun ValidatedAgentTaskStep.toActionStep(
+        sequence: Int,
+        status: AgentActionStepStatus,
+        summary: String,
+    ) = AgentActionStep(
+        actionId = stepId,
+        sequence = sequence,
+        tool = capability.tool,
+        status = status,
+        summary = summary,
+        dependsOnActionIds = dependsOnStepIds,
+        riskTier = riskTier.name,
+        requiredPreconditions = requiredPreconditions.map { it.name },
+        postcondition = postcondition,
+        idempotencyKey = idempotencyKey,
+        argumentsSha256 = argumentsSha256,
+    )
 
     private val specialistRouter = AgentSpecialistRouter()
 

@@ -17,6 +17,12 @@ data class AgentActionStep(
     val tool: String,
     val status: AgentActionStepStatus = AgentActionStepStatus.PENDING,
     val summary: String = "",
+    val dependsOnActionIds: List<String> = emptyList(),
+    val riskTier: String = "UNKNOWN",
+    val requiredPreconditions: List<String> = emptyList(),
+    val postcondition: String = "",
+    val idempotencyKey: String = actionId,
+    val argumentsSha256: String? = null,
 )
 
 internal data class AgentActionOutcomeLedger(
@@ -118,7 +124,7 @@ internal data class AgentActionOutcomeLedger(
         }
     }
 
-    fun encode(): String = PREFIX_V2 + JsonObject().apply {
+    fun encode(): String = PREFIX_V3 + JsonObject().apply {
         addProperty("successful", successfulCount)
         addProperty("failed", failedCount)
         add("failed_tools", JsonArray().apply { failedTools.forEach(::add) })
@@ -130,6 +136,14 @@ internal data class AgentActionOutcomeLedger(
                     addProperty("tool", step.tool)
                     addProperty("status", step.status.name)
                     addProperty("summary", step.summary)
+                    add("depends_on", JsonArray().apply { step.dependsOnActionIds.take(MAX_STEPS).forEach(::add) })
+                    addProperty("risk_tier", step.riskTier.take(MAX_LABEL_LENGTH))
+                    add("required_preconditions", JsonArray().apply {
+                        step.requiredPreconditions.take(MAX_PRECONDITIONS).forEach { add(it.take(MAX_LABEL_LENGTH)) }
+                    })
+                    addProperty("postcondition", step.postcondition.take(MAX_POSTCONDITION))
+                    addProperty("idempotency_key", step.idempotencyKey.take(MAX_ID_LENGTH))
+                    addProperty("arguments_sha256", step.argumentsSha256?.takeIf { it.matches(SHA256) })
                 })
             }
         })
@@ -145,10 +159,16 @@ internal data class AgentActionOutcomeLedger(
     companion object {
         private const val PREFIX_V1 = "AURA_AGENT_OUTCOMES_V1:"
         private const val PREFIX_V2 = "AURA_AGENT_OUTCOMES_V2:"
+        private const val PREFIX_V3 = "AURA_AGENT_OUTCOMES_V3:"
         private const val MAX_FAILED_TOOLS = 12
         private const val MAX_OUTCOMES = 10_000
         private const val MAX_STEPS = 40
         private const val MAX_STEP_SUMMARY = 120
+        private const val MAX_LABEL_LENGTH = 48
+        private const val MAX_PRECONDITIONS = 8
+        private const val MAX_POSTCONDITION = 240
+        private const val MAX_ID_LENGTH = 80
+        private val SHA256 = Regex("[a-f0-9]{64}")
         private val TOOL_NAME = Regex("[A-Za-z0-9_]{1,48}")
         private val SUCCESS_STATUSES = setOf(
             AgentActionStepStatus.SUCCEEDED,
@@ -158,6 +178,7 @@ internal data class AgentActionOutcomeLedger(
 
         fun decode(value: String?): AgentActionOutcomeLedger? {
             val payload = when {
+                value?.startsWith(PREFIX_V3) == true -> value.removePrefix(PREFIX_V3)
                 value?.startsWith(PREFIX_V2) == true -> value.removePrefix(PREFIX_V2)
                 value?.startsWith(PREFIX_V1) == true -> value.removePrefix(PREFIX_V1)
                 else -> return null
@@ -182,6 +203,28 @@ internal data class AgentActionOutcomeLedger(
                             tool = tool,
                             status = status,
                             summary = step.get("summary")?.asString.orEmpty().take(MAX_STEP_SUMMARY),
+                            dependsOnActionIds = step.getAsJsonArray("depends_on")
+                                ?.mapNotNull { item ->
+                                    item.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                                }
+                                .orEmpty().distinct().take(MAX_STEPS).map { it.take(MAX_ID_LENGTH) },
+                            riskTier = step.get("risk_tier")
+                                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                                ?.asString?.take(MAX_LABEL_LENGTH) ?: "UNKNOWN",
+                            requiredPreconditions = step.getAsJsonArray("required_preconditions")
+                                ?.mapNotNull { item ->
+                                    item.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                                }
+                                .orEmpty().distinct().take(MAX_PRECONDITIONS).map { it.take(MAX_LABEL_LENGTH) },
+                            postcondition = step.get("postcondition")
+                                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                                ?.asString.orEmpty().take(MAX_POSTCONDITION),
+                            idempotencyKey = step.get("idempotency_key")
+                                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                                ?.asString?.take(MAX_ID_LENGTH)?.takeIf(String::isNotBlank) ?: id.take(MAX_ID_LENGTH),
+                            argumentsSha256 = step.get("arguments_sha256")
+                                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                                ?.asString?.takeIf { it.matches(SHA256) },
                         )
                     }.getOrNull()
                 }.orEmpty().takeLast(MAX_STEPS)

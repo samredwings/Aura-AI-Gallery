@@ -216,6 +216,34 @@ class AgentActionDispatcherTest {
     }
 
     @Test
+    fun invalid_later_step_rejects_the_whole_plan_before_the_first_worker_runs() = runBlocking {
+        var refreshCalls = 0
+        val steps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
+        val result = AgentActionDispatcher().execute(
+            listOf(
+                action("refresh_library"),
+                action("search_media", mapOf("query" to "beach", "unexpected" to "value")),
+            ),
+            AgentActionDispatchContext(
+                callbacks = AgentActionCallbacks(refreshLibrary = { refreshCalls++ }),
+            ),
+            onStepUpdate = steps::add,
+        )
+
+        assertEquals(AgentActionStopReason.FAILED, result.stopReason)
+        assertEquals("action-search_media", result.stoppedActionId)
+        assertEquals(0, refreshCalls)
+        assertEquals(
+            listOf(
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.SKIPPED,
+                ai.sakana.aura.gallery.data.operation.AgentActionStepStatus.FAILED,
+            ),
+            steps.map { it.status },
+        )
+        assertFalse(result.results.single().second.contains("content://"))
+    }
+
+    @Test
     fun actionPlanStopsAtFirstFailureAndMarksLaterStepsSkipped() = runBlocking {
         var refreshCalls = 0
         val steps = mutableListOf<ai.sakana.aura.gallery.data.operation.AgentActionStep>()
