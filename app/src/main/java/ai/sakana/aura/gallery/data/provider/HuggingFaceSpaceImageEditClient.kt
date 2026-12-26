@@ -72,7 +72,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
     private suspend fun loadContract(token: String): SpaceEndpointContract {
         val request = Request.Builder()
             .url(spaceUrl("gradio_api/info"))
-            .header("X-HF-Authorization", "Bearer $token")
+            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
             .header("Accept", "application/json")
             .get()
             .build()
@@ -97,7 +97,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
             .build()
         val request = Request.Builder()
             .url(spaceUrl("gradio_api/upload"))
-            .header("X-HF-Authorization", "Bearer $token")
+            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
             .header("Accept", "application/json")
             .post(body)
             .build()
@@ -148,7 +148,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
     ): String {
         val request = Request.Builder()
             .url(spaceUrl("gradio_api/call/v2/$endpoint"))
-            .header("X-HF-Authorization", "Bearer $token")
+            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
             .header("Accept", "application/json")
             .post(arguments.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
@@ -174,7 +174,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
     ): String {
         val request = Request.Builder()
             .url(spaceUrl("gradio_api/call/$endpoint/$eventId"))
-            .header("X-HF-Authorization", "Bearer $token")
+            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
             .header("Accept", "text/event-stream")
             .get()
             .build()
@@ -220,7 +220,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
     private suspend fun downloadImage(token: String, resultUrl: String): GeneratedImagePayload {
         val request = Request.Builder()
             .url(resultUrl)
-            .header("X-HF-Authorization", "Bearer $token")
+            .header("X-HF-Authorization", requireNotNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, token)))
             .header("Accept", "image/png, image/jpeg, image/webp")
             .get()
             .build()
@@ -255,7 +255,7 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
             413 -> "The selected photo is too large for this Space."
             429 -> "The Hugging Face Space or your ZeroGPU quota is rate-limited. Try again later."
             503 -> "The Hugging Face Space is loading or temporarily unavailable. Try again shortly."
-            else -> "Hugging Face $operation failed (HTTP \${response.code})."
+            else -> "Hugging Face $operation failed (HTTP ${response.code})."
         }
         throw IOException(detail)
     }
@@ -412,7 +412,7 @@ internal object HuggingFaceSpaceContract {
             }
             val namedPromptIndexes = textIndexes.filter { index ->
                 val parameter = inputs.optJSONObject(index) ?: return@filter false
-                val identity = "\${parameter.optString("label")} \${parameter.optString("parameter_name")}".lowercase()
+                val identity = "${parameter.optString("label")} ${parameter.optString("parameter_name")}".lowercase()
                 identity.contains("prompt") || identity.contains("instruction")
             }
             val promptIndex = when {
@@ -433,7 +433,8 @@ internal object HuggingFaceSpaceContract {
             val parameters = mutableListOf<SpaceParameter>()
             var compatible = true
             for (index in 0 until inputs.length()) {
-                val parameter = inputs.optJSONObject(index) ?: run {
+                val parameter = inputs.optJSONObject(index)
+                if (parameter == null) {
                     compatible = false
                     break
                 }

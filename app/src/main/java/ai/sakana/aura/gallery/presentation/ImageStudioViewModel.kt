@@ -21,6 +21,7 @@ import ai.sakana.aura.gallery.data.provider.HuggingFaceCredentialStore
 import ai.sakana.aura.gallery.data.provider.HuggingFaceImageClient
 import ai.sakana.aura.gallery.data.provider.HuggingFaceVideoClient
 import ai.sakana.aura.gallery.data.provider.HuggingFaceSpaceImageEditClient
+import ai.sakana.aura.gallery.data.provider.HuggingFaceSpaceContract
 import ai.sakana.aura.gallery.domain.provider.HuggingFaceImageRules
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -292,7 +293,7 @@ class ImageStudioViewModel @Inject constructor(
                                 versionContentUri = requireNotNull(savedUri).toString(),
                                 operation = OPERATION_IMAGE_TO_IMAGE,
                                 prompt = prompt.trim().take(2_000),
-                                modelId = "hf-space:AST-1320/Qwen-2511-Plus-Flux.2-klein-BF16",
+                                modelId = "hf-space:${HuggingFaceSpaceContract.SPACE_ID}",
                                 createdAtEpochMillis = System.currentTimeMillis(),
                             ),
                         )
@@ -311,7 +312,7 @@ class ImageStudioViewModel @Inject constructor(
                     error = null,
                     savedUri = savedUri.toString(),
                     savedIsVideo = false,
-                    status = "Edited \${payload.width}×\${payload.height} image saved as a new gallery version. The source photo is unchanged.",
+                    status = "Edited ${payload.width}×${payload.height} image saved as a new gallery version. The source photo is unchanged.",
                 )
             } catch (cancelled: CancellationException) {
                 operationJobStore.cancel(operationJobId, "Hugging Face photo edit cancelled")
@@ -514,7 +515,7 @@ class ImageStudioViewModel @Inject constructor(
         } ?: error("Aura couldn't open the selected source image.")
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected source image dimensions could not be read." }
         require(bounds.outWidth.toLong() * bounds.outHeight.toLong() <= MAX_SOURCE_PIXELS) {
-            "Choose a source image up to 24 megapixels for image-to-video generation."
+            "Choose a source image up to 24 megapixels for cloud image processing."
         }
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_SOURCE_EDGE) sample *= 2
@@ -533,7 +534,7 @@ class ImageStudioViewModel @Inject constructor(
         return try {
             ByteArrayOutputStream().use { output ->
                 check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) { "Aura couldn't prepare the selected source image." }
-                output.toByteArray().also { bytes -> require(bytes.isNotEmpty() && bytes.size <= MAX_VIDEO_SOURCE_BYTES) { "The prepared source image exceeds the 12 MB upload limit." } }
+                output.toByteArray().also { bytes -> require(bytes.isNotEmpty() && bytes.size <= MAX_SOURCE_UPLOAD_BYTES) { "The prepared source image exceeds the 12 MB upload limit." } }
             }
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
@@ -595,6 +596,6 @@ class ImageStudioViewModel @Inject constructor(
         const val OPERATION_IMAGE_TO_IMAGE = "IMAGE_TO_IMAGE"
         const val MAX_SOURCE_EDGE = 2_048
         const val MAX_SOURCE_PIXELS = 24_000_000L
-        const val MAX_VIDEO_SOURCE_BYTES = 12 * 1024 * 1024
+        const val MAX_SOURCE_UPLOAD_BYTES = 12 * 1024 * 1024
     }
 }

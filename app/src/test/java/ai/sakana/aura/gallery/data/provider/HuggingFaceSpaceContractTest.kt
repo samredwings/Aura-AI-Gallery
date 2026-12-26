@@ -19,7 +19,7 @@ class HuggingFaceSpaceContractTest {
         assertNull(HuggingFaceSpaceContract.authorizationHeader("huggingface.co", "hf_test_token_123"))
         assertNull(HuggingFaceSpaceContract.authorizationHeader("evil.hf.space", "hf_test_token_123"))
         assertNull(HuggingFaceSpaceContract.authorizationHeader(
-            "\${HuggingFaceSpaceContract.SPACE_HOST}.attacker.example",
+            "${HuggingFaceSpaceContract.SPACE_HOST}.attacker.example",
             "hf_test_token_123",
         ))
         assertNull(HuggingFaceSpaceContract.authorizationHeader(HuggingFaceSpaceContract.SPACE_HOST, null))
@@ -28,17 +28,17 @@ class HuggingFaceSpaceContractTest {
     @Test
     fun acceptsOnlyTheExactHttpsSpaceOriginForResultImages() {
         assertTrue(HuggingFaceSpaceContract.isTrustedResultUrl(
-            "\${HuggingFaceSpaceContract.BASE_URL}/gradio_api/file=/tmp/image.png"
+            "${HuggingFaceSpaceContract.BASE_URL}/gradio_api/file=/tmp/image.png"
         ))
         assertFalse(HuggingFaceSpaceContract.isTrustedResultUrl(
-            "http://\${HuggingFaceSpaceContract.SPACE_HOST}/image.png"
+            "http://${HuggingFaceSpaceContract.SPACE_HOST}/image.png"
         ))
         assertFalse(HuggingFaceSpaceContract.isTrustedResultUrl("https://attacker.example/image.png"))
         assertFalse(HuggingFaceSpaceContract.isTrustedResultUrl(
-            "https://\${HuggingFaceSpaceContract.SPACE_HOST}.attacker.example/image.png"
+            "https://${HuggingFaceSpaceContract.SPACE_HOST}.attacker.example/image.png"
         ))
         assertFalse(HuggingFaceSpaceContract.isTrustedResultUrl(
-            "https://user:password@\${HuggingFaceSpaceContract.SPACE_HOST}/image.png"
+            "https://user:password@${HuggingFaceSpaceContract.SPACE_HOST}/image.png"
         ))
     }
 
