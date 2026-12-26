@@ -31,6 +31,13 @@ class WorkflowActionPinTest(unittest.TestCase):
         self.assertIn("group: ${{ github.workflow }}-${{ github.ref }}", text)
         self.assertIn("cancel-in-progress: true", text)
 
+    def test_android_instrumentation_matrix_covers_api_33_34_and_36(self):
+        text = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            text,
+            r"matrix:\\s*\\n\\s*api-level:\\s*\\[33, 34, 36\\]",
+        )
+
     def test_release_write_permission_is_job_scoped(self):
         text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn("permissions:\n  contents: read", text)
