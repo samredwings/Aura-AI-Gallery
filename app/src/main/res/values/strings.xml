@@ -42,4 +42,11 @@
     <string name="crash_recovery_title">Aura restarted</string>
     <string name="crash_recovery_message">Aura closed unexpectedly last time. Your original photos and videos were not changed. The app has restarted safely; please try the action again.</string>
     <string name="action_continue">Continue</string>
+
+    <string name="agent_quick_actions_title">AURA / QUICK ACTIONS</string>
+    <string name="agent_quick_edit_photo_subtitle">Open this photo in the editor</string>
+    <string name="agent_quick_view_media_subtitle">Inspect details for this media</string>
+    <string name="agent_quick_open_photo_subtitle">Continue with this photo as the current image</string>
+    <string name="agent_quick_open_attachments_subtitle">Attach %1$d selected items to your conversation</string>
+
 </resources>
