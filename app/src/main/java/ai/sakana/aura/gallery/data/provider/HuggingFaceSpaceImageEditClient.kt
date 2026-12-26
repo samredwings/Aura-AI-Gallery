@@ -426,7 +426,7 @@ internal object HuggingFaceSpaceContract {
                 val output = outputs.optJSONObject(index) ?: return@filter false
                 val component = output.optString("component").lowercase()
                 val type = output.optJSONObject("type")?.optString("type").orEmpty().lowercase()
-                component == "image" || component == "gallery" || type == "filepath"
+                component == "image" || component == "gallery" || (type == "filepath" && component.contains("image"))
             }
             if (imageOutputs.isEmpty()) continue
 
