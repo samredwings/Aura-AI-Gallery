@@ -49,8 +49,8 @@ class MediaPermissionRuntimeInstrumentationTest {
 
     /**
      * Invoked by the host controller once for each permission state. The controller
-     * returns only after each instrumentation process exits, then changes grants via
-     * adb shell pm grant/revoke before launching the next invocation.
+     * returns only after each instrumentation process exits, then changes PackageManager
+     * permission state from the host before launching the next invocation.
      */
     @Test
     fun hostConfiguredGrantStateMatchesPolicy() {
