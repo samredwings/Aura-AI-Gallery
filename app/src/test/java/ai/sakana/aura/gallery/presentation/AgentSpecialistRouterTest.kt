@@ -29,6 +29,30 @@ class AgentSpecialistRouterTest {
     }
 
     @Test
+    fun photoEditingSpecialistPassesTheNaturalLanguageRegionEditPromptIntoExistingInpaintingEditor() = runBlocking {
+        val photo = mediaItem(11, "portrait.jpg")
+        var openedPrompt: String? = null
+        var openedUri: String? = null
+        val result = AgentSpecialistRouter().execute(
+            action("open_ai_erase"),
+            AgentToolRequest.OpenAiErase("portrait", "Change the dress to black", null),
+            "Change the dress to black",
+            AgentActionDispatchContext(
+                visibleItems = listOf(photo),
+                latestVisibleItems = listOf(photo),
+                callbacks = AgentActionCallbacks(
+                    markEditJobEditorOpened = { _, uri -> openedUri = uri; true },
+                    openAiErase = { _, item, prompt -> openedUri = item.contentUri; openedPrompt = prompt },
+                ),
+            ),
+        )
+
+        assertEquals(photo.contentUri, openedUri)
+        assertEquals("Change the dress to black", openedPrompt)
+        assertTrue(result.contains("AI inpainting"))
+    }
+
+    @Test
     fun libraryIntelligenceSpecialistRunsOnlyForTheVisibleLibrary() = runBlocking {
         val photo = mediaItem(1, "library.jpg")
         var analyzed: List<MediaItem> = emptyList()
