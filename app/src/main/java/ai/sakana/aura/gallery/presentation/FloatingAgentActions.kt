@@ -12,7 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -53,13 +54,15 @@ import ai.sakana.aura.gallery.R
 import ai.sakana.aura.gallery.design.AuraTokens
 import kotlin.math.roundToInt
 
-/** Draggable, gently animated Agent orb with a distinct active/thinking aura. */
+/** Draggable, gently animated Agent orb with tap and long-press actions. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FloatingAgentActions(
     state: LocalAgentUiState,
     onOpenAgent: () -> Unit,
     modifier: Modifier = Modifier,
     selectionCount: Int = 0,
+    onLongPress: () -> Unit = {},
 ) {
     val description = stringResource(R.string.agent_open_workspace)
     val active = state.isThinking || state.isGeneratingResponse || state.isLoadingModel ||
@@ -137,11 +140,13 @@ internal fun FloatingAgentActions(
                         },
                     )
                 }
-                .clickable(
+                .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     role = Role.Button,
                     onClick = onOpenAgent,
+                    onLongClickLabel = stringResource(R.string.agent_open_actions),
+                    onLongClick = onLongPress,
                 )
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
