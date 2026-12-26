@@ -27,6 +27,13 @@ class AuraAgentToolProviderTest {
     }
 
     @Test
+    fun existingAiEraseToolIsTheGenericMaskedInpaintingEntryPoint() {
+        val definition = AuraAgentToolDefinitions.all.single { it.name == "open_ai_erase" }
+        assertTrue(definition.description.contains("masked AI inpainting"))
+        assertTrue(definition.description.contains("region edits"))
+    }
+
+    @Test
     fun publishedToolSchemasMatchRuntimeNavigationAndWebSearchBounds() {
         val descriptions = AuraAgentToolDefinitions.all.map { JsonParser.parseString(it.toOpenApiJsonString()).asJsonObject }
         val navigate = descriptions.single { it.get("name").asString == "navigate" }
