@@ -1,4 +1,16 @@
-lve().parents[1]
+#!/usr/bin/env python3
+"""Regression tests for host-driven Android media permission instrumentation."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER = ROOT / "tools/run-media-permission-instrumentation.sh"
 INSTRUMENTATION_TEST = ROOT / (
     "app/src/androidTest/java/ai/sakana/aura/gallery/platform/"
@@ -150,6 +162,12 @@ class MediaPermissionInstrumentationContractTest(unittest.TestCase):
         arm64_block = source[arm64_build:emulator]
         self.assertIn("retention-days: 14", universal_block)
         self.assertIn("retention-days: 14", arm64_block)
+
+    def test_controller_targets_permission_changes_to_active_user_and_requires_junit_success(self):
+        source = CONTROLLER.read_text(encoding="utf-8")
+        self.assertIn('pm grant --user "$ANDROID_USER_ID"', source)
+        self.assertIn('pm revoke --user "$ANDROID_USER_ID"', source)
+        self.assertIn("OK (1 test)", source)
 
     def test_controller_reinstalls_app_and_test_runner_before_instrumentation(self):
         source = CONTROLLER.read_text(encoding="utf-8")
