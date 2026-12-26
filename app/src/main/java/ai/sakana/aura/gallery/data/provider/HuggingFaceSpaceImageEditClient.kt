@@ -48,10 +48,11 @@ internal object HuggingFaceSpaceTargets {
 }
 
 /**
- * Direct Gradio client for Aura's pinned Hugging Face image Spaces.
+ * Direct Gradio client for Aura's configured Hugging Face image Spaces.
  *
- * The API contract is discovered from /gradio_api/info on each run. Aura does not guess
- * endpoint names or parameter order, and it rejects ambiguous/changed schemas before upload.
+ * Each request cross-checks /gradio_api/info against /config and rejects changed or ambiguous
+ * endpoint dependencies before uploading a photo. This runtime schema guard is separate from
+ * the upstream repository revision pin, which must only be updated after source review.
  */
 @Singleton
 class HuggingFaceSpaceImageEditClient @Inject constructor(
@@ -155,20 +156,38 @@ class HuggingFaceSpaceImageEditClient @Inject constructor(
         target: HuggingFaceSpaceTarget,
         token: String,
     ): SpaceEndpointContract {
-        val request = Request.Builder()
+        // Discover the endpoint contract, then independently verify the Gradio app config.
+        // Both checks run before upload so a renamed/reordered component cannot receive a photo.
+        val infoRequest = Request.Builder()
             .url(spaceUrl(target, "gradio_api/info"))
             .header("X-HF-Authorization", authorizationHeader(target, token))
             .header("Accept", "application/json")
             .get()
             .build()
-        val json = executeCancellable(safeClient.newCall(request).withTimeout(API_TIMEOUT_MS)) { response ->
+        val info = executeCancellable(safeClient.newCall(infoRequest).withTimeout(API_TIMEOUT_MS)) { response ->
             requireSuccessful(response, "API schema")
             JSONObject(readBounded(
                 response.body?.byteStream() ?: throw IOException("The Space returned an empty API schema."),
                 MAX_JSON_BYTES,
             ).toString(Charsets.UTF_8))
         }
-        return HuggingFaceSpaceContract.fromInfo(json)
+        val contract = HuggingFaceSpaceContract.fromInfo(info)
+
+        val configRequest = Request.Builder()
+            .url(spaceUrl(target, "config"))
+            .header("X-HF-Authorization", authorizationHeader(target, token))
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val config = executeCancellable(safeClient.newCall(configRequest).withTimeout(API_TIMEOUT_MS)) { response ->
+            requireSuccessful(response, "Space configuration")
+            JSONObject(readBounded(
+                response.body?.byteStream() ?: throw IOException("The Space returned an empty configuration."),
+                MAX_JSON_BYTES,
+            ).toString(Charsets.UTF_8))
+        }
+        HuggingFaceSpaceContract.validateConfig(config, target.spaceId, contract)
+        return contract
     }
 
     private suspend fun uploadImage(
@@ -509,6 +528,7 @@ internal data class SpaceEndpointContract(
     val endpoint: String,
     val parameters: List<SpaceParameter>,
     val imageOutputIndexes: List<Int>,
+    val outputCount: Int,
 )
 
 internal object HuggingFaceSpaceContract {
@@ -613,7 +633,7 @@ internal object HuggingFaceSpaceContract {
                     }
                 }
             }
-            if (compatible) candidates += SpaceEndpointContract(endpoint, parameters, imageOutputs)
+            if (compatible) candidates += SpaceEndpointContract(endpoint, parameters, imageOutputs, outputs.length())
         }
 
         return when (candidates.size) {
@@ -625,6 +645,79 @@ internal object HuggingFaceSpaceContract {
             else -> throw IOException(
                 "The Space publishes multiple photo-edit APIs. Aura stopped to avoid calling the wrong model endpoint."
             )
+        }
+    }
+
+    /**
+     * Cross-check Gradio's UI dependency graph against the separately published API schema.
+     * The selected endpoint must map to exactly one dependency with the same ordered inputs
+     * and outputs. Missing, reordered, or type-changed controls stop the request before upload.
+     */
+    fun validateConfig(
+        config: JSONObject,
+        expectedSpaceId: String,
+        contract: SpaceEndpointContract,
+    ) {
+        if (config.optString("space_id") != expectedSpaceId) {
+            throw IOException("The Hugging Face Space identity did not match the configured Space.")
+        }
+        if (config.optString("api_prefix") != "/gradio_api") {
+            throw IOException("The Space Gradio API prefix changed. Review the new deployment before using it.")
+        }
+
+        val components = config.optJSONArray("components")
+            ?: throw IOException("The Space configuration did not publish its component schema.")
+        val componentsById = HashMap<Int, JSONObject>()
+        for (index in 0 until components.length()) {
+            val component = components.optJSONObject(index) ?: continue
+            val id = component.optInt("id", -1)
+            if (id >= 0 && componentsById.put(id, component) != null) {
+                throw IOException("The Space configuration contained duplicate component IDs.")
+            }
+        }
+
+        val dependencies = config.optJSONArray("dependencies")
+            ?: throw IOException("The Space configuration did not publish its API dependencies.")
+        val selectedDependencies = (0 until dependencies.length())
+            .mapNotNull { dependencies.optJSONObject(it) }
+            .filter { dependency ->
+                dependency.optString("api_name").removePrefix("/").trim('/') == contract.endpoint
+            }
+        if (selectedDependencies.size != 1) {
+            throw IOException("The Space API endpoint was missing or ambiguous in its configuration.")
+        }
+        val dependency = selectedDependencies.single()
+        val inputs = dependency.optJSONArray("inputs")
+            ?: throw IOException("The Space endpoint input list is missing.")
+        val outputs = dependency.optJSONArray("outputs")
+            ?: throw IOException("The Space endpoint output list is missing.")
+        if (inputs.length() != contract.parameters.size || outputs.length() != contract.outputCount) {
+            throw IOException("The Space endpoint input/output count changed. Review the deployment before using it.")
+        }
+
+        contract.parameters.forEachIndexed { index, parameter ->
+            val componentId = inputs.optInt(index, -1)
+            val component = componentsById[componentId]
+                ?: throw IOException("The Space endpoint references a missing input component.")
+            val type = component.optString("type").lowercase()
+            val compatible = when (parameter.kind) {
+                SpaceParameterKind.IMAGE -> type == "image" || type == "imageeditor"
+                SpaceParameterKind.PROMPT -> type == "textbox" || type == "textarea" || type == "text_area"
+                SpaceParameterKind.DEFAULT -> type.isNotBlank()
+            }
+            if (!compatible) {
+                throw IOException("The Space endpoint input order or component type changed at ${parameter.name}.")
+            }
+        }
+
+        contract.imageOutputIndexes.forEach { index ->
+            val componentId = outputs.optInt(index, -1)
+            val component = componentsById[componentId]
+                ?: throw IOException("The Space endpoint references a missing image output component.")
+            val type = component.optString("type").lowercase()
+            if (type != "image" && type != "gallery") {
+                throw IOException("The Space image output component type changed.")
+            }
         }
     }
 

@@ -103,6 +103,100 @@ class HuggingFaceSpaceContractTest {
     }
 
     @Test
+    fun validatesNoctQGradioConfigAgainstOrderedApiContract() {
+        val info = JSONObject(
+            """
+            {
+              "named_endpoints": {
+                "/generate": {
+                  "parameters": [
+                    {"parameter_name":"prompt","component":"Textbox","type":{"type":"string"}},
+                    {"parameter_name":"negative_prompt","component":"Textbox","type":{"type":"string"},"parameter_has_default":true,"parameter_default":"model default"},
+                    {"parameter_name":"size","component":"Dropdown","type":{"type":"string"},"parameter_has_default":true,"parameter_default":"Square · 1024 × 1024"},
+                    {"parameter_name":"steps","component":"Slider","type":{"type":"number"},"parameter_has_default":true,"parameter_default":25},
+                    {"parameter_name":"guidance","component":"Slider","type":{"type":"number"},"parameter_has_default":true,"parameter_default":3.0},
+                    {"parameter_name":"seed","component":"Number","type":{"type":"number"},"parameter_has_default":true,"parameter_default":42},
+                    {"parameter_name":"randomize_seed","component":"Checkbox","type":{"type":"boolean"},"parameter_has_default":true,"parameter_default":true},
+                    {"parameter_name":"reference","component":"Image","type":{"type":"filepath"},"parameter_has_default":true,"parameter_default":null}
+                  ],
+                  "returns": [
+                    {"component":"Image","type":{"type":"filepath"}},
+                    {"component":"File","type":{"type":"filepath"}},
+                    {"component":"Number","type":{"type":"number"}},
+                    {"component":"Textbox","type":{"type":"string"}}
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val contract = HuggingFaceSpaceContract.fromInfo(info)
+        val componentTypes = listOf(
+            "textbox", "textbox", "dropdown", "slider",
+            "slider", "number", "checkbox", "image",
+            "image", "file", "number", "textbox",
+        )
+        val components = org.json.JSONArray()
+        componentTypes.forEachIndexed { index, type ->
+            components.put(JSONObject().put("id", index + 1).put("type", type).put("props", JSONObject()))
+        }
+        val inputs = org.json.JSONArray()
+        (1..8).forEach(inputs::put)
+        val outputs = org.json.JSONArray()
+        (9..12).forEach(outputs::put)
+        val dependency = JSONObject()
+            .put("api_name", "/generate")
+            .put("inputs", inputs)
+            .put("outputs", outputs)
+        val config = JSONObject()
+            .put("space_id", HuggingFaceSpaceTargets.NOCT_Q.spaceId)
+            .put("api_prefix", "/gradio_api")
+            .put("components", components)
+            .put("dependencies", org.json.JSONArray().put(dependency))
+
+        HuggingFaceSpaceContract.validateConfig(config, HuggingFaceSpaceTargets.NOCT_Q.spaceId, contract)
+    }
+
+    @Test
+    fun rejectsChangedSpaceIdentityAndChangedGradioInputOrder() {
+        val contract = SpaceEndpointContract(
+            endpoint = "generate",
+            parameters = listOf(
+                SpaceParameter("prompt", SpaceParameterKind.PROMPT),
+                SpaceParameter("reference", SpaceParameterKind.IMAGE, hasDefault = true),
+            ),
+            imageOutputIndexes = listOf(0),
+            outputCount = 1,
+        )
+        val components = org.json.JSONArray()
+            .put(JSONObject().put("id", 1).put("type", "textbox"))
+            .put(JSONObject().put("id", 2).put("type", "image"))
+            .put(JSONObject().put("id", 3).put("type", "image"))
+        val dependency = JSONObject()
+            .put("api_name", "generate")
+            .put("inputs", org.json.JSONArray().put(1).put(2))
+            .put("outputs", org.json.JSONArray().put(3))
+        val validBase = JSONObject()
+            .put("space_id", HuggingFaceSpaceTargets.NOCT_Q.spaceId)
+            .put("api_prefix", "/gradio_api")
+            .put("components", components)
+            .put("dependencies", org.json.JSONArray().put(dependency))
+        HuggingFaceSpaceContract.validateConfig(validBase, HuggingFaceSpaceTargets.NOCT_Q.spaceId, contract)
+
+        val wrongIdentity = JSONObject(validBase.toString()).put("space_id", "other/space")
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            HuggingFaceSpaceContract.validateConfig(wrongIdentity, HuggingFaceSpaceTargets.NOCT_Q.spaceId, contract)
+        }
+
+        val reordered = JSONObject(validBase.toString())
+        val reorderedDependency = reordered.getJSONArray("dependencies").getJSONObject(0)
+        reorderedDependency.put("inputs", org.json.JSONArray().put(2).put(1))
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            HuggingFaceSpaceContract.validateConfig(reordered, HuggingFaceSpaceTargets.NOCT_Q.spaceId, contract)
+        }
+    }
+
+    @Test
     fun rejectsMalformedEndpointsAndParameterNames() {
         assertTrue(HuggingFaceSpaceContract.isValidEndpointName("generate"))
         assertTrue(HuggingFaceSpaceContract.isValidEndpointName("qwen_edit_2"))
