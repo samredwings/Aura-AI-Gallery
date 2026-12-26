@@ -192,7 +192,7 @@ class ColabSecurityContractTest(unittest.TestCase):
     def test_runtime_cell_reruns_stop_owned_processes_and_bound_tunnel_output(self):
         startup = self.runtime
         bootstrap = self.bootstrap
-        self.assertIn("previous_runtime = globals().get('AURA_BRIDGE_RUNTIME')", bootstrap)
+        self.assertIn('previous_runtime = globals().get("AURA_BRIDGE_RUNTIME")', bootstrap)
         self.assertIn("previous_runtime.shutdown(require_model_stopped=True)", bootstrap)
         self.assertIn('AURA_BRIDGE_SOURCE_REVISION = "e3d6bf6b0283293ab778b4c46da29b8750ae895d"', bootstrap)
         self.assertIn("raw.githubusercontent.com", bootstrap)

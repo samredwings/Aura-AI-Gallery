@@ -157,6 +157,3 @@ def build_pip_overlay_command(
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
         '-c:a', 'copy', '-shortest', '-movflags', '+faststart', output_path,
     ]
-
-
-@app.post('/v1/video/edit')

@@ -563,4 +563,7 @@ def edit_video(
                 mask_image.close()
             except Exception:
                 pass
-# Stop the previous invocation before reusing the local port or loading another model.
+
+
+@app.post('/v1/video/edit')
+
