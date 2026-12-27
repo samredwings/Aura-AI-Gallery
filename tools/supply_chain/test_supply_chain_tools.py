@@ -259,6 +259,15 @@ class SupplyChainPolicyTests(unittest.TestCase):
                 vm.METADATA_SHA256 = original_metadata_hash
                 vm.METADATA_SIZE = original_size
 
+    def test_checked_in_verification_metadata_matches_restore_pins(self):
+        archive = ROOT / "gradle/verification-metadata.xml.gz"
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "verification-metadata.xml"
+            vm.restore(archive, output)
+            restored = output.read_bytes()
+        self.assertEqual(len(restored), vm.METADATA_SIZE)
+        self.assertEqual(__import__("hashlib").sha256(restored).hexdigest(), vm.METADATA_SHA256)
+
 
 if __name__ == "__main__":
     unittest.main()
