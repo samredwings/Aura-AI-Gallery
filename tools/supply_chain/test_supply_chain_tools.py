@@ -163,6 +163,26 @@ class SupplyChainPolicyTests(unittest.TestCase):
         settings_lockfile = ROOT / "settings-gradle.lockfile"
         self.assertTrue(settings_lockfile.is_file(), "Gradle settings lock state must be committed")
 
+    def test_host_android_test_platform_locks_use_patched_netty(self):
+        build = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('name.startsWith("_internal-unified-test-platform-")', build)
+        self.assertIn('useVersion("4.1.137.Final")', build)
+
+        lockfile = ROOT / "app/gradle.lockfile"
+        entries = [
+            line.split("=", 1)
+            for line in lockfile.read_text(encoding="utf-8").splitlines()
+            if line.startswith("io.netty:")
+        ]
+        self.assertEqual(len(entries), 11)
+        for coordinate, configurations in entries:
+            self.assertTrue(coordinate.endswith(":4.1.137.Final"), coordinate)
+            self.assertTrue(
+                all(name.startswith("_internal-unified-test-platform-")
+                    for name in configurations.split(",")),
+                configurations,
+            )
+
     def test_verification_metadata_covers_artifacts_seen_on_ci_runners(self):
         namespace = {"gradle": "https://schema.gradle.org/dependency-verification"}
         with gzip.open(ROOT / "gradle/verification-metadata.xml.gz", "rb") as metadata:
@@ -200,6 +220,17 @@ class SupplyChainPolicyTests(unittest.TestCase):
         for filename, expected_sha256 in required.items():
             with self.subTest(artifact=filename):
                 self.assertEqual(recorded.get(filename), expected_sha256)
+
+        netty_modules = {
+            line.split(":", 2)[1]
+            for line in (ROOT / "app/gradle.lockfile").read_text(encoding="utf-8").splitlines()
+            if line.startswith("io.netty:")
+        }
+        for module in netty_modules:
+            for extension in ("jar", "pom"):
+                artifact = f"{module}-4.1.137.Final.{extension}"
+                with self.subTest(artifact=artifact):
+                    self.assertRegex(recorded.get(artifact, ""), r"^[0-9a-f]{64}$")
 
     def test_verification_metadata_restore_checks_archive_and_payload(self):
         with tempfile.TemporaryDirectory() as directory:

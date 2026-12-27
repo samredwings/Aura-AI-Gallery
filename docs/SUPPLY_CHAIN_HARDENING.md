@@ -8,7 +8,7 @@ Labels: **Finding** = observed in source or a real scanner/build result; **Imple
 
 The AURA-12 controls described below are merged on `main` at `279c326cc26be91660c98c2781c697b60b45fc00`. Supply-chain run #9 passed its exact-SHA policy/evidence tests, strict Gradle dependency verification, CycloneDX generation, license extraction and OSV scan. The Android run #719 also passed on that same commit, including the Room v21 schema gate and API 35/34/36 emulator instrumentation.
 
-The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records remain documented for explicit triage. Gradle dependency locking is now enabled for all app configurations and generated lockfiles are checked in; see the validation note below.
+The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records were confined to host-side Android test-platform configurations. Those configurations now resolve Netty 4.1.137.Final, the patched version for GHSA-c4c3-7fpv-j4q5, and the checked-in app lockfile reflects that resolution. The aggregate SBOM/OSV scan has not yet been rerun for this follow-up change.
 
 ## Repository and toolchain findings
 
@@ -17,13 +17,13 @@ The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 3
 | Gradle wrapper | 8.13 | Compatible with the repository's tested JDK 21 build. |
 | Android Gradle Plugin | 8.13.2 | Current repository declaration. |
 | Kotlin / KSP | 2.3.20 / 2.3.12 | Current repository declarations. |
-| Room | 2.8.5 | Current repository declaration; database schema at this source is v20. |
+| Room | 2.8.5 | Current repository declaration; database schema is v21. |
 | Android SDK | compile/target 36 | Current app configuration. |
 | Native toolchain | NDK 30.0.16248370; CMake 3.22.1 | Explicit app configuration. |
 | Java | JDK 21 in CI; bytecode target 17 | Confirmed by current workflow/build configuration. |
 | Dependency repositories | `google()`, `mavenCentral()`; plugin repos include Gradle Plugin Portal | Repositories are centralized in settings. |
 | Extra R8 source | `com.android.tools:r8:9.1.29` from Google's R8 release Maven URL in `settings.gradle.kts` | Buildscript classpath is outside the standard project dependency graph; it needs explicit artifact verification. |
-| Lockfiles | `app/gradle.lockfile` and `settings-gradle.lockfile` generated on 24 December 2026 | All app configurations are locked; strict Android and CycloneDX validation passed locally. |
+| Lockfiles | `app/gradle.lockfile` and `settings-gradle.lockfile` generated on 24 December 2026; host-side Netty lock entries updated afterward | All app configurations are locked; strict Android and CycloneDX validation passed on the original integration. |
 | Existing Actions controls | `contents: read` at workflow level; release job scopes `contents: write`; third-party actions use full SHA refs | Preserved; new workflow pins all new action references. |
 
 `app/build.gradle.kts` downloads the NCNN archive and the local model assets during build. Those inputs are checked against SHA-256 values in the existing build script. The SFace model URL references a moving `resolve/main` ref, but the checksum causes changed content to fail rather than be silently accepted. This is integrity protection, not publisher identity verification.
@@ -72,7 +72,7 @@ osv-scanner scan --format json -L build/reports/cyclonedx/bom.json \
   > build/reports/osv/current-raw.json
 ```
 
-**Current main-branch aggregate scan after runtime remediation:** 84 package/version vulnerability records, 42 unique advisory IDs; severity records: 2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW. The two CRITICAL records remain GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` versions 4.1.93.Final and 4.1.110.Final. The exact machine-readable report is in the workflow artifact; read it together with this summary.
+**Main-branch aggregate scan at the original integration SHA:** 84 package/version vulnerability records, 42 unique advisory IDs; severity records: 2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW. The two CRITICAL records were GHSA-c4c3-7fpv-j4q5 for `io.netty:netty-handler` versions 4.1.93.Final and 4.1.110.Final in host-side Android test-platform configurations. A follow-up resolution rule upgrades Netty across those configurations to 4.1.137.Final and the lockfile records the patched modules. The aggregate scan has not yet been regenerated for this follow-up change; use the original SHA's workflow artifact only as historical evidence.
 
 **Release-runtime fixes applied:** `releaseRuntimeClasspath` now resolves `com.google.guava:guava:33.7.2-android` (instead of 33.5.0-android) and `com.google.protobuf:protobuf-javalite:4.27.5` (instead of 4.26.1). These are the patched releases for CVE-2026-102554 and CVE-2024-7254 respectively. The Guava advisory remains visible in the aggregate SBOM for older `*-jre` versions 32.0.1, 33.2.1 and 33.3.1; the protobuf advisory remains for `protobuf-java` and `protobuf-kotlin` 3.24.4. `dependencyInsight` confirmed those are not the selected Guava/protobuf-javalite coordinates on Aura's release runtime graph. They remain build/test/other-configuration triage, not a claim that the full aggregate SBOM is vulnerability-free.
 
