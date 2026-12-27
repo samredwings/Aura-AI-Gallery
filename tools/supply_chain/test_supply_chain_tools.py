@@ -231,6 +231,10 @@ class SupplyChainPolicyTests(unittest.TestCase):
                 artifact = f"{module}-4.1.137.Final.{extension}"
                 with self.subTest(artifact=artifact):
                     self.assertRegex(recorded.get(artifact, ""), r"^[0-9a-f]{64}$")
+        self.assertEqual(
+            recorded.get("netty-parent-4.1.137.Final.pom"),
+            "27e3f74480fdc4bff6469ab9e9983f4a1e42fa1589a37e13b5ec290e2a913e6b",
+        )
 
     def test_verification_metadata_restore_checks_archive_and_payload(self):
         with tempfile.TemporaryDirectory() as directory:
