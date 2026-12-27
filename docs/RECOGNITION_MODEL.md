@@ -55,7 +55,7 @@ The People screen presents suggested repeated-person groups separately from save
 
 ## 3. Room persistence
 
-The current Room schema is version 13. Personal recognition remains in its existing distinct tables:
+The personal-recognition tables below were introduced by schema v13 and remain separate from Generation Intelligence. The current Room database is version 21; v13 and v14 are historical migration snapshots:
 
 - scene_embeddings — scene model version, source fingerprint, vector bytes and dimensions.
 - detected_faces — media URI, frame timestamp, face index, normalized bounds and face angles.
@@ -64,7 +64,7 @@ The current Room schema is version 13. Personal recognition remains in its exist
 - ai_sets and ai_set_memberships — user-managed visual/scene groups and their media members.
 - recognition_progress — resumable/progress state for library analysis.
 
-The authoritative schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json. The authentic v7, v11, v12 and v13 exports are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; Room v14 adds the separate `generation_character_references` table for user-selected primary/supporting image references; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
+The authoritative current schema is app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/21.json. Historical exports v7 and v11–v14 are retained for migration tests. Room v12 adds `generation_provenance`, `media_relationships`, `generation_characters`, `generation_character_members` and `generation_visual_features`; Room v14 adds the separate `generation_character_references` table for user-selected primary/supporting image references; see [Generation Intelligence](GENERATION_INTELLIGENCE.md).
 
 
 ## 4. Generation Intelligence is a separate pipeline
@@ -75,7 +75,7 @@ The separation is intentional:
 
 - SFace remains for user-reviewed repeated-person suggestions in personal photos. Do not use it as the deciding model for fictional characters whose generated faces may change.
 - MobileNet V3 remains a broad scene/visual feature extractor. It can suggest related visual content, but does not prove the same character or generation family.
-- Generation provenance and typed media relationships are stored separately from personal face identity. The current v12 schema stores metadata, evidence relationships, user-managed fictional character profiles and a versioned visual-feature slot.
+- Generation provenance and typed media relationships are stored separately from personal face identity. The v12 schema introduced metadata, evidence relationships, user-managed fictional character profiles and a versioned visual-feature slot.
 - No dedicated character embedding model, generation metadata parser, automatic character matcher or keyframe-continuity engine is shipped by the v12 foundation.
 
 A future character matcher must be evaluated on labelled face-changed variations, different outfits/angles/styles, unrelated look-alike characters and similar-but-unrelated scenes. Scores are not probabilities until calibrated. Keep suggestions separate from user-confirmed memberships and make corrections reversible.

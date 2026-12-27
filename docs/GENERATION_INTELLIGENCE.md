@@ -82,7 +82,7 @@ Room v12 preserves every v11 table and adds five tables. Room v14 later adds one
 
 Foreign-key deletion behavior is deliberate: deleting a media row removes dependent memberships, features and relationship edges; a provenance parent or character cover is set to null when that parent/cover media is deleted. The generation asset's own provenance row is removed with the asset. The user-facing app must still honor recoverable trash and must not delete files merely because an index row is removed.
 
-Migration `MIGRATION_11_12` is additive. The v7 historical snapshot remains unchanged. The v12 migration snapshot is `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/12.json`; v13 adds the independent Local Agent pending-action table; v14 adds user-selected character reference links. The current Room export is `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/14.json`.
+Migration `MIGRATION_11_12` is additive. The v7 historical snapshot remains unchanged. The Generation Intelligence persistence was introduced in schema v12 and extended in v14 with user-selected character reference links; later Room migrations added unrelated app features. The current Room database is v21, exported at `app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/21.json`. The v12 and v14 exports remain historical migration snapshots.
 
 ### Data minimization
 

@@ -1,6 +1,6 @@
 # Aura AI Gallery — Project Plan
 
-**Plan refreshed:** 20 December 2026
+**Plan refreshed:** 27 December 2026
 **Product:** Android phone gallery, application ID ai.sakana.aura.gallery
 **Source of truth:** the repository's main branch
 **Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
@@ -41,13 +41,13 @@ GitHub's branch inventory was checked on 11 December 2026. main is the only live
 | Local text model runtime | LiteRT-LM 0.20.1 (Qwen3.5 0.8B) |
 | CI JDK | Temurin 21 (Java/Kotlin bytecode target remains 17) |
 
-Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 to read metadata carried by LiteRT-LM 0.19.1; revalidate this compatibility bridge when upgrading the toolchain.
+Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 as a compatibility bridge for LiteRT-LM dependency metadata; revalidate it when upgrading the toolchain.
 
-## Current delivery checkpoint — 20 December 2026
+## Current delivery checkpoint — 27 December 2026
 
-Current source checkpoint: [`73fd446e8c47b9b662bbeb96d7aec14435b26fce`](https://github.com/samredwings/Aura-AI-Gallery/commit/73fd446e8c47b9b662bbeb96d7aec14435b26fce). Android verification run [#674](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/50616139941) was pending for that exact SHA when this plan was refreshed. Latest audit-remediation details and remaining acceptance gates are in [IMPLEMENTATION_STATUS_2026-12-20.md](IMPLEMENTATION_STATUS_2026-12-20.md).
+Current source checkpoint: [`78fa53e3ab0f3f129722b12c547a9fcc97a37f71`](https://github.com/samredwings/Aura-AI-Gallery/commit/78fa53e3ab0f3f129722b12c547a9fcc97a37f71). Android verification run [#989](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52068913095) and supply-chain run [#279](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52068913119) passed on that exact SHA. Physical-device inference, outbound network capture, live provider use and signed release remain distinct acceptance gates.
 
-The current local agent uses Qwen3.5 0.8B with LiteRT-LM 0.20.1. Room schema is v18. ONNX Runtime JNI wrapper names are protected from R8 renaming, and the merged telemetry initializer is removed with a process-start telemetry-disable flag. The release pipeline verifies those requirements against the minified APK and keeps mapping.txt private. Physical-device inference, outbound network capture, live provider use and signed release remain distinct acceptance gates.
+The current local agent uses Qwen3.5 0.8B with LiteRT-LM 0.20.1. Room schema is v21, including the durable operation-job ledger. ONNX Runtime JNI wrapper names are protected from R8 renaming, and the merged telemetry initializer is removed with a process-start telemetry-disable flag. The release pipeline verifies those requirements against the minified APK and keeps mapping.txt private.
 
 ## 3. Architecture and data ownership
 
@@ -64,7 +64,7 @@ Scene similarity and face identity are separate signals. Scene vectors describe 
 
 ## 4. Persistence and schema
 
-The current Room database version is 18. The checked-in schema exports include:
+The current Room database version is 21. The checked-in schema exports include:
 
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/7.json — authentic historical v7 baseline used by migration tests.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/11.json — historical source for the v11→v12 Generation Intelligence migration.
@@ -74,11 +74,14 @@ The current Room database version is 18. The checked-in schema exports include:
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/15.json — historical source for the v15→v16 Agent-memory migration.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/16.json — migration source for v16→v17.
 - app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/17.json — migration source for v17→v18.
-- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/18.json — authoritative current schema.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/18.json — migration source for v18→v19.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/19.json — migration source for v19→v20.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/20.json — migration source for v20→v21.
+- app/schemas/ai.sakana.aura.gallery.data.local.AuraGalleryDatabase/21.json — authoritative current schema.
 
-The current schema contains 20 entities, including the original media/recognition/editing tables, Generation Intelligence persistence, the Local Agent approval queue, user-selected character references and Agent memories. The unused `agent_edit_jobs` table from v15 is absent. Schema v18 separates Aura-only trash state from nullable Android MediaStore trash state while preserving legacy Aura-only recovery items.
+The current schema contains the original media/recognition/editing tables plus Generation Intelligence persistence, the Local Agent approval queue and memories, user-selected character references, durable edit jobs, custom album/membership records and the operation-job ledger. Schema v18 separates Aura-only trash state from nullable Android MediaStore trash state while preserving legacy Aura-only recovery items; v19 restores the edit-job table for the connected Agent workflow, v20 adds custom albums, and v21 adds durable operation history.
 
-The migration chain preserves the historical progression through v18. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local Agent message history, Generation Intelligence tables, durable pending actions, character references, message attachment references and Agent memories. Migration 16→17 drops only the unused `agent_edit_jobs` table. Migration 17→18 adds separate Aura/system trash flags and converts existing `isTrashed` values to Aura-only state without losing recovery entries. Instrumentation coverage includes the historical v7 baseline and the incremental migration chain through v18.
+The migration chain preserves the historical progression through v21. The v7-to-v8 migration includes the SHA-256 and perceptual-hash columns and indices, the edit_history table, video-frame scene metadata and person-cluster schema. Later migrations add recognition progress, media versions/agent skills, local Agent message history, Generation Intelligence tables, durable pending actions, character references, message attachment references and Agent memories. Migration 16→17 drops the unused edit-job table, 17→18 adds separate Aura/system trash flags, 18→19 restores a durable Agent edit-job lifecycle, 19→20 adds custom albums and membership rows, and 20→21 adds the Room-backed operation-job ledger. Instrumentation coverage includes the historical v7 baseline and migration tests through v21.
 Do not hand-edit an exported schema. Generate it with the configured KSP task, inspect the diff, commit the authoritative JSON, and rely on CI's schema-drift check to reject uncommitted generated changes.
 
 ## 5. Current implementation by area
@@ -129,7 +132,7 @@ Local model availability is screened before download and inference using device-
 **Acceptance:** open for model quality, accessibility, security, dependency, performance, memory and install/update reviews.
 
 ### M6 — Generation Intelligence (initial workflow implemented; staged)
-**Implemented:** the Generation Intelligence Room tables introduced in v12 and extended through the current v14 schema, a validated repository, bounded ComfyUI/Automatic1111 metadata import from PNG tEXt/iTXt, prompt fingerprinting without raw prompt retention, explicit metadata-trust confirmation, user-managed fictional-character groups, manually confirmed parent/variation/continuation relationships, primary/supporting reference links, Smart Collections views reachable from Albums and Explore, and bounded user-triggered video keyframe scene-feature indexing.
+**Implemented:** the Generation Intelligence Room tables introduced in v12 and extended in v14, a validated repository, bounded ComfyUI/Automatic1111 metadata import from PNG tEXt/iTXt, prompt fingerprinting without raw prompt retention, explicit metadata-trust confirmation, user-managed fictional-character groups, manually confirmed parent/variation/continuation relationships, primary/supporting reference links, Smart Collections views reachable from Albums and Explore, and bounded user-triggered video keyframe scene-feature indexing.
 **Still open:** more generator formats; direct first-party `AURA_JOB` capture (there is no generation-job API yet); dedicated subject descriptor model; automatic face-changing character matches and relationship proposals; automatic video scene-change/character continuity; richer search/timeline/bulk controls; labelled quality evaluation. The current bounded video index is scene-context extraction only, not character continuity. Do not use personal SFace identity embeddings as fictional-character matching. See [Generation Intelligence](GENERATION_INTELLIGENCE.md) and the [11 December build completion guide](BUILD_COMPLETION_GUIDE_2026-12-11.md).
 **Acceptance:** model/license review, labelled changed-face evaluation, false-merge/false-split metrics, reversible user corrections, privacy/security review and physical-device memory/thermal/performance evidence.
 
@@ -147,13 +150,13 @@ All three jobs passed on that historical source revision:
 - Android API 34 instrumentation.
 - Android API 36 instrumentation.
 
-At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. The current toolchain is JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. Universal and ARM64 debug artifacts are uploaded on pull requests and main pushes with 14-day retention.
+At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. At the 15 December checkpoint below, the toolchain was JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The current 27 December checkpoint is recorded above.
 
-### Latest repository checkpoint (15 December 2026)
+### Historical repository checkpoint (15 December 2026)
 
-GitHub `main` is at merge commit `496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f` from PR #22. Main-push Android run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for that commit was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on its PR head `e02a9fe`, not on the merge commit, so it is not a matching green result for current `main`.
+At that checkpoint, GitHub `main` was at merge commit `496a0ffaea4ca0e00689bd0dacdbfe34675a2b8f` from PR #22. Main-push Android run [#568](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49516662126) for that commit was cancelled. PR #22 run [#565](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/49512092927) passed on its PR head `e02a9fe`, not on the merge commit.
 
-Room is version 18. The v16→v17 migration removes the unused `agent_edit_jobs` table and is covered by `AuraGalleryDatabaseMigrationTest.migration16To17_dropsUnwiredAgentEditJobsAndPreservesGalleryAndAgentMemory`. This update's PR #23 has a pull-request workflow run queued; its exact head must pass before merge. The PR also enables the existing universal and ARM64 debug APK artifacts for pull-request runs with 14-day retention.
+Room was version 18. The v16→v17 migration removes the unused `agent_edit_jobs` table and is covered by `AuraGalleryDatabaseMigrationTest.migration16To17_dropsUnwiredAgentEditJobsAndPreservesGalleryAndAgentMemory`. PR #23 enabled the existing universal and ARM64 debug APK artifacts for pull-request runs with 14-day retention.
 
 ### Local verification
 

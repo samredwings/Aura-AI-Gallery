@@ -19,6 +19,17 @@ dependencyLocking {
     lockAllConfigurations()
 }
 
+configurations.configureEach {
+    if (name.startsWith("_internal-unified-test-platform-")) {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "io.netty") {
+                useVersion("4.1.137.Final")
+                because("Fix GHSA-c4c3-7fpv-j4q5 in host-side Android test-platform dependencies.")
+            }
+        }
+    }
+}
+
 val githubRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toLongOrNull()?.takeIf { it > 0L }
 val resolvedRunNumber = githubRunNumber ?: 1L
 val generatedVersionCode = (resolvedRunNumber.coerceAtMost(Int.MAX_VALUE.toLong() - 1_000L) + 1_000L).toInt()
