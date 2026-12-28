@@ -1,6 +1,6 @@
 # Aura AI Gallery — Project Plan
 
-**Plan refreshed:** 27 December 2026
+**Plan refreshed:** 29 December 2026
 **Product:** Android phone gallery, application ID ai.sakana.aura.gallery
 **Source of truth:** the repository's main branch
 **Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
@@ -43,9 +43,15 @@ Use GitHub `main` as the source-of-truth branch. Make changes on a short-lived f
 
 Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 as a compatibility bridge for LiteRT-LM dependency metadata; revalidate it when upgrading the toolchain.
 
-## Current delivery checkpoint — 28 December 2026
+## Current delivery checkpoint — 29 December 2026
 
-Current source checkpoint: [`c12f85449db92da4f8d433a1e4a654af081e6c65`](https://github.com/samredwings/Aura-AI-Gallery/commit/c12f85449db92da4f8d433a1e4a654af081e6c65), the merge commit for PR [#30](https://github.com/samredwings/Aura-AI-Gallery/pull/30). Exact-SHA Android verification run [#52177442064](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442064) and supply-chain run [#52177442132](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442132) both passed. Android verification completed the main `verify` job and API 33/34/36 instrumentation; supply-chain CI completed policy/evidence tests, resolved SBOM generation, license extraction and the current OSV scan. The earlier PR #29 dependency-verification failures were resolved in PR #30 by adding the SHA-256 checksum for `io.netty:netty-parent:4.1.137.Final` and a regression assertion. Physical-device inference, outbound network capture, live provider use and signed release remain distinct acceptance gates.
+Current source checkpoint: [`58917fe3d085005f645bc97b9db978df3327fcc5`](https://github.com/samredwings/Aura-AI-Gallery/commit/58917fe3d085005f645bc97b9db978df3327fcc5), merge commit for PR [#31](https://github.com/samredwings/Aura-AI-Gallery/pull/31). Exact-SHA Android verification [run #1000](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52233484215) and supply-chain [run #1000](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52233484345) both passed. Android verification completed the main `verify` job, including API 35 instrumentation, and the API 33, 34 and 36 instrumentation matrix; each API report recorded 93 tests, 0 failures, 0 errors and 1 skipped. Host-side media-permission scenarios passed six states on API 33 and seven on API 34–36.
+
+The supply-chain run generated the resolved CycloneDX SBOM, license map and OSV scan and uploaded `aura-supply-chain-evidence-287`. The normalized aggregate scan records five HIGH package/version findings across two advisories and zero CRITICAL findings. Older protobuf and Guava coordinates remain in resolved configurations and require dependency-path and release-runtime reachability triage; aggregate SBOM presence does not prove the vulnerable artifact ships in the APK.
+
+Universal and ARM64 debug artifacts were uploaded. Minified release APK/AAB packaging and ONNX/JNI/R8 checks passed, but the main-push workflow reported all four stable release-signing secrets missing. Debug APKs therefore use a temporary runner key; the minified release outputs are unsigned validation builds. A signed tag release and certificate verification remain required before store-ready status.
+
+Physical-device performance/memory/thermal trials, interactive permission UX, local Agent/Qwen device inference and recovery, labelled recognition/edit quality, live Hugging Face CLIPSeg and Colab provider behavior, ONNX network capture, accessibility, second-device backup/restore and signed publication remain separate acceptance gates. CLIPSeg is an optional remote mask proposer with explicit upload consent, not an offline segmentation model.
 
 The current local agent uses Qwen3.5 0.8B with LiteRT-LM 0.20.1. Room schema is v21, including the durable operation-job ledger. ONNX Runtime JNI wrapper names are protected from R8 renaming, and the merged telemetry initializer is removed with a process-start telemetry-disable flag. The release pipeline verifies those requirements against the minified APK and keeps mapping.txt private.
 
@@ -150,7 +156,7 @@ All three jobs passed on that historical source revision:
 - Android API 34 instrumentation.
 - Android API 36 instrumentation.
 
-At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. At the 15 December checkpoint below, the toolchain was JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The current 27 December checkpoint is recorded above.
+At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. At the 15 December checkpoint below, the toolchain was JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The current 29 December checkpoint is recorded above.
 
 ### Historical repository checkpoint (15 December 2026)
 
