@@ -1,14 +1,14 @@
 # Supply-chain hardening (AURA-12)
 
-**Original inspection source:** `samredwings/Aura-AI-Gallery` `main` at `29953a6c27807a91d6b4582ae890ca3d8de661e5`, inspected 23 December 2026. This is historical provenance for the initial inventory. The AURA-11/AURA-12 integration is now merged through PR [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) at main SHA `279c326cc26be91660c98c2781c697b60b45fc00`; exact-main Android run [#719](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402161991) and supply-chain run [#9](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/51402162035) both passed.
+**Original inspection source:** `samredwings/Aura-AI-Gallery` `main` at `29953a6c27807a91d6b4582ae890ca3d8de661e5`, inspected 23 December 2026. This is historical provenance for the initial inventory. The AURA-11/AURA-12 integration was initially merged through PR [#27](https://github.com/samredwings/Aura-AI-Gallery/pull/27) at main SHA `279c326cc26be91660c98c2781c697b60b45fc00`; the current main checkpoint is `c12f85449db92da4f8d433a1e4a654af081e6c65` (PR [#30](https://github.com/samredwings/Aura-AI-Gallery/pull/30)). Exact-SHA Android run [#52177442064](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442064) and supply-chain run [#52177442132](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442132) passed.
 
-Labels: **Finding** = observed in source or a real scanner/build result; **Implemented** = script/config/report exists in the proposed integration; **Locally verified** = command was actually run in an isolated checkout; **External/CI pending** = not yet run by GitHub Actions after integration.
+Labels: **Finding** = observed in source or a real scanner/build result; **Implemented** = script/config/report exists in the repository; **Locally verified** = command was actually run in an isolated checkout; **External/CI pending** = a GitHub Actions or external/device acceptance gate has not yet completed.
 
-## Current main integration and verification — 24 December 2026
+## Current main integration and verification — 28 December 2026
 
-The AURA-12 controls described below are merged on `main` at `279c326cc26be91660c98c2781c697b60b45fc00`. Supply-chain run #9 passed its exact-SHA policy/evidence tests, strict Gradle dependency verification, CycloneDX generation, license extraction and OSV scan. The Android run #719 also passed on that same commit, including the Room v21 schema gate and API 35/34/36 emulator instrumentation.
+The AURA-12 controls described below were initially integrated on `main` at `279c326cc26be91660c98c2781c697b60b45fc00` (PR #27). The current main checkpoint is `c12f85449db92da4f8d433a1e4a654af081e6c65` (PR #30). On that exact SHA, Android verification run [#52177442064](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442064) passed the `verify` job and API 33/34/36 instrumentation. Supply-chain run [#52177442132](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442132) passed policy/evidence tooling, resolved CycloneDX generation, license extraction, OSV scanning and evidence upload. Its uploaded evidence artifact is `aura-supply-chain-evidence-285`.
 
-The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records were confined to host-side Android test-platform configurations. Those configurations now resolve Netty 4.1.137.Final, the patched version for GHSA-c4c3-7fpv-j4q5, and the checked-in app lockfile reflects that resolution. The aggregate SBOM/OSV scan has not yet been rerun for this follow-up change.
+The historical aggregate inventory recorded for the initial AURA-11/AURA-12 integration contained 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). That is a historical baseline, not the current main scan. The normalized findings in the exact-main evidence artifact for `c12f854` contain five HIGH package/advisory records across two unique advisories: `com.google.protobuf:protobuf-java@3.24.4` and `protobuf-kotlin@3.24.4` (`GHSA-735f-pc8j-v9w8`, CVE-2024-7254), plus `com.google.guava:guava` versions `32.0.1-jre`, `33.2.1-jre` and `33.3.1-jre` (`GHSA-xxph-c9ww-hj94`, CVE-2026-102554). The earlier critical Netty records do not appear in this current normalized result after the host-side configurations were updated to Netty 4.1.137.Final. These are findings in the aggregate resolved SBOM; they do not establish that each component ships in the APK or is runtime reachable. The selected release runtime remains pinned to Guava `33.7.2-android` and protobuf-javalite `4.27.5`; the older Guava/protobuf coordinates remain visible in other resolved configurations and still require configuration/reachability triage.
 
 ## Repository and toolchain findings
 
@@ -135,9 +135,9 @@ Strict validation on the exact working tree passed `:app:check`, debug/release u
 | OSV scan against exact SBOM | locally executed; findings recorded above; triage open |
 | License-map extraction | locally executed; named/unknown metadata requires review |
 | Gradle SHA-256 verification metadata | generated; strict app checks and strict SBOM task passed locally |
-| Gradle dependency locking | implemented for all app configurations; local strict Android and CycloneDX validation passed; exact-SHA CI pending |
-| Policy/evidence/gfxinfo unit tests | local pass (see integration status report) |
-| GitHub dependency-review and new workflow | implemented in candidate; post-integration Actions run pending |
+| Gradle dependency locking | implemented for all app configurations; strict Android and CycloneDX validation passed in exact-SHA CI on `c12f854` (runs #52177442064 and #52177442132) |
+| Policy/evidence/gfxinfo unit tests | passed in the exact-SHA supply-chain run #52177442132 |
+| GitHub dependency-review and new workflow | push scan and evidence upload passed in run #52177442132; PR-specific dependency delta/review steps are exercised on pull-request events, not by this push run |
 | Signed release, SBOM attestation/provenance | not run; external/release-owner gate |
 
 **No production Android source, Room schema, provider implementation, existing Android workflow or signed-release configuration was edited for AURA-11/AURA-12.**
