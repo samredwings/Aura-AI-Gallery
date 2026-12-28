@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 24 December 2026
+**Last reconciled:** 29 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -14,12 +14,23 @@ This roadmap describes the current Android source, not the historic account bran
 - Build configuration: JDK 21 in CI, Java 17 source/target compatibility, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v21 and LiteRT-LM 0.20.1. The built-in Local Agent model is Qwen3.5 0.8B.
 - CI is not device acceptance. Interactive permission flows, real-device frame/memory/thermal behavior, labelled recognition/edit quality, compatible-device Qwen inference, live Colab and Hugging Face provider behavior, ONNX network capture and signed store-ready publication remain open.
 
-## 24 December 2026 — AURA-11/AURA-12 integration and exact-main verification
+## 29 December 2026 — exact-main verification and release acceptance
+
+- Current source checkpoint: [`58917fe3d085005f645bc97b9db978df3327fcc5`](https://github.com/samredwings/Aura-AI-Gallery/commit/58917fe3d085005f645bc97b9db978df3327fcc5), merge commit for PR [#31](https://github.com/samredwings/Aura-AI-Gallery/pull/31). Android verification [run #1000](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52233484215) and supply-chain [run #1000](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52233484345) both passed on this exact SHA.
+- Android `verify` passed, including API 35 connected instrumentation, and the API 33, 34 and 36 instrumentation jobs all passed. Each API report recorded 93 tests, 0 failures, 0 errors and 1 skipped. The host-side media-permission controller passed six permission states on API 33 and seven states on API 34–36; instrumentation itself reads grants without revoking its own app permissions.
+- Universal and ARM64 debug APK archives were uploaded. The minified release APK/AAB build and ONNX/JNI/R8 checks passed, but the main-push job warned that all four stable signing secrets are absent. Debug artifacts therefore use the temporary runner key and release outputs are unsigned validation builds, not production-signed deliverables. The tag-triggered signed-release workflow remains a separate gate.
+- The exact-SHA supply-chain workflow generated the resolved CycloneDX SBOM, license map and OSV scan; evidence artifact `aura-supply-chain-evidence-287` was uploaded. The normalized aggregate findings contain five HIGH package/version records across two advisories and zero CRITICAL records. The affected protobuf and Guava coordinates remain subject to configuration/dependency-path and release-runtime reachability triage; aggregate SBOM presence alone does not establish APK inclusion.
+- Optional CLIPSeg text-guided mask proposals are implemented with explicit upload consent, bounded/recompressed previews, Keystore-backed token storage, pinned-host response validation and redirect blocking. Live Hugging Face inference and real-photo mask quality are not CI-proven. This is a remote mask proposal, not a local/offline segmentation model.
+- CI is green but is not device acceptance. Physical-device performance/memory/thermal trials, interactive permission flows, Agent/Qwen inference and recovery, labelled recognition/edit quality, live provider behavior, ONNX network capture, accessibility, backup/restore and signed publication remain open. The previous API 35 emulator scroll result is not physical-device evidence.
+- Previous repository-settings inspection (28 December) found no `main` branch protection/ruleset requiring status checks. No settings were changed during this documentation pass; configure required Android and supply-chain checks separately.
+
+
+## Historical snapshot — 24 December 2026 — AURA-11/AURA-12 integration
 
 - Merged PR #27 adds AURA-11 device snapshot/evidence/gfxinfo tooling and AURA-12 strict Gradle dependency verification, resolved CycloneDX SBOM, OSV scanning, license extraction and dependency-delta policy checks. PR #26 supplies the preceding security/media, backup/recovery and CI contract remediation.
 - Android run #719 passed on exact main SHA `279c326cc26be91660c98c2781c697b60b45fc00`: compile/test/lint, Roborazzi baselines, debug/release APK/AAB checks, Room schemas v7/v15/v18/v19/v20/v21, API 35 migration instrumentation and API 34/API 36 instrumentation.
 - Supply-chain run #9 passed on the same SHA, including supply-chain policy/evidence tests, strict Gradle dependency verification, resolved CycloneDX generation, license extraction, OSV scan and evidence upload.
-- The main aggregate OSV inventory contains 84 package/version records (2 critical, 38 high, 40 medium, 4 low). This is not a runtime reachability determination or release clearance. The two critical Netty records and other configuration-specific findings remain subject to dependency-path and packaging triage. Gradle dependency locking is now enabled for all app configurations with generated app/settings lockfiles; strict local Android and CycloneDX validation passed, and exact-SHA GitHub CI is pending.
+- At the historical 24 December integration checkpoint, the aggregate OSV inventory contained 84 package/version records (2 critical, 38 high, 40 medium, 4 low). This is historical baseline data, not the current scan or a runtime reachability determination. See the 29 December checkpoint above for the later exact-main scan and remaining dependency triage.
 - AURA-11 tooling is integrated; physical PERF-01/MEM/permission/Agent/provider/network/accessibility/backup/signing acceptance remains external and open. The historical API 35 emulator scroll benchmark still misses the 95%-within-16-ms gate and cannot substitute for physical-device evidence.
 
 
