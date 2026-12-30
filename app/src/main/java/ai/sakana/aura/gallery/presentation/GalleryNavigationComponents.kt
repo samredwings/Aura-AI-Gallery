@@ -163,3 +163,115 @@ private fun NavItem(label: String, selected: Boolean, icon: ImageVector, onClick
         )
     }
 }
+
+
+@Composable
+internal fun AuraAdaptiveNavigation(
+    selected: Destination,
+    expanded: Boolean,
+    onSelect: (Destination) -> Unit,
+) {
+    val exploreSelected = selected in setOf(
+        Destination.EXPLORE,
+        Destination.AGENT,
+        Destination.PEOPLE,
+        Destination.AI_SETS,
+        Destination.GENERATION,
+        Destination.IMAGE_STUDIO,
+        Destination.OPTIMIZE,
+        Destination.SETTINGS,
+    )
+
+    Column(
+        Modifier
+            .width(if (expanded) 232.dp else 88.dp)
+            .fillMaxHeight()
+            .background(Brush.horizontalGradient(listOf(AuraTokens.GlassMid, AuraTokens.Void)))
+            .padding(horizontal = if (expanded) 12.dp else 6.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (expanded) {
+            Text(
+                "AURA",
+                Modifier.padding(start = 14.dp, top = 8.dp, bottom = 18.dp),
+                color = AuraTokens.Paper,
+                fontFamily = Manrope,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
+        AdaptiveNavItem(stringResource(R.string.nav_photos), selected == Destination.PHOTOS, Icons.Outlined.GridView, expanded) {
+            onSelect(Destination.PHOTOS)
+        }
+        AdaptiveNavItem(stringResource(R.string.nav_albums), selected == Destination.ALBUMS, Icons.Outlined.Folder, expanded) {
+            onSelect(Destination.ALBUMS)
+        }
+        AdaptiveNavItem(stringResource(R.string.nav_explore), exploreSelected, Icons.Outlined.Explore, expanded) {
+            onSelect(Destination.EXPLORE)
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveNavItem(
+    label: String,
+    selected: Boolean,
+    icon: ImageVector,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    val itemModifier = Modifier
+        .fillMaxWidth()
+        .height(if (expanded) 52.dp else 68.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .background(if (selected) AuraTokens.AngelicVeilMid else Color.Transparent)
+        .then(
+            if (selected) Modifier.border(1.dp, AuraTokens.HairlineStrong, RoundedCornerShape(14.dp))
+            else Modifier
+        )
+        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+        .padding(horizontal = if (expanded) 14.dp else 4.dp, vertical = 6.dp)
+
+    if (expanded) {
+        Row(itemModifier, verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                label,
+                Modifier.padding(start = 14.dp),
+                color = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+                fontFamily = Manrope,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            )
+        }
+    } else {
+        Column(
+            itemModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                label,
+                color = if (selected) AuraTokens.Paper else AuraTokens.PaperFaint,
+                fontFamily = Manrope,
+                fontSize = 10.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            )
+        }
+    }
+}
