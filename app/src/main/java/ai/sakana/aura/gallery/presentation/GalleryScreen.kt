@@ -1181,8 +1181,9 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compactWidth = maxWidth < 600.dp
-        val expandedWidth = maxWidth >= 840.dp
+        val navigationLayout = GalleryNavigationLayoutPolicy.forWidth(maxWidth.value)
+        val compactWidth = navigationLayout == GalleryNavigationLayout.BOTTOM_BAR
+        val expandedWidth = navigationLayout == GalleryNavigationLayout.EXPANDED_NAVIGATION_RAIL
         Row(Modifier.fillMaxSize()) {
             if (!compactWidth) {
                 AuraAdaptiveNavigation(
