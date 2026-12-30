@@ -171,16 +171,7 @@ internal fun AuraAdaptiveNavigation(
     expanded: Boolean,
     onSelect: (Destination) -> Unit,
 ) {
-    val exploreSelected = selected in setOf(
-        Destination.EXPLORE,
-        Destination.AGENT,
-        Destination.PEOPLE,
-        Destination.AI_SETS,
-        Destination.GENERATION,
-        Destination.IMAGE_STUDIO,
-        Destination.OPTIMIZE,
-        Destination.SETTINGS,
-    )
+    val exploreSelected = GalleryNavigationLayoutPolicy.isExploreGroup(selected)
 
     Column(
         Modifier
