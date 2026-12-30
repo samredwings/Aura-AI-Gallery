@@ -1,6 +1,6 @@
 # Aura AI Gallery — Implementation Roadmap
 
-**Last reconciled:** 29 December 2026
+**Last reconciled:** 31 December 2026
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
@@ -13,6 +13,16 @@ This roadmap describes the current Android source, not the historic account bran
 - The workflow runs source integrity, Colab contract suites (including FFmpeg speed-ramp/PiP and inpaint-region tests), Kotlin compilation, unit tests, lint, Roborazzi visual baselines, universal debug packaging and minified release/R8 checks. Release verification checks ONNX JNI wrapper descriptors in minified DEX, confirms the ORT telemetry provider is absent, and keeps R8 mapping files as private workflow artifacts.
 - Build configuration: JDK 21 in CI, Java 17 source/target compatibility, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v21 and LiteRT-LM 0.20.1. The built-in Local Agent model is Qwen3.5 0.8B.
 - CI is not device acceptance. Interactive permission flows, real-device frame/memory/thermal behavior, labelled recognition/edit quality, compatible-device Qwen inference, live Colab and Hugging Face provider behavior, ONNX network capture and signed store-ready publication remain open.
+
+## 31 December 2026 — remote main re-verification
+
+- Current remote `main` head: [`6a06b731e4488dc5864c5e47779e4478ed80ce3d`](https://github.com/samredwings/Aura-AI-Gallery/commit/6a06b731e4488dc5864c5e47779e4478ed80ce3d). Comparing from the 29 December audited Android source checkpoint `58917fe3d085005f645bc97b9db978df3327fcc5` shows eight commits ahead and zero behind. The compared file set is documentation-only: `README.md`, `ROADMAP.md`, `docs/PROJECT_PLAN.md`, `docs/SUPPLY_CHAIN_HARDENING.md` and the 29 December audit record. No Android application source changed in those eight commits.
+- Android verification [run #1008](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52358467488) passed on the exact current `main` SHA. The `verify` job and API 33, 34 and 36 instrumentation jobs all completed successfully; API 35 instrumentation is part of `verify`.
+- Supply-chain verification [run #296](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52358467432) passed on the same SHA, including resolved CycloneDX SBOM generation, license-map extraction, OSV scanning and evidence upload. The PR-base comparison and introduced-dependency review steps were skipped because this was a push event; this run is not evidence of a PR dependency-delta review.
+- Run #1008 produced universal and ARM64 debug APK artifacts and API 33/34/35/36 instrumentation diagnostics. The signing-preparation log explicitly reports all four stable signing secrets absent: `AURA_RELEASE_KEYSTORE_BASE64`, `AURA_RELEASE_STORE_PASSWORD`, `AURA_RELEASE_KEY_ALIAS` and `AURA_RELEASE_KEY_PASSWORD`. Debug APKs therefore use the temporary runner key; minified release outputs are unsigned validation builds, not production-signed releases. No GitHub Release is currently published.
+- The GitHub branch response reports `main` as unprotected, and the repository rulesets endpoint returns an empty list. Required status-check enforcement is therefore not configured on the current branch.
+- This is a remote branch/CI/documentation reconciliation, not a new Android source audit. The code-level audit evidence remains anchored to `58917fe`; the eight later commits did not change Android source.
+- Next execution order: (1) repository owner enables `main` protection/rules with Android verification and supply-chain checks required; (2) authorized signing-key owner configures the four existing Actions secrets and verifies the documented certificate fingerprint; (3) complete physical-device permission/performance/memory/thermal and Agent/Qwen acceptance; (4) complete labelled recognition/edit-quality, ONNX network-capture, live-provider, accessibility and backup/restore evidence; (5) inspect the final signed APK/AAB contents and signatures before publication. Do not place signing material in source control, artifacts or chat.
 
 ## 29 December 2026 — exact-main verification and release acceptance
 
