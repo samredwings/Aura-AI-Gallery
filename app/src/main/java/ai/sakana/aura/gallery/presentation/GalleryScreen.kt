@@ -1180,7 +1180,17 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )?.let { destination = it }
     }
 
-    Scaffold(containerColor = AuraTokens.Void) { contentPadding ->
+    Scaffold(
+        containerColor = AuraTokens.Void,
+        bottomBar = {
+            AuraBottomBar(selected = destination) { nextDestination ->
+                destination = nextDestination
+                selected = emptySet()
+                showRecentlyDeleted = false
+                moreOpen = false
+            }
+        },
+    ) { contentPadding ->
         Box(Modifier.fillMaxSize().background(AuraTokens.Void).padding(contentPadding)) {
             when (destination) {
                 Destination.PHOTOS -> ScreenErrorBoundary(screenName = "Library", onRetry = viewModel::refresh) {
