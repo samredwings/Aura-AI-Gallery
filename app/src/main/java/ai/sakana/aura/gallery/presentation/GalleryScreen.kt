@@ -1180,17 +1180,35 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )?.let { destination = it }
     }
 
-    Scaffold(
-        containerColor = AuraTokens.Void,
-        bottomBar = {
-            AuraBottomBar(selected = destination) { nextDestination ->
-                destination = nextDestination
-                selected = emptySet()
-                showRecentlyDeleted = false
-                moreOpen = false
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compactWidth = maxWidth < 600.dp
+        val expandedWidth = maxWidth >= 840.dp
+        Row(Modifier.fillMaxSize()) {
+            if (!compactWidth) {
+                AuraAdaptiveNavigation(
+                    selected = destination,
+                    expanded = expandedWidth,
+                ) { nextDestination ->
+                    destination = nextDestination
+                    selected = emptySet()
+                    showRecentlyDeleted = false
+                    moreOpen = false
+                }
             }
-        },
-    ) { contentPadding ->
+            Scaffold(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                containerColor = AuraTokens.Void,
+                bottomBar = {
+                    if (compactWidth) {
+                        AuraBottomBar(selected = destination) { nextDestination ->
+                            destination = nextDestination
+                            selected = emptySet()
+                            showRecentlyDeleted = false
+                            moreOpen = false
+                        }
+                    }
+                },
+            ) { contentPadding ->
         Box(Modifier.fillMaxSize().background(AuraTokens.Void).padding(contentPadding)) {
             when (destination) {
                 Destination.PHOTOS -> ScreenErrorBoundary(screenName = "Library", onRetry = viewModel::refresh) {
@@ -1463,6 +1481,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
+        }
         }
     }
 
