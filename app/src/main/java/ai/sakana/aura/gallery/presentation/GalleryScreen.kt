@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -319,6 +320,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var destination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
     var settingsReturnDestination by rememberSaveable { mutableStateOf(Destination.EXPLORE) }
     val photosGridState = rememberLazyGridState()
+    val destinationStateHolder = rememberSaveableStateHolder()
     var agentReturnDestination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1211,6 +1213,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                 },
             ) { contentPadding ->
         Box(Modifier.fillMaxSize().background(AuraTokens.Void).padding(contentPadding)) {
+            destinationStateHolder.SaveableStateProvider(destination.name) {
             when (destination) {
                 Destination.PHOTOS -> ScreenErrorBoundary(screenName = "Library", onRetry = viewModel::refresh) {
                     LibraryScreen(
@@ -1481,6 +1484,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     onLongPress = { agentQuickActionsOpen = true },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
+            }
             }
         }
         }
