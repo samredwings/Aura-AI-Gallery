@@ -19,36 +19,39 @@ import ai.sakana.aura.gallery.R
 /**
  * Ultra Instinct "Angelic Gray" Design System.
  *
- * Balances deep obsidian-slate foundations with layered high/low-opacity
- * silver-gray veils, soft hairline borders, and crisp typographic contrast.
+ * Mastered Ultra Instinct direction: obsidian foundations, pearl-silver
+ * highlights, a restrained periwinkle-blue aura, and crisp readable contrast.
+ * The character influence is expressed through color and motion, not copied art.
  */
 object AuraTokens {
-    val Void = Color(0xFF0B0D11)
-    val Surface1 = Color(0xFF12151B)
-    val Surface2 = Color(0xFF191D25)
-    val Surface3 = Color(0xFF212630)
+    val Void = Color(0xFF0B0D12)
+    val Surface1 = Color(0xFF131720)
+    val Surface2 = Color(0xFF1A202B)
+    val Surface3 = Color(0xFF252D3A)
 
-    val Paper = Color(0xFFF2F4F8)
-    val PaperMuted = Color(0xFFB8C0CC)
-    val PaperFaint = Color(0xFF949DAC)
+    val Paper = Color(0xFFF3F5FA)
+    val PaperMuted = Color(0xFFC0C7D3)
+    val PaperFaint = Color(0xFFA3ACBB)
 
-    // Angelic Gray / Silver primary accent (replaces Royal Blue)
-    val Safelight = Color(0xFFD6DEE9)
-    val InkOnAccent = Color(0xFF0D1117)
-    val AuraA = Color(0xFFC2CCDA)
-    val AuraB = Color(0xFFE5EAF2)
+    // Pearl-silver remains the primary action color.
+    val Safelight = Color(0xFFDDE4EF)
+    val InkOnAccent = Color(0xFF111722)
 
-    // Mixed high / low opacity Angelic Gray glass & veil layers
-    val GlassHigh = Color(0xFF232833).copy(alpha = 0.88f)
-    val GlassMid = Color(0xFF1A1E27).copy(alpha = 0.74f)
-    val GlassLow = Color(0xFF141820).copy(alpha = 0.52f)
+    // Mastered Ultra Instinct aura: cool periwinkle and icy blue.
+    val AuraA = Color(0xFFB9B8E8)
+    val AuraB = Color(0xFFB7D8F7)
 
-    val AngelicVeilHigh = Color(0xFFE4EAF2).copy(alpha = 0.22f)
-    val AngelicVeilMid = Color(0xFFD6DEE9).copy(alpha = 0.13f)
-    val AngelicVeilLow = Color(0xFFC8D2E0).copy(alpha = 0.06f)
+    // Cool silver-blue glass and veil layers.
+    val GlassHigh = Color(0xFF252D3A).copy(alpha = 0.90f)
+    val GlassMid = Color(0xFF1B2330).copy(alpha = 0.78f)
+    val GlassLow = Color(0xFF141B26).copy(alpha = 0.56f)
 
-    val Hairline = Color(0xFFE4EAF2).copy(alpha = 0.10f)
-    val HairlineStrong = Color(0xFFE4EAF2).copy(alpha = 0.22f)
+    val AngelicVeilHigh = Color(0xFFDCE7FA).copy(alpha = 0.22f)
+    val AngelicVeilMid = Color(0xFFC9D8F0).copy(alpha = 0.13f)
+    val AngelicVeilLow = Color(0xFFB9CBE5).copy(alpha = 0.06f)
+
+    val Hairline = Color(0xFFDCE7FA).copy(alpha = 0.11f)
+    val HairlineStrong = Color(0xFFDCE7FA).copy(alpha = 0.24f)
 
     val ErrorSoft = Color(0xFFEB7B84)
 }
@@ -170,9 +173,16 @@ internal val AuraTypography = Typography(
 private val AuraColorScheme = darkColorScheme(
     primary = AuraTokens.Safelight,
     onPrimary = AuraTokens.InkOnAccent,
+    primaryContainer = AuraTokens.Surface3,
+    onPrimaryContainer = AuraTokens.Paper,
     secondary = AuraTokens.AuraA,
     onSecondary = AuraTokens.InkOnAccent,
+    secondaryContainer = Color(0xFF302F4A),
+    onSecondaryContainer = Color(0xFFE8E6FF),
     tertiary = AuraTokens.AuraB,
+    onTertiary = AuraTokens.InkOnAccent,
+    tertiaryContainer = Color(0xFF24384C),
+    onTertiaryContainer = Color(0xFFE2F1FF),
     background = AuraTokens.Void,
     onBackground = AuraTokens.Paper,
     surface = AuraTokens.Surface1,
@@ -180,6 +190,7 @@ private val AuraColorScheme = darkColorScheme(
     surfaceVariant = AuraTokens.Surface2,
     onSurfaceVariant = AuraTokens.PaperMuted,
     outline = AuraTokens.PaperFaint,
+    outlineVariant = AuraTokens.HairlineStrong,
     error = AuraTokens.ErrorSoft,
 )
 
