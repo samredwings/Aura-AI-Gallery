@@ -4,7 +4,7 @@
 **Active source:** GitHub main
 **Product priority:** private, on-device gallery and recognition first; cloud backup remains optional and parked.
 
-This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. See the [full reliability repair plan](docs/REPAIR_PLAN_2026-12-18.md), [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md) and [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for current repair order, historical audit evidence and implementation-to-release gaps.
+This roadmap describes the current Android source, not the historic account branches or web prototype. A checked box means the code or test exists; it does not automatically mean the milestone's real-device or product-quality exit gate has passed. The latest finding-by-finding reconciliation is the [31 December full re-audit](docs/audits/RE_AUDIT_2026-12-31.md). See also the [full reliability repair plan](docs/REPAIR_PLAN_2026-12-18.md), [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md) and [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) for historical repair and acceptance evidence.
 
 ## Current repository and CI status
 
