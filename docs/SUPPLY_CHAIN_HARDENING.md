@@ -153,3 +153,8 @@ Strict validation on the exact working tree passed `:app:check`, debug/release u
 | Signed release, SBOM attestation/provenance | not run; external/release-owner gate |
 
 **No production Android source, Room schema, provider implementation, existing Android workflow or signed-release configuration was edited for AURA-11/AURA-12.**
+
+
+## 31 December 2026 — direct-main delta enforcement
+
+The 29 December reconciliation described the base-SBOM comparison as skipped on push events. The workflow now checks out `github.event.before` on direct main pushes, generates the base resolved CycloneDX SBOM and OSV scan, and applies the existing dependency/license/vulnerability delta policy against the new commit. Run [#311](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52900612477) was executing this path on 31 December: base checkout passed and base-SBOM generation was in progress at the audit checkpoint. Do not mark the gate verified until base scan, policy and artifact upload complete successfully. GitHub Dependency Review itself remains pull-request-only.
