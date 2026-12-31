@@ -7,6 +7,23 @@
 
 This plan reconciles the premium-upgrade audit with docs/BUILD_COMPLETION_GUIDE_2026-12-11.md. The premium brief changes the order: establish release truth, automated visual protection, and localization/accessibility safeguards before the major Agent UI refactor.
 
+## 31 December 2026 — current-main reconciliation addendum
+
+The original premium brief and its 13 December revalidation are historical. The latest Android source checkpoint is [b9ca725](https://github.com/samredwings/Aura-AI-Gallery/commit/b9ca725705dcc96e96ab975a01315f1116f0262f); Android run #1019 passed on that exact source. Responsive bottom-bar/rail navigation is a later product decision and supersedes the original remove-bottom-bar direction. The full finding-by-finding reconciliation is [RE_AUDIT_2026-12-31.md](audits/RE_AUDIT_2026-12-31.md).
+
+- Viewer zoom, reviewed Agent attachments, Room edit-job persistence, custom albums and attachment/result cards now exist. Full editing/preview/commit without leaving Agent remains incomplete because editor screens still hand off to dedicated screens.
+- The 37 checklist boxes (22 checked, 15 unchecked) remain the historical 13 December ledger, not a current completion percentage. Keep the S1 exit criterion open.
+- Theme/accessibility/localization remain partial: no light color scheme is wired; touch targets, TalkBack, keyboard and reduced-motion checks are not app-wide; remaining Compose copy and native Japanese review remain open.
+- Paging 3 and 1,000+ media physical-device performance remain open. Bounded thumbnails do not close large-library acceptance.
+- Roborazzi exists, but six canonical screens across dark/light modes and four density configurations are not covered.
+- The signed APK/AAB workflow exists, but no release tag or GitHub Release exists. Signing and install/update acceptance remain open.
+- NCNN has runtime/model-delivery foundations, but its model catalog is intentionally empty. No NCNN model feature is enabled.
+- Direct-main workflow gaps were fixed: Compose string-diff validation and supply-chain delta comparison now run on main pushes. Runs #1023 and #311 were in progress when this audit was recorded.
+
+## Historical checklist status — 13 December baseline
+
+The checklist below preserves the original execution ledger. It is not a recalculated current-main percentage; use this 31 December addendum and the current re-audit above it.
+
 ## Current progress
 
 ### S0 — Release truth and safety net
