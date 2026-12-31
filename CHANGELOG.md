@@ -1,3 +1,11 @@
+## 2026-12-31 — full repository re-audit and direct-main CI gates
+
+- Reconciled the December 3–29 audit documents against current Android source, tests, the three GitHub Actions workflows and 45 tracked Markdown/HTML documents.
+- Fixed Android Compose string-resource diff validation for direct pushes to main, comparing the pushed commit with the prior pushed SHA.
+- Fixed the supply-chain workflow so direct pushes also generate a base SBOM/OSV scan and enforce dependency/license/vulnerability delta policy.
+- Reconciled responsive navigation, Generation Intelligence keyframe indexing and NCNN runtime/model-delivery foundations in current documentation.
+- Exact-head verification for these workflow changes runs separately; physical-device, live-provider, accessibility and signed-release acceptance remain open.
+
 ## 2026-12-16 — provider routing foundation
 
 ## 20 December 2026 — Cross-audit reliability fixes
