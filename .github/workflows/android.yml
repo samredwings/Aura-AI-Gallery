@@ -114,19 +114,19 @@ jobs:
             tools/test_kaggle_assets.py \
             tools/test_signing_identity.py \
             tools/test_media_permission_instrumentation_contract.py
-      - name: Validate added Compose string resources on pull requests
-        if: github.event_name == 'pull_request'
+      - name: Validate added Compose string resources on pull requests and main pushes
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000')
         shell: bash
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DIFF_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          DIFF_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          if [[ -z "${PR_BASE_SHA:-}" || -z "${PR_HEAD_SHA:-}" ]]; then
-            echo "::error::Missing trusted pull request base/head SHA for Compose string resource check."
+          if [[ -z "${DIFF_BASE_SHA:-}" || -z "${DIFF_HEAD_SHA:-}" ]]; then
+            echo "::error::Missing trusted base/head SHA for Compose string resource check."
             exit 1
           fi
-          python3 tools/check_compose_string_resources.py "$PR_BASE_SHA" "$PR_HEAD_SHA"
+          python3 tools/check_compose_string_resources.py "$DIFF_BASE_SHA" "$DIFF_HEAD_SHA"
       - name: Install FFmpeg and Pillow for media contract tests
         run: |
           sudo apt-get update
