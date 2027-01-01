@@ -181,18 +181,31 @@ internal fun VideoEditorScreen(
     )
     BackHandler { viewModel.cancelProcessing(); onBack() }
 
-    Column(Modifier.fillMaxSize().background(AuraTokens.Void)) {
+    // Keep the navigation-button strip black while constraining all editor content
+    // above it, so the Apply/Save row remains fully reachable on three-button Android.
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color.Black)
+            .navigationBarsPadding()
+            .background(AuraTokens.Void),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().statusBarsPadding()
+                .heightIn(min = 46.dp)
+                .padding(horizontal = 8.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { viewModel.cancelProcessing(); onBack() }) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = AuraTokens.Paper)
             }
-            Column(Modifier.weight(1f)) {
-                Text("Video Studio", color = AuraTokens.Paper, fontFamily = InstrumentSerif, fontSize = 23.sp)
-                Text("FRAME-AWARE AI TOOLS", color = AuraTokens.Safelight, fontFamily = JetBrainsMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
-            }
+            Text(
+                "Video Studio",
+                modifier = Modifier.weight(1f),
+                color = AuraTokens.Paper,
+                fontFamily = InstrumentSerif,
+                fontSize = 22.sp,
+                maxLines = 1,
+            )
             Icon(Icons.Outlined.Movie, contentDescription = null, tint = AuraTokens.Safelight, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
