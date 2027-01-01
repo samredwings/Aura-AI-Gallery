@@ -82,6 +82,7 @@ import coil3.request.crossfade
 import ai.sakana.aura.gallery.BuildConfig
 import ai.sakana.aura.gallery.diagnostics.DiagnosticReportExporter
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.design.AuraToneColorMatrix
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
@@ -227,7 +228,7 @@ internal fun LibraryScreen(
                     IconButton(
                         onClick = { gridColumnCount = (gridColumnCount - 1).coerceAtLeast(GridDensityRules.MIN_COLUMNS) },
                         enabled = gridColumnCount > GridDensityRules.MIN_COLUMNS,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget),
                     ) { Icon(Icons.Outlined.Remove, "Larger thumbnails", tint = AuraTokens.PaperMuted) }
                     Text(
                         "$gridColumnCount COLUMNS",
@@ -238,7 +239,7 @@ internal fun LibraryScreen(
                     IconButton(
                         onClick = { gridColumnCount = (gridColumnCount + 1).coerceAtMost(GridDensityRules.MAX_COLUMNS) },
                         enabled = gridColumnCount < GridDensityRules.MAX_COLUMNS,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget),
                     ) { Icon(Icons.Outlined.Add, "More columns", tint = AuraTokens.PaperMuted) }
                 }
             }

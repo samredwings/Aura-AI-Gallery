@@ -38,11 +38,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check out pull request base for dependency delta comparison
-        if: github.event_name == 'pull_request'
+      - name: Check out base commit for dependency delta comparison
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           path: base
           fetch-depth: 0
 
@@ -129,8 +129,8 @@ jobs:
             --input build/reports/osv/current-raw.json \
             --out build/reports/osv/current-normalized.json
 
-      - name: Generate and scan base SBOM for a pull request
-        if: github.event_name == 'pull_request'
+      - name: Generate and scan base SBOM for dependency delta comparison
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000')
         shell: bash
         run: |
           set -euo pipefail
@@ -163,8 +163,8 @@ jobs:
             --input build/reports/osv/base-raw.json \
             --out build/reports/osv/base-normalized.json
 
-      - name: Enforce policy on dependencies and vulnerabilities introduced by this PR
-        if: github.event_name == 'pull_request'
+      - name: Enforce policy on dependencies and vulnerabilities introduced since base
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000')
         run: |
           python3 tools/supply_chain/check_policies.py \
             --sbom build/reports/cyclonedx/bom.json \

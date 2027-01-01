@@ -1,0 +1,61 @@
+name: Aura Gallery Screenshots
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'tools/capture-gallery-screenshots.py'
+      - '.github/workflows/gallery-screenshots.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aura-gallery-screenshots
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools cmake;3.22.1 ndk;30.0.16248370
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Build debug APK
+        run: ./gradlew --no-daemon --stacktrace -PauraAbiFilters=x86_64 :app:assembleDebug
+      - name: Capture reachable app pages on Android emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 2048M
+          disable-linux-hw-accel: auto
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: python3 tools/capture-gallery-screenshots.py
+      - name: Upload screenshots and coverage notes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aura-ai-gallery-all-pages-${{ github.run_number }}
+          path: app/build/gallery-screenshots/
+          if-no-files-found: warn
+          retention-days: 30

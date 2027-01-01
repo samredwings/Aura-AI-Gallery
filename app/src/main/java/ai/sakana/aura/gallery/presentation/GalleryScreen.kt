@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -319,6 +320,7 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
     var destination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
     var settingsReturnDestination by rememberSaveable { mutableStateOf(Destination.EXPLORE) }
     val photosGridState = rememberLazyGridState()
+    val destinationStateHolder = rememberSaveableStateHolder()
     var agentReturnDestination by rememberSaveable { mutableStateOf(Destination.PHOTOS) }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1180,8 +1182,38 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         )?.let { destination = it }
     }
 
-    Scaffold(containerColor = AuraTokens.Void) { contentPadding ->
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val navigationLayout = GalleryNavigationLayoutPolicy.forWidth(maxWidth.value)
+        val compactWidth = navigationLayout == GalleryNavigationLayout.BOTTOM_BAR
+        val expandedWidth = navigationLayout == GalleryNavigationLayout.EXPANDED_NAVIGATION_RAIL
+        Row(Modifier.fillMaxSize()) {
+            if (!compactWidth) {
+                AuraAdaptiveNavigation(
+                    selected = destination,
+                    expanded = expandedWidth,
+                ) { nextDestination ->
+                    destination = nextDestination
+                    selected = emptySet()
+                    showRecentlyDeleted = false
+                    moreOpen = false
+                }
+            }
+            Scaffold(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                containerColor = AuraTokens.Void,
+                bottomBar = {
+                    if (compactWidth) {
+                        AuraBottomBar(selected = destination) { nextDestination ->
+                            destination = nextDestination
+                            selected = emptySet()
+                            showRecentlyDeleted = false
+                            moreOpen = false
+                        }
+                    }
+                },
+            ) { contentPadding ->
         Box(Modifier.fillMaxSize().background(AuraTokens.Void).padding(contentPadding)) {
+            destinationStateHolder.SaveableStateProvider(destination.name) {
             when (destination) {
                 Destination.PHOTOS -> ScreenErrorBoundary(screenName = "Library", onRetry = viewModel::refresh) {
                     LibraryScreen(
@@ -1453,6 +1485,8 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
+            }
+        }
         }
     }
 
@@ -1610,4 +1644,5 @@ fun GalleryRoute(viewModel: GalleryViewModel) {
         }
     }
 
+}
 }

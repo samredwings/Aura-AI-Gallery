@@ -9,15 +9,16 @@ Aura AI Gallery is a phone-first Android gallery for device photos and videos. T
 - Compile SDK / target SDK: 36 / 36
 - Build toolchain: Gradle 8.13, AGP 8.13.2, JDK 21 CI, Java 17 bytecode, Kotlin 2.3.20, KSP 2.3.12
 
-## Repository status — 27 December 2026
+## Repository status — 31 December 2026
 
 Current `main` checkpoint: merge commit [`c12f85449db92da4f8d433a1e4a654af081e6c65`](https://github.com/samredwings/Aura-AI-Gallery/commit/c12f85449db92da4f8d433a1e4a654af081e6c65). The exact-SHA [Android verification run #52177442064](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442064) and [supply-chain run #52177442132](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442132) both passed. Room is version 21; the operation-job ledger is added in v21.
+The latest Android/source-and-workflow verification checkpoint is [4b809e84](https://github.com/samredwings/Aura-AI-Gallery/commit/4b809e84d41407a8b5c086a8620caace40230555); subsequent commits only reconciled audit, README and roadmap documentation. The latest Android source checkpoint is [b9ca725](https://github.com/samredwings/Aura-AI-Gallery/commit/b9ca725705dcc96e96ab975a01315f1116f0262f); subsequent commits reconciled audit/roadmap documentation and repaired direct-push CI coverage.
 
-Physical-device performance/memory trials, interactive API 33/34/36 permission acceptance, local Agent device tests, paid/live Hugging Face and Colab jobs, ONNX traffic capture, accessibility, second-device backup/restore and signed APK/AAB verification remain external acceptance gates. The historical API 35 emulator scroll benchmark failed its 95%-within-16-ms target and is not physical-device evidence. See the [AURA-11/AURA-12 integration status](docs/AURA-11-12_INTEGRATION_STATUS.md), [device acceptance plan](docs/DEVICE_ACCEPTANCE_PLAN.md) and [supply-chain hardening report](docs/SUPPLY_CHAIN_HARDENING.md) for current evidence and remaining acceptance work.
+Android verification [run #1035](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52901600032) passed all four jobs on the exact verification checkpoint: primary verification, plus Android API 33, 34 and 36 instrumentation. The primary job passed the Compose string-resource diff guard, compile/lint/unit tests, visual baselines, debug APK builds, minified release APK/AAB checks, Room schema checks and API 35 migration instrumentation. Supply-chain run [#323](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52901600067) also passed on the same verification checkpoint, including current and base SBOM/OSV scans and the direct-push introduced-dependency/vulnerability policy. Its separate GitHub Dependency Review job was skipped for a push event; the custom delta-policy job passed.
 
-The 20 December cross-audit fixes cover ONNX JNI/R8 names, ONNX Runtime telemetry defaults, native agent tool-response session continuity, AI Erase review cleanup, API 26–28 MediaStore write permission, operation-state persistence, Colab PiP rotation metadata and upload contracts, mask-cropped lossless inpainting, and release-workflow verification/private mapping retention. See the [implementation status](docs/IMPLEMENTATION_STATUS_2026-12-20.md) and [full reliability repair plan](docs/REPAIR_PLAN_2026-12-18.md).
+These results close automated verification of the two direct-push workflow fixes. They do not constitute a production-signed release. Main remains unprotected with no rulesets; this needs repository-owner action. There are no release tags or GitHub Releases, and no signed tag release is evidenced.
 
-See the [13 December re-audit](docs/audits/RE_AUDIT_2026-12-13.md), the [build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md), and the [device performance validation record](docs/DEVICE_PERFORMANCE_VALIDATION.md) for historical benchmark evidence and acceptance procedures.
+Physical-device performance/memory/thermal trials, interactive permissions, qualifying-device Qwen/Agent behavior, live Colab/Hugging Face providers, labelled recognition/edit quality, ONNX network capture, accessibility, second-device backup/restore and signed APK/AAB publication remain open. See the [31 December full re-audit](docs/audits/RE_AUDIT_2026-12-31.md) and its [final exact-head verification addendum](docs/audits/RE_AUDIT_2026-12-31.md#9-final-exact-head-verification--31-december-2026).
 
 ## Signed releases
 
@@ -67,6 +68,7 @@ The current Room database version is **21**. The authoritative schema exports ar
 - [Build completion guide](docs/BUILD_COMPLETION_GUIDE_2026-12-11.md) — latest-source audit, successful CI evidence, remaining product gaps and release checklist.
 - [Premium upgrade execution plan](docs/PREMIUM_UPGRADE_ROADMAP_2026-12-12.md) — premium S0–S4 sequence, source-audit reconciliation, validation evidence and remaining acceptance gates.
 - [Roadmap](ROADMAP.md) — canonical implementation checklist, benchmark data and status.
+- [31 December full re-audit](docs/audits/RE_AUDIT_2026-12-31.md) — workflow findings, historical patch reconciliation and remaining acceptance backlog.
 - [AURA-11/AURA-12 integration status](docs/AURA-11-12_INTEGRATION_STATUS.md) — exact-SHA merge/CI evidence and open acceptance gates.
 - [Device acceptance plan](docs/DEVICE_ACCEPTANCE_PLAN.md) — physical-device and product acceptance protocol.
 - [Supply-chain hardening](docs/SUPPLY_CHAIN_HARDENING.md) — dependency verification, SBOM, license and vulnerability evidence.

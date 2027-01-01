@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.domain.model.MediaItem
@@ -261,7 +262,7 @@ private fun SavedAiSetCard(
                         Box(Modifier.size(44.dp).background(AuraTokens.Surface2), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ImageNotSupported, null, tint = AuraTokens.PaperFaint) }
                     }
                     Text(media?.displayName ?: "Unavailable media item", Modifier.weight(1f).padding(horizontal = 9.dp), color = AuraTokens.PaperMuted, fontFamily = Manrope, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconButton(onClick = { onRemoveMember(uri) }, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = { onRemoveMember(uri) }, modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget)) {
                         Icon(Icons.Outlined.Close, "Remove from AI Set", tint = AuraTokens.PaperMuted, modifier = Modifier.size(16.dp))
                     }
                 }

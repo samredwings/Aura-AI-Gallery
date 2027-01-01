@@ -1,6 +1,6 @@
 # Aura Generation Intelligence
 
-**Status:** Initial user-facing workflow implemented on 3 December 2026 on top of Room v12. Supported PNG metadata import, explicit trust, user-managed character groups, manual lineage and Smart Collections views are available. Automatic character recognition and video keyframe intelligence are not implemented.
+**Status (31 December 2026):** The user-facing workflow includes bounded PNG generator-metadata import with explicit trust, user-managed fictional-character groups, manually confirmed lineage/relationships and Smart Collections. Room v21 retains this feature alongside later gallery features. A bounded, user-triggered video keyframe scene-feature index is implemented (see the M6 addendum below). Automatic fictional-character recognition, changed-face matching and cross-video character continuity are not implemented.
 **Scope:** Local organization of generated images and videos whose visible faces or appearance may change across variations.
 **Product rule:** Keep personal-photo face recognition separate from fictional-character and generation-lineage matching.
 

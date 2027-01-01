@@ -1,6 +1,6 @@
 # Aura AI Gallery — Project Plan
 
-**Plan refreshed:** 27 December 2026
+**Plan refreshed:** 31 December 2026
 **Product:** Android phone gallery, application ID ai.sakana.aura.gallery
 **Source of truth:** the repository's main branch
 **Product priority:** local gallery and on-device recognition first; cloud integrations are optional and parked.
@@ -21,7 +21,7 @@ Cloud services are not a prerequisite for browsing, recognition or editing. The 
 
 ## 2. Active repository and build baseline
 
-Use GitHub `main` as the source-of-truth branch. Make changes on a short-lived feature branch and merge them through pull requests; historical branch labels inside archived documents are not active branches.
+Use GitHub `main` as the source-of-truth branch. This project integrates directly on `main`; do not create task branches for routine repair work. Keep commits scoped, test changes and verify the pushed commit's workflows.
 
 | Area | Current configuration |
 |---|---|
@@ -43,11 +43,18 @@ Use GitHub `main` as the source-of-truth branch. Make changes on a short-lived f
 
 Pinned versions are maintained in gradle/libs.versions.toml. The build downloads the MobileNet V3 scene model and SFace face model when needed and checks their configured SHA-256 values before use in the app assets. The binary model files are not source-controlled. The KSP processor path includes kotlin-metadata-jvm 2.4.21 as a compatibility bridge for LiteRT-LM dependency metadata; revalidate it when upgrading the toolchain.
 
-## Current delivery checkpoint — 27 December 2026
+## Current delivery checkpoint — 31 December 2026
 
 Current source checkpoint: [`c12f85449db92da4f8d433a1e4a654af081e6c65`](https://github.com/samredwings/Aura-AI-Gallery/commit/c12f85449db92da4f8d433a1e4a654af081e6c65), the merge commit for PR #30. Android verification run [#52177442064](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442064) and supply-chain run [#52177442132](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52177442132) passed on that exact SHA. The earlier dependency-verification failures on PR #29 were resolved by adding the `io.netty:netty-parent:4.1.137.Final` POM checksum and a regression assertion. Physical-device inference, outbound network capture, live provider use and signed release remain distinct acceptance gates.
+- Latest Android source checkpoint: [b9ca725](https://github.com/samredwings/Aura-AI-Gallery/commit/b9ca725705dcc96e96ab975a01315f1116f0262f). Android verification [run #1019](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52891763524) passed on this exact source, including main verify and API 33/34/36 instrumentation; API 35 migration/permission instrumentation runs in the main verify job.
+- Responsive navigation selects bottom bar below 600dp, rail at 600–839dp and expanded rail from 840dp. Nested Explore destinations retain Explore selection; destination saveable state is keyed by rememberSaveableStateHolder.
+- Workflow-only commits [f81aa382](https://github.com/samredwings/Aura-AI-Gallery/commit/f81aa382891b273f7be9c03fbaaa385e5f40576b) and [c5901773](https://github.com/samredwings/Aura-AI-Gallery/commit/c5901773f1867fc8f55113ed12f17cec11c83592) close direct-main bypasses for Compose string-diff validation and supply-chain dependency/license/vulnerability delta policy.
+- Android run [#1023](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52900612480) and supply-chain run [#311](https://github.com/samredwings/Aura-AI-Gallery/actions/runs/52900612477) were in progress. In #311, base checkout succeeded and base SBOM/OSV comparison was running. These gates remain unverified until both runs finish.
+- Older supply-chain run #309 completed its current scan but skipped base/delta steps, which were previously PR-only.
+- Main remains unprotected and has no rulesets. Current tag/release lists are empty; signed release workflow execution is still required.
+- Remaining acceptance includes physical-device performance/memory/thermal, interactive permissions, qualifying-device Qwen/Agent lifecycle, labelled recognition/edit quality, live Colab/Hugging Face providers, ONNX outbound capture, accessibility/localization, second-device restore and signed APK/AAB verification.
 
-The current local agent uses Qwen3.5 0.8B with LiteRT-LM 0.20.1. Room schema is v21, including the durable operation-job ledger. ONNX Runtime JNI wrapper names are protected from R8 renaming, and the merged telemetry initializer is removed with a process-start telemetry-disable flag. The release pipeline verifies those requirements against the minified APK and keeps mapping.txt private.
+See the [31 December full re-audit](audits/RE_AUDIT_2026-12-31.md) for findings and the remaining backlog.
 
 ## 3. Architecture and data ownership
 
@@ -150,7 +157,7 @@ All three jobs passed on that historical source revision:
 - Android API 34 instrumentation.
 - Android API 36 instrumentation.
 
-At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. At the 15 December checkpoint below, the toolchain was JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The current 27 December checkpoint is recorded above.
+At the historical 11 December checkpoint, the toolchain was JDK 17 and Room v17. At the 15 December checkpoint below, the toolchain was JDK 21 in CI, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.20/KSP 2.3.12, compile/target SDK 36, Room v18 and LiteRT-LM 0.20.1. The current 29 December checkpoint is recorded above.
 
 ### Historical repository checkpoint (15 December 2026)
 
@@ -205,4 +212,4 @@ NCNN is an optional, additive runtime for selected on-device computer-vision and
 
 The detailed and authoritative phased plan is [NCNN_UPGRADE_BLUEPRINT.md](NCNN_UPGRADE_BLUEPRINT.md). Its first committed slice is the pure Kotlin execution policy in `data/vision/ncnn/NcnnExecutionPolicy.kt`, with JVM tests. This layer checks native-runtime availability, per-model ABI/RAM/app-heap requirements, and selects Vulkan only when the native NCNN probe reports it ready; CPU remains the fallback.
 
-The official Tencent NCNN 20261020 Android Vulkan package is now pinned by SHA-256 in Gradle. A build-time download/extraction task, ABI-specific CMake integration, lazy JNI runtime/version/CPU/Vulkan probe, R8 keep rule and Android instrumentation smoke test are committed. NCNN binaries are downloaded into the build directory and are not stored in Git. The official upstream license and bundled third-party notices are included at `app/src/main/assets/licenses/ncnn-LICENSE.txt`. Local validation passed `:app:check`, `:app:lint`, 319/319 debug and 319/319 release JVM tests, instrumentation-test compilation, debug/minified release APK builds, and 40/40 connected Android 15/API 35 emulator tests including the NCNN JNI probe. The native bridge is packaged for all three supported ABIs, and the debug APK installed/launched without a fatal startup error. GitHub Actions and physical ARM64 Vulkan/performance acceptance remain open; no model weights or user-facing NCNN inference feature are integrated yet. Model integration remains blocked on separate weight-license/provenance review and device quality/performance acceptance.
+The official Tencent NCNN 20261020 Android Vulkan package is pinned by SHA-256 in Gradle. Source also contains a lazy runtime manager/probe, per-model RAM/heap/ABI policy, an empty model catalog with source/weight-license and redistribution gates, and model manager/installer/download-worker foundations with artifact integrity checks. NCNN binaries remain build-downloaded, not source-controlled. The catalog is intentionally empty: no model weights are registered, no inference session is exposed and no user-facing NCNN feature is enabled. Physical ARM64/Vulkan, thermal and model-quality acceptance remain open. See the [NCNN upgrade blueprint](NCNN_UPGRADE_BLUEPRINT.md).

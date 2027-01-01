@@ -55,6 +55,7 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import ai.sakana.aura.gallery.design.AuraTheme
 import ai.sakana.aura.gallery.platform.AppLocalePreferences
+import ai.sakana.aura.gallery.platform.AppThemePreferences
 import ai.sakana.aura.gallery.design.AuraTokens
 import ai.sakana.aura.gallery.design.Manrope
 import ai.sakana.aura.gallery.diagnostics.CrashRecoveryStore
@@ -81,8 +82,13 @@ class MainActivity : ComponentActivity() {
                 largeMemoryClassMb = activityManager.largeMemoryClass,
             )
         }
+        val themeMode = AppThemePreferences.selectedTheme(this)
+        val darkTheme = AppThemePreferences.resolveDarkTheme(themeMode, resources.configuration)
         enableEdgeToEdge()
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !darkTheme
+            isAppearanceLightNavigationBars = !darkTheme
+        }
         val recoverFromPreviousCrash = CrashRecoveryStore(this).consumeFatalCrash()
         setContent {
             var showCrashRecovery by remember { mutableStateOf(recoverFromPreviousCrash) }
@@ -91,7 +97,7 @@ class MainActivity : ComponentActivity() {
                 delay(SPLASH_FAILSAFE_MS)
                 showLaunchOverlay = false
             }
-            AuraTheme {
+            AuraTheme(darkTheme = darkTheme) {
                 val viewModel: GalleryViewModel = hiltViewModel()
                 Box(modifier = Modifier.fillMaxSize()) {
                     GalleryRoute(viewModel)

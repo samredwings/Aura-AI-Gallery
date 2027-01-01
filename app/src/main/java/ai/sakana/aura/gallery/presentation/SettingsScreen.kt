@@ -100,6 +100,8 @@ import ai.sakana.aura.gallery.domain.recognition.PersonCluster
 import ai.sakana.aura.gallery.domain.recognition.SceneCluster
 import ai.sakana.aura.gallery.platform.MediaAccessLevel
 import ai.sakana.aura.gallery.platform.AppLocalePreferences
+import ai.sakana.aura.gallery.platform.AppThemePreferences
+import ai.sakana.aura.gallery.platform.AuraThemeMode
 import ai.sakana.aura.gallery.platform.MediaPermissionPolicy
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -300,6 +302,39 @@ internal fun SettingsScreen(context: Context, items: List<MediaItem>, onBack: ()
                     FilterChip(
                         selected = selectedLanguage == tag,
                         onClick = { AppLocalePreferences.selectLanguage(context, tag) },
+                        label = { Text(stringResource(labelRes), fontFamily = Manrope, fontSize = 11.sp) },
+                    )
+                }
+            }
+            SettingsGroup("APPEARANCE")
+            var selectedThemeMode by remember(context) {
+                mutableStateOf(AppThemePreferences.selectedTheme(context))
+            }
+            Text(
+                stringResource(R.string.settings_theme_hint),
+                color = AuraTokens.PaperMuted,
+                fontFamily = Manrope,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    AuraThemeMode.SYSTEM to R.string.settings_theme_system,
+                    AuraThemeMode.DARK to R.string.settings_theme_dark,
+                    AuraThemeMode.LIGHT to R.string.settings_theme_light,
+                ).forEach { (mode, labelRes) ->
+                    FilterChip(
+                        selected = selectedThemeMode == mode,
+                        onClick = {
+                            if (selectedThemeMode != mode) {
+                                selectedThemeMode = mode
+                                AppThemePreferences.selectTheme(context, mode)
+                            }
+                        },
                         label = { Text(stringResource(labelRes), fontFamily = Manrope, fontSize = 11.sp) },
                     )
                 }

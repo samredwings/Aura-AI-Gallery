@@ -2,7 +2,7 @@
 
 **Created:** 8 December 2026  
 **Target branch:** `main`  
-**Status:** Wave 0 complete in code; Wave 1 pinned native package, CMake/JNI bridge and Android smoke test committed; CI/device validation pending  
+**Status (31 December 2026):** Waves 0–1 are implemented; Wave 2 runtime lifecycle/device-policy foundations and Wave 3 empty catalog/model-delivery foundations are present. No model is registered and no user-facing NCNN inference feature is enabled; physical ARM64/Vulkan and model-quality acceptance remain open.  
 **Scope:** Optional on-device computer-vision and image-enhancement runtime for Android
 
 ## 1. Executive decision
@@ -358,8 +358,10 @@ A model must not be marked available solely because it downloads or parses. It m
 
 ## 10. Status and next action
 
-**Implemented and locally validated:** Wave 0 pure Kotlin execution policy and regression tests. Wave 1 official package pinning, SHA-256-verified download/extraction, three-ABI CMake/JNI bridge, runtime capability probe, R8 protection and Android instrumentation smoke test. The API 35 x86_64 emulator passed the JNI probe and all 40 connected tests. Debug/release unit tests, lint/check, instrumentation-test compilation and both APK builds passed.
+**Implemented in source:** Wave 0 execution policy and tests; Wave 1 pinned official package, checksum-verified build download, CMake/JNI bridge, ABI packaging and native smoke tests; Wave 2 foundations in `NcnnRuntimeManager`/`NcnnRuntimeLifecycleController` with lazy state/probe and bounded permit; Wave 3 foundations in `NcnnModelCatalog`, `NcnnModelManager`, installer and WorkManager download worker with pinned artifact metadata, SHA-256, size checks and atomic installation.
 
-**Next:** confirm the current GitHub Actions run is green, then implement Wave 2's application-scoped runtime/session lifecycle and Wave 3's separately licensed model catalog/atomic downloads. Before selecting portrait segmentation or super-resolution weights, complete the model-rights review. Physical ARM64 Vulkan/GPU and thermal acceptance remain open. No user-facing NCNN model inference feature is enabled yet.
+**Intentionally not enabled:** `NcnnModelCatalog` contains no registered models. The catalog requires source license, weights license, pinned provenance, explicit redistribution approval, tensor contracts and device eligibility. No real model session/inference API or user-facing feature is enabled. Wave 2/3 are foundations, not full end-to-end acceptance.
+
+**Next:** complete full session lifecycle/cancellation/stale-result acceptance; register a model only after source/weight licensing and provenance are established; validate corrupted/interrupted/disk-full/update behavior; then run physical ARM64 CPU/Vulkan compatibility, memory/thermal and labelled-quality/export acceptance. Emulator/native smoke tests are not physical-device or model-quality proof.
 
 The upgrade is considered complete only when at least one useful image workflow has passed licensing, labelled quality, physical-device and non-destructive export acceptance—not merely when the C++ library links.

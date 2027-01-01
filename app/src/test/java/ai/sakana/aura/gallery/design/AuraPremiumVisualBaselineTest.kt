@@ -8,11 +8,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,12 +29,40 @@ class AuraPremiumVisualBaselineTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun darkThemeTypographyAndSurfacesHaveAStableVisualBaseline() {
+    fun lightThemeUsesLightSurfaceAndReadableForegroundRoles() {
+        var background = Color.Unspecified
+        var foreground = Color.Unspecified
+
         composeRule.setContent {
-            AuraTheme {
+            AuraTheme(darkTheme = false) {
+                background = MaterialTheme.colorScheme.background
+                foreground = MaterialTheme.colorScheme.onBackground
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Text("Light theme", color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(AuraPalettes.Light.void, background)
+        assertEquals(AuraPalettes.Light.paper, foreground)
+    }
+
+    @Test
+    fun darkThemeTypographyAndSurfacesHaveAStableVisualBaseline() {
+        // Freeze the fixture palette so this snapshot verifies geometry and
+        // typography. Live dark/light palette contrast is covered by the
+        // AuraColorContrastTest and light-theme semantics tests.
+        val fixtureBackground = Color(0xFF0B0D11)
+        val fixturePrimary = Color(0xFFD6DEE9)
+        val fixtureForeground = Color(0xFFF2F4F8)
+        val fixtureMuted = Color(0xFFB8C0CC)
+
+        composeRule.setContent {
+            AuraTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = AuraTokens.Void,
+                    color = fixtureBackground,
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -41,17 +71,17 @@ class AuraPremiumVisualBaselineTest {
                         Text(
                             text = "Aura AI Gallery",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = fixtureForeground,
                         )
                         Text(
                             text = "LIBRARY",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = fixturePrimary,
                         )
                         Text(
                             text = "Your photos, ready to explore.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = fixtureMuted,
                         )
                     }
                 }

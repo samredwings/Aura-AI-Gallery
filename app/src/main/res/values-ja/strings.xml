@@ -4,6 +4,10 @@
     <string name="settings_language_system">システムの既定</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_japanese">日本語</string>
+    <string name="settings_theme_hint">アプリの外観を選択します。「システム」は端末のテーマに従い、「ライト」と「ダーク」は個別に選択できます。</string>
+    <string name="settings_theme_system">システム</string>
+    <string name="settings_theme_dark">ダーク</string>
+    <string name="settings_theme_light">ライト</string>
     <string name="media_viewer_photo">写真</string>
     <string name="media_viewer_loading_photo">写真を読み込んでいます…</string>
     <string name="media_viewer_loading_video">動画を読み込んでいます…</string>
