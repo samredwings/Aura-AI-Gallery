@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
@@ -91,7 +92,7 @@ internal fun PageHeader(title: String, metadata: String, onBack: (() -> Unit)? =
         if (onBack != null) {
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(AuraInteractionTokens.MinimumTouchTarget)
                     .clip(RoundedCornerShape(12.dp))
                     .background(AuraTokens.AngelicVeilLow)
                     .border(1.dp, AuraTokens.Hairline, RoundedCornerShape(12.dp))
@@ -204,7 +205,7 @@ internal fun ErrorRule(message: String, onDismiss: () -> Unit, modifier: Modifie
             lineHeight = 18.sp,
             modifier = Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 10.dp),
         )
-        IconButton(onClick = onDismiss, modifier = Modifier.size(42.dp)) {
+        IconButton(onClick = onDismiss, modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget)) {
             Icon(Icons.Outlined.Close, "Dismiss error", tint = AuraTokens.PaperMuted, modifier = Modifier.size(18.dp))
         }
     }

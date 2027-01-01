@@ -79,6 +79,7 @@ import coil3.compose.AsyncImage
 import ai.sakana.aura.gallery.BuildConfig
 import ai.sakana.aura.gallery.diagnostics.DiagnosticReportExporter
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.design.AuraToneColorMatrix
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
@@ -640,10 +641,10 @@ internal fun AuraEditorScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            IconButton(onClick = { agentChatMinimized = true }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { agentChatMinimized = true }, modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget)) {
                                 Icon(Icons.Outlined.ExpandMore, contentDescription = "Minimize Aura Agent", tint = AuraTokens.PaperMuted)
                             }
-                            IconButton(onClick = { showAgentChat = false }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { showAgentChat = false }, modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget)) {
                                 Icon(Icons.Outlined.Close, contentDescription = "Close Aura Agent", tint = AuraTokens.PaperMuted)
                             }
                         }

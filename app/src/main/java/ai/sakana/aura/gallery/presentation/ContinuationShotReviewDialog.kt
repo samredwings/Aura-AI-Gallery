@@ -51,6 +51,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
@@ -92,7 +93,7 @@ internal fun ContinuationShotReviewDialog(
         ) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget)) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close suggestions", tint = AuraTokens.PaperMuted)
                     }
                     Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

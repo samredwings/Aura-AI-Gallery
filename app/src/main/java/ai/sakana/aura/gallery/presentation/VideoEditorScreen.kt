@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import ai.sakana.aura.gallery.design.AuraTokens
+import ai.sakana.aura.gallery.design.AuraInteractionTokens
 import ai.sakana.aura.gallery.design.InstrumentSerif
 import ai.sakana.aura.gallery.design.JetBrainsMono
 import ai.sakana.aura.gallery.design.Manrope
@@ -396,7 +397,7 @@ internal fun VideoEditorScreen(
                 ) {
                     IconButton(
                         onClick = { playheadMillis = (playheadMillis - 33L).coerceAtLeast(0L) },
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget),
                         enabled = playheadMillis > 0L,
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Previous frame", tint = AuraTokens.Paper)
@@ -409,7 +410,7 @@ internal fun VideoEditorScreen(
                     )
                     IconButton(
                         onClick = { playheadMillis = (playheadMillis + 33L).coerceAtMost(durationMillis) },
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(AuraInteractionTokens.MinimumTouchTarget),
                         enabled = playheadMillis < durationMillis,
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Next frame", tint = AuraTokens.Paper)
