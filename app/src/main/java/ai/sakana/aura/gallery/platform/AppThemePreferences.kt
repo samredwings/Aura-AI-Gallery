@@ -12,7 +12,7 @@ enum class AuraThemeMode(val storageValue: String) {
 
     companion object {
         fun fromStorage(value: String?): AuraThemeMode =
-            entries.firstOrNull { it.storageValue == value } ?: SYSTEM
+            entries.firstOrNull { it.storageValue == value } ?: DARK
     }
 }
 
