@@ -220,7 +220,8 @@ internal fun AuraEditorScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(AuraTokens.Void)) {
         val density = LocalDensity.current.density
         val agentChatWidth = minOf(maxWidth * 0.92f, 420.dp)
-        val agentChatHeight = maxHeight * 0.68f
+        // Keep Aura Chat compact enough that it does not cover the image preview.
+        val agentChatHeight = maxHeight * 0.50f
         val chatDragWidth = maxWidth
         val chatDragHeight = maxHeight
         LaunchedEffect(maxWidth, maxHeight) {
@@ -235,17 +236,29 @@ internal fun AuraEditorScreen(
         }
         Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().statusBarsPadding()
+                .heightIn(min = 42.dp)
+                .padding(start = 4.dp, end = 12.dp, top = 1.dp, bottom = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to library", tint = AuraTokens.Paper) }
-            Column(Modifier.weight(1f)) {
-                Text(item.displayName ?: "Photo", color = AuraTokens.Paper, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    item.width.toString() + " × " + item.height + " · " + Formatter.formatShortFileSize(context, item.sizeBytes),
-                    color = AuraTokens.PaperFaint, fontFamily = JetBrainsMono, fontSize = 10.sp,
-                )
-            }
+            Text(
+                item.displayName ?: "Photo",
+                modifier = Modifier.weight(1f),
+                color = AuraTokens.Paper,
+                fontFamily = Manrope,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                item.width.toString() + " × " + item.height + " · " + Formatter.formatShortFileSize(context, item.sizeBytes),
+                color = AuraTokens.PaperFaint,
+                fontFamily = JetBrainsMono,
+                fontSize = 9.sp,
+                maxLines = 1,
+            )
         }
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth()
@@ -302,8 +315,11 @@ internal fun AuraEditorScreen(
         Column(
             Modifier.fillMaxWidth()
                 .weight(0.35f)
+                // Keep the editor controls and save actions above Android's system
+                // navigation area. The root Void background remains visible below.
+                .navigationBarsPadding()
                 .background(AuraTokens.Surface1)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(3.dp).background(AuraTokens.HairlineStrong, CircleShape))
             Spacer(Modifier.height(8.dp))
