@@ -28,8 +28,53 @@ def command(args: list[str], *, check: bool = True, capture: bool = False, timeo
                           stderr=subprocess.PIPE if capture else None, timeout=timeout)
 
 
+def parse_adb_devices(output: str) -> list[str]:
+    """Return online device serials from `adb devices` output."""
+    devices = []
+    for line in output.splitlines():
+        fields = line.strip().split()
+        if len(fields) >= 2 and fields[1] == "device" and not fields[0].startswith("List"):
+            devices.append(fields[0])
+    return devices
+
+
+def wait_for_emulator(timeout: int = 120) -> str:
+    """Wait for exactly one usable emulator and return its explicit serial."""
+    preferred = os.environ.get("ANDROID_SERIAL", "").strip()
+    deadline = time.monotonic() + timeout
+    last_output = ""
+    while time.monotonic() < deadline:
+        command(["adb", "start-server"], check=False, capture=True, timeout=15)
+        try:
+            result = command(["adb", "devices"], check=False, capture=True, timeout=15)
+            last_output = result.stdout or ""
+        except subprocess.TimeoutExpired:
+            time.sleep(3)
+            continue
+        online = parse_adb_devices(last_output)
+        if preferred:
+            if preferred in online:
+                return preferred
+        else:
+            emulators = [serial for serial in online if serial.startswith("emulator-")]
+            if len(emulators) == 1:
+                return emulators[0]
+            if len(emulators) > 1:
+                raise RuntimeError(f"Expected one emulator, found multiple online devices: {emulators}")
+        time.sleep(3)
+    raise RuntimeError(
+        f"No usable Android emulator became available within {timeout}s. "
+        f"ANDROID_SERIAL={preferred or '(unset)'}; adb devices output: {last_output.strip() or '(empty)'}"
+    )
+
+
 def adb(*args: str, check: bool = True, capture: bool = False, timeout: int = 60):
-    return command(["adb", *args], check=check, capture=capture, timeout=timeout)
+    command_args = ["adb"]
+    serial = os.environ.get("AURA_ADB_SERIAL", "").strip()
+    if serial:
+        command_args.extend(["-s", serial])
+    command_args.extend(args)
+    return command(command_args, check=check, capture=capture, timeout=timeout)
 
 
 def png_chunk(kind: bytes, payload: bytes) -> bytes:
@@ -207,7 +252,13 @@ def main() -> int:
         (OUT / "capture-notes.txt").write_text("\n".join(notes))
         return 2
 
-    adb("install", "-r", str(apk), timeout=180)
+    serial = wait_for_emulator(timeout=180)
+    os.environ["AURA_ADB_SERIAL"] = serial
+    print(f"Using Android emulator {serial}")
+    adb("wait-for-device", timeout=60)
+    adb("get-state", capture=True, timeout=30)
+    print(f"Installing x86_64 debug APK ({apk.stat().st_size} bytes)")
+    adb("install", "-r", str(apk), timeout=360)
     for file in make_demo_media():
         adb("shell", "mkdir", "-p", "/sdcard/DCIM/Camera")
         adb("push", str(file), f"/sdcard/DCIM/Camera/{file.name}", timeout=60)
