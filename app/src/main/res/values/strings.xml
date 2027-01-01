@@ -4,6 +4,10 @@
     <string name="settings_language_system">System default</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_japanese">日本語</string>
+    <string name="settings_theme_hint">Choose the app appearance. System follows your device theme; Light and Dark can be selected independently.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
     <string name="media_viewer_photo">Photo</string>
     <string name="media_viewer_loading_photo">Loading photo…</string>
     <string name="media_viewer_loading_video">Loading video…</string>

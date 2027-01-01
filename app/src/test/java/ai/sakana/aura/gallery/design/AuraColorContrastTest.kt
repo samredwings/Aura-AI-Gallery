@@ -1,11 +1,20 @@
 package ai.sakana.aura.gallery.design
 
 import androidx.compose.ui.graphics.Color
+import ai.sakana.aura.gallery.platform.AuraThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AuraColorContrastTest {
+    @Test
+    fun unsetOrUnknownThemePreferencePreservesDarkAppearance() {
+        assertEquals(AuraThemeMode.DARK, AuraThemeMode.fromStorage(null))
+        assertEquals(AuraThemeMode.DARK, AuraThemeMode.fromStorage("unknown"))
+        assertEquals(AuraThemeMode.SYSTEM, AuraThemeMode.fromStorage("system"))
+        assertEquals(AuraThemeMode.LIGHT, AuraThemeMode.fromStorage("light"))
+    }
+
     @Test
     fun customInteractiveTargetsUseAtLeastFortyEightDp() {
         assertEquals(48f, AuraInteractionTokens.MinimumTouchTarget.value, 0f)
@@ -17,15 +26,36 @@ class AuraColorContrastTest {
     }
 
     @Test
-    fun faintTextTokenMeetsNormalTextContrastOnEveryDarkSurface() {
+    fun faintTextTokenMeetsNormalTextContrastInBothThemes() {
+        assertReadableMetadata(AuraPalettes.Dark, "dark")
+        assertReadableMetadata(AuraPalettes.Light, "light")
+    }
+
+    @Test
+    fun lightThemeActionAccentsMeetAaContrastOnWhite() {
         listOf(
-            "void" to AuraTokens.Void,
-            "surface 2" to AuraTokens.Surface2,
-            "surface 3" to AuraTokens.Surface3,
-        ).forEach { (surfaceName, surface) ->
-            val ratio = contrastRatio(AuraTokens.PaperFaint, surface)
+            "primary" to AuraPalettes.Light.safelight,
+            "secondary" to AuraPalettes.Light.auraA,
+            "tertiary" to AuraPalettes.Light.auraB,
+        ).forEach { (role, color) ->
+            val ratio = contrastRatio(color, Color.White)
             assertTrue(
-                "PaperFaint must meet 4.5:1 on $surfaceName (actual ${"%.2f".format(ratio)}:1)",
+                "$role must meet 4.5:1 on white (actual ${"%.2f".format(ratio)}:1)",
+                ratio >= 4.5,
+            )
+        }
+    }
+
+    private fun assertReadableMetadata(palette: AuraPalette, themeName: String) {
+        listOf(
+            "background" to palette.void,
+            "surface 1" to palette.surface1,
+            "surface 2" to palette.surface2,
+            "surface 3" to palette.surface3,
+        ).forEach { (surfaceName, surface) ->
+            val ratio = contrastRatio(palette.paperFaint, surface)
+            assertTrue(
+                "$themeName PaperFaint must meet 4.5:1 on $surfaceName (actual ${"%.2f".format(ratio)}:1)",
                 ratio >= 4.5,
             )
         }
