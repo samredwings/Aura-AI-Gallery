@@ -8,7 +8,7 @@ Labels: **Finding** = observed in source or a real scanner/build result; **Imple
 
 The AURA-12 controls described below are merged on `main` at `279c326cc26be91660c98c2781c697b60b45fc00`. Supply-chain run #9 passed its exact-SHA policy/evidence tests, strict Gradle dependency verification, CycloneDX generation, license extraction and OSV scan. The Android run #719 also passed on that same commit, including the Room v21 schema gate and API 35/34/36 emulator instrumentation.
 
-The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records were confined to host-side Android test-platform configurations. Those configurations now resolve Netty 4.1.137.Final, the patched version for GHSA-c4c3-7fpv-j4q5, and the checked-in app lockfile reflects that resolution. The aggregate SBOM/OSV scan has not yet been rerun for this follow-up change.
+The merged main OSV inventory contains 84 package/version records (2 CRITICAL, 38 HIGH, 40 MEDIUM and 4 LOW). It remains a baseline finding set, not a statement that all affected dependencies ship in the APK or are runtime reachable. The two critical Netty records were confined to host-side Android test-platform configurations. Those configurations now resolve Netty 4.1.137.Final, the patched version for GHSA-c4c3-7fpv-j4q5, and the checked-in app lockfile and strict verification metadata reflect that resolution. The exact-SHA supply-chain run #279 remains historical baseline evidence; run #52177442132 passed the corrected supply-chain graph and policy checks on merge commit c12f854.
 
 ## Repository and toolchain findings
 
